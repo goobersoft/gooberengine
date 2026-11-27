@@ -217,7 +217,7 @@ extern int view_x, view_w;
 void draw_reset(void);
 void draw_cls(int c);
 void draw_plot(int x, int y, int c);
-int draw_pget(int x, int y);
+int draw_pixel(int x, int y);
 void draw_line(int x0, int y0, int x1, int y1, int c);
 void draw_rect(int x, int y, int w, int h, int c, bool fill);
 void draw_rect_fill_fast(int x, int y, int w, int h, int c);

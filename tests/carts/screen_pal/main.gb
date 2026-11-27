@@ -1,5 +1,5 @@
 ' set_screen_pal tags what is drawn; screen_pal changes how a screen palette shows,
-' on what is already drawn too. pget reads the color drawn, not the one shown
+' on what is already drawn too. pixel() reads the color drawn, not the one shown
 cls(COL_BLACK)
 set_screen_pal(1)
 plot(1, 100, COL_RED)
@@ -12,7 +12,7 @@ set_screen_pal()
 plot(2, 100, COL_RED)
 screen_pal(COL_RED, COL_BLUE, 1)
 screen_pal(COL_MAGENTA, COL_GREEN, 2)
-print("spal " + str(pget(1, 100)) + " " + str(pget(2, 100)) + " " + str(pget(3, 100)) + " " + str(screen_pal_get(COL_RED, 1)) + " " + str(screen_pal_get(COL_RED)))
+print("spal " + str(pixel(1, 100)) + " " + str(pixel(2, 100)) + " " + str(pixel(3, 100)) + " " + str(screen_pal_get(COL_RED, 1)) + " " + str(screen_pal_get(COL_RED)))
 while true
     flip()
 wend

@@ -179,7 +179,7 @@ F10, `SETTINGS` in the shell, or the settings button at the bottom of the file t
 Every change takes effect at once and is kept in `settings.txt`.
 
 @ effects CRT scanlines | Post-processing effects
-The effects line of the {settings} screen opens this page. The effects change how the screen is shown in the window, never what is drawn: carts, `pget()` and F12 screenshots see the plain picture. Drag a slider, or pick a line with Up and Down and move it with Left and Right (Shift moves by 1; Home and End go to the ends). Esc goes back to the settings.
+The effects line of the {settings} screen opens this page. The effects change how the screen is shown in the window, never what is drawn: carts, `pixel()` and F12 screenshots see the plain picture. Drag a slider, or pick a line with Up and Down and move it with Left and Right (Shift moves by 1; Home and End go to the ends). Esc goes back to the settings.
 
 - crt bend, 0 to 100%: the picture bulges like the glass of an old tube; the mouse still points at the pixel you see under it
 - tint, 0 to 359 degrees: every color is turned around the color wheel
@@ -961,12 +961,12 @@ Sets the color used when a drawing command's color is left out.
     rect(10, 10, 50, 20)    ' green
     line(0, 0, 399, 239)    ' green too
 
-@ plot pget | plot, pget
+@ plot pixel | plot, pixel
     plot(x, y [, c])
-    pget(x, y)
-`plot` draws one pixel; `pget` gives the color of the pixel on screen at (x, y): the color drawn, whatever a {screen_pal|screen palette} shows it as. Both go through the {camera}.
+    pixel(x, y)
+`plot` draws one pixel; `pixel` gives the color of the pixel on screen at (x, y): the color drawn, whatever a {screen_pal|screen palette} shows it as. Both go through the {camera}.
     plot(mouse_x(), mouse_y(), COL_WHITE)
-    if pget(x, y + 10) <> 0 then on_ground = true endif
+    if pixel(x, y + 10) <> 0 then on_ground = true endif
 
 @ line | line
     line(x1, y1, x2, y2 [, c])
@@ -1055,7 +1055,7 @@ That is palette cycling: paint water in bands of a few colors, then rotate which
     for k = 0 to 3
         screen_pal(water[k], water[(k + step) mod 4], 1)
     next
-Only the 64 colors can be shown. {set_blend} and {pget} work on the colors drawn. When the cart stops, its last picture stays as it looked. The example cart `examples/cycle` shows it all.
+Only the 64 colors can be shown. {set_blend} and {pixel} work on the colors drawn. When the cart stops, its last picture stays as it looked. The example cart `examples/cycle` shows it all.
 
 @ clip | clip
     clip([x, y, w, h])

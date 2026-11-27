@@ -11,8 +11,8 @@ cls(COL_BLACK)
 sprite_ex(5, 0, 0, 1, 1, 20, 20)
 sprite_ex(5, 100, 0, 1, 1, 20, 20, FLIP_X)
 sprite_ex(5, 300, 0, 2, 1, 10, 5)
-r = pget(0, 0) = COL_RED and pget(1, 1) = COL_RED and pget(2, 2) = COL_BLACK
-b = pget(18, 18) = COL_BLUE and pget(19, 19) = COL_BLUE and pget(17, 17) = COL_BLACK
-f = pget(118, 0) = COL_RED and pget(119, 1) = COL_RED and pget(100, 0) = COL_BLACK
-s = pget(305, 0) = COL_GREEN and pget(300, 0) = COL_RED and pget(306, 0) = COL_BLACK
+r = pixel(0, 0) = COL_RED and pixel(1, 1) = COL_RED and pixel(2, 2) = COL_BLACK
+b = pixel(18, 18) = COL_BLUE and pixel(19, 19) = COL_BLUE and pixel(17, 17) = COL_BLACK
+f = pixel(118, 0) = COL_RED and pixel(119, 1) = COL_RED and pixel(100, 0) = COL_BLACK
+s = pixel(305, 0) = COL_GREEN and pixel(300, 0) = COL_RED and pixel(306, 0) = COL_BLACK
 print("sprite_ex " + str(r) + str(b) + str(f) + str(s))

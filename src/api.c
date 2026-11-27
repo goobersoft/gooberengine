@@ -48,7 +48,7 @@ void gfx_shutdown(void) {}
 static Value a_cls(VM *vm, int argc, Value *args) { UNUSED; draw_cls(OPT_I(0, 0)); print_home(); RET_VOID; }
 static Value a_pen(VM *vm, int argc, Value *args) { UNUSED; ds.pen = (uint8_t)(ARG_I(0) & 63); RET_VOID; }
 static Value a_plot(VM *vm, int argc, Value *args) { UNUSED; draw_plot(ARG_I(0), ARG_I(1), OPT_I(2, -1)); RET_VOID; }
-static Value a_pget(VM *vm, int argc, Value *args) { UNUSED; return v_int(draw_pget(ARG_I(0), ARG_I(1))); }
+static Value a_pixel(VM *vm, int argc, Value *args) { UNUSED; return v_int(draw_pixel(ARG_I(0), ARG_I(1))); }
 static Value a_line(VM *vm, int argc, Value *args) {
     UNUSED;
     draw_line(ARG_I(0), ARG_I(1), ARG_I(2), ARG_I(3), OPT_I(4, -1));
@@ -507,7 +507,7 @@ NativeDef gb_gfx_natives[] = {
     {"cls", 'v', "|i", a_cls},
     {"pen", 'v', "i", a_pen},
     {"plot", 'v', "ii|i", a_plot},
-    {"pget", 'i', "ii", a_pget},
+    {"pixel", 'i', "ii", a_pixel},
     {"line", 'v', "iiii|i", a_line},
     {"rect", 'v', "iiii|i", a_rect},
     {"rect_fill", 'v', "iiii|i", a_rect_fill},

@@ -154,7 +154,7 @@ F10, `SETTINGS` in the shell, or the **settings** button at the bottom left of t
 
 ### Post-processing effects
 
-The **effects** line opens a second page of sliders that change how the screen is *shown*, never what is drawn: carts, `pget()` and F12 screenshots still see the plain picture. Drag a slider, or use Up / Down and Left / Right (Shift moves by 1, Home / End jump to the ends). Esc goes back to the settings.
+The **effects** line opens a second page of sliders that change how the screen is *shown*, never what is drawn: carts, `pixel()` and F12 screenshots still see the plain picture. Drag a slider, or use Up / Down and Left / Right (Shift moves by 1, Home / End jump to the ends). Esc goes back to the settings.
 
 | Effect | |
 |---|---|
@@ -514,7 +514,7 @@ All drawing goes through `camera` and `clip`.
 |---|---|
 | `cls([c])` | clear the screen, or the clip rectangle if one is set (default color 0) |
 | `pen(c)` | set the default color |
-| `plot(x, y [, c])` / `pget(x, y)` | write / read one pixel. `pget` gives the color drawn there, whatever a [screen palette](#screen-palettes) shows it as |
+| `plot(x, y [, c])` / `pixel(x, y)` | write / read one pixel. `pixel` gives the color drawn there, whatever a [screen palette](#screen-palettes) shows it as |
 | `line(x1, y1, x2, y2 [, c])` | draw a line |
 | `rect(x, y, w, h [, c])` / `rect_fill(...)` | outline / filled rectangle |
 | `rect_fill_fast(x, y, w, h [, c])` | filled rectangle drawn the way `cls` clears: free of the dot limit, but no blending or depth test, and its depth goes back to the far plane |
@@ -555,7 +555,7 @@ Changing a table changes everything already drawn in that palette, at once and f
 
 - **`pal()` and `screen_pal()`:** `pal(a, b)` changes what is written to the screen from now on; `screen_pal(a, b)` changes how what is on the screen looks, including what was drawn before. Use `pal()` to flash one enemy and `screen_pal()` to flow the water.
 - **Only the 64 colors:** a screen palette can only show one of the 64 colors, so fades go in the palette's steps (4 levels a channel). Colors set aside for cycling are best used for nothing else in that screen palette.
-- **Blending** works on the colors drawn, before any screen palette, and the result is in the screen palette being drawn in. `pget()` reads the color drawn too.
+- **Blending** works on the colors drawn, before any screen palette, and the result is in the screen palette being drawn in. `pixel()` reads the color drawn too.
 - **When the cart stops,** its last picture stays as it looked, and the screen palettes go back to plain. Screenshots show what the screen palettes show.
 - `SCREEN_PALS` is 4. See [carts/examples/cycle](carts/examples/cycle/main.gb).
 

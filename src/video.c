@@ -175,7 +175,7 @@ static void hspan(int x0, int x1, int y, uint8_t c) {
 
 void draw_plot(int x, int y, int c) { put(x - ds.cam_x, y - ds.cam_y, (uint8_t)pen_or(c)); }
 
-int draw_pget(int x, int y) {
+int draw_pixel(int x, int y) {
     x -= ds.cam_x;
     y -= ds.cam_y;
     if (x < 0 || y < 0 || x >= SCREEN_W || y >= SCREEN_H) return 0;
