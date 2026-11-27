@@ -295,7 +295,7 @@ edit "tiles unsaved" '{click:125,5}{f9}{click:3,13}{esc}new t2{enter}';       sa
 
 # a running cart's map_set / tile_plot last only for that run
 rm -rf "$TC" && mkdir -p "$TC/r"
-printf 'print("m " + str(map_get(1, 1)) + " " + str(tile_pget(3, 0, 0)))\nmap_set(1, 1, 9) : tile_plot(3, 0, 0, 5)\n' > "$TC/r/main.gb"
+printf 'print("m " + str(map_get(1, 1)) + " " + str(tile_pixel(3, 0, 0)))\nmap_set(1, 1, 9) : tile_plot(3, 0, 0, 5)\n' > "$TC/r/main.gb"
 out=$(GOOBERENGINE_CARTS=$TC $GE --headless --frames 30 --exec "run r" --exec "run r" 2>&1)
 n=$(printf '%s\n' "$out" | grep -c '^m -1 -1$'); [ "$n" = 2 ] && ok || bad "runs start fresh" "$out"
 

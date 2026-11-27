@@ -933,7 +933,7 @@ GooberEngine adds these to GooberBASIC. Arguments in brackets are optional. A co
 # Screen
 {cls} {pen} {plot} {line} {rect} {rect_fill_fast} {circle} {text} {print} {text_width} {font_w} {rgb} {camera} {pal} {screen_pal} {clip} {spray} {tex_quad} {set_depth} {set_blend}
 # Tiles and maps
-{sprite} {sprite_ex} {tile_pget} {map_draw} {map_get} {map_w} {slots}
+{sprite} {sprite_ex} {tile_pixel} {map_draw} {map_get} {map_w} {slots}
 # Limits
 {dot_limit} {dots_used}
 # Sound
@@ -1112,8 +1112,8 @@ Draws a `tw` x `th` block of tiles starting at tile `n`, like {sprite}, but stre
     sprite_ex(4, x, y, 2, 2, 20, 10)           ' squashed flat
 For turning a sprite, see {tex_quad}.
 
-@ tile_pget tile_plot | tile_pget, tile_plot
-    tile_pget(n, x, y)
+@ tile_pixel tile_plot | tile_pixel, tile_plot
+    tile_pixel(n, x, y)
     tile_plot(n, x, y, c)
 Read / change pixel (x, y), 0 to 9, of tile `n` in the tileset in use. -1 is transparent. Changes last until the cart stops.
     tile_plot(5, 4, 4, COL_RED)

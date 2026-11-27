@@ -266,10 +266,10 @@ static Tileset *need_tileset(VM *vm, const char *what) {
     return cur_tiles;
 }
 
-static Value a_tile_pget(VM *vm, int argc, Value *args) {
+static Value a_tile_pixel(VM *vm, int argc, Value *args) {
     UNUSED;
     int n = ARG_I(0), x = ARG_I(1), y = ARG_I(2);
-    need_tile(vm, "tile_pget", n);
+    need_tile(vm, "tile_pixel", n);
     if (!cur_tiles || x < 0 || y < 0 || x >= TILE || y >= TILE) return v_int(-1);
     uint8_t c = cur_tiles->t[n][y * TILE + x];
     return v_int(c == CLEAR ? -1 : c);
@@ -534,7 +534,7 @@ NativeDef gb_gfx_natives[] = {
 
     {"sprite", 'v', "iii|iii", a_sprite},
     {"sprite_ex", 'v', "iiiiiii|i", a_sprite_ex},
-    {"tile_pget", 'i', "iii", a_tile_pget},
+    {"tile_pixel", 'i', "iii", a_tile_pixel},
     {"tile_plot", 'v', "iiii", a_tile_plot},
     {"map_draw", 'v', "|iiiiii", a_map_draw},
     {"map_get", 'i', "ii", a_map_get},

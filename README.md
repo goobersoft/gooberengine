@@ -573,7 +573,7 @@ These use the tileset and map in use: the one swapped in last (slot 0 to start w
 |---|---|
 | `sprite(n, x, y [, w, h, flags])` | draw tile `n` (0–959), or a w×h block of tiles from the sheet (40 per row). Flags: `FLIP_X`, `FLIP_Y` |
 | `sprite_ex(n, x, y, tw, th, dw, dh [, flags])` | a tw×th block of tiles stretched to dw×dh pixels (nearest pixel). Flags as for `sprite` |
-| `tile_pget(n, x, y)` / `tile_plot(n, x, y, c)` | read / write a tile pixel (−1 = transparent) |
+| `tile_pixel(n, x, y)` / `tile_plot(n, x, y, c)` | read / write a tile pixel (−1 = transparent) |
 | `map_draw([mx, my, sx, sy, w, h])` | draw map cells `mx,my` .. `+w,+h` at screen `sx,sy`. Empty cells are not drawn |
 | `map_get(x, y)` / `map_set(x, y, t)` | read / change a map cell. An empty cell, or one outside the map, reads as −1; `map_set(x, y, -1)` empties a cell |
 | `map_w()` / `map_h()` | the map's size in cells |
