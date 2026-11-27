@@ -68,29 +68,37 @@ static inline char wave_char(int w) { return w >= WAVE_NOISE ? 'n' : "0123456789
 #define NSFX 64
 #define SFX_STEPS 32
 #define NPITCH 64              /* pitch 0 = C2 (MIDI 36) ... 63 = D#7 */
-#define TICK_HZ 120            /* sfx steps last `speed` ticks */
+#define TICK_HZ 720            /* sfx steps and music rows last `speed` ticks */
+#define OLD_TICK_HZ 120        /* old sound and music files counted speeds in 120ths of a second */
+#define SPEED_MAX 720          /* speeds are 1-720 ticks: up to a second a step */
+#define NOTE_HZ 120            /* note()'s ticks are 120ths of a second, as they always were */
 enum { FX_NONE, FX_SLIDE, FX_VIBRATO, FX_DROP, FX_FADE_IN, FX_FADE_OUT, FX_ARPEGGIO, NFX };
 extern const char fx_chars[NFX + 1];   /* ". s v d < > a": how the editors (and the old .txt files) show effects */
 
 typedef struct { uint8_t pitch, wave, vol, fx; } SfxStep;   /* vol 0-7, 0 = rest */
 typedef struct {
-    uint8_t speed;             /* ticks per step, 1-64 */
+    uint16_t speed;            /* ticks per step, 1-SPEED_MAX */
     uint8_t length;            /* steps used, 1-32 */
     uint8_t loop_start, loop_end;   /* loop_end > loop_start: repeat those steps */
     SfxStep steps[SFX_STEPS];
 } Sfx;
 
-/* ---- music: a song is an order list of patterns; a pattern is 32 rows x 8 tracks,
+/* ---- music: a song is an order list of patterns; a pattern is 64 rows x 8 tracks,
  * track t plays on voice t (a sound effect on that voice takes priority) ---- */
 #define NPATTERNS 32
-#define PATTERN_ROWS 32
+#define PATTERN_ROWS 64
+#define OLD_PATTERN_ROWS 32        /* older files' patterns are 32 rows */
+#define DEFAULT_PATTERN_ROWS 32    /* a new pattern plays 32 of its rows (its length goes up to 64) */
 #define NTRACKS NVOICES
 #define ORDER_LEN 64
-enum { CELL_EMPTY, CELL_NOTE, CELL_OFF };          /* empty: the last note carries on */
-typedef struct { uint8_t kind, pitch, wave, vol, fx; } Cell;
+/* empty: the last note carries on. A speed cell sets the speed (ticks a row) from its row
+ * to the pattern's end or the next speed cell; for its track it is an empty cell */
+enum { CELL_EMPTY, CELL_NOTE, CELL_OFF, CELL_SPEED };
+typedef struct { uint8_t kind, pitch, wave, vol, fx; uint16_t speed; } Cell;
 typedef struct {
     Cell cells[PATTERN_ROWS][NTRACKS];
-    uint8_t length;                                /* rows played, 1-32: a pattern can end early (0 = all 32) */
+    uint8_t length;                                /* rows played, 1-64: a pattern can end early (0 = all 64) */
+    uint16_t speed;                                /* ticks a row, 1-SPEED_MAX; 0 = the song's speed */
 } Pattern;
 static inline int pattern_len(const Pattern *p) { return p->length < 1 || p->length > PATTERN_ROWS ? PATTERN_ROWS : p->length; }
 enum { ORDER_PATTERN, ORDER_JUMP, ORDER_STOP };
@@ -118,7 +126,7 @@ typedef struct {
 typedef struct {
     Pattern patterns[NPATTERNS];
     OrderEntry order[ORDER_LEN];
-    uint8_t song_speed;                   /* ticks per row */
+    uint16_t song_speed;                  /* ticks per row, unless a pattern has its own */
 } Song;
 /* a font: every glyph fills a w x h cell, its spacing included (text steps w across, h down) */
 typedef struct { uint8_t w, h; uint32_t g[NGLYPHS][FONT_MAX]; } Font;   /* a row of a glyph: bit x = pixel x */

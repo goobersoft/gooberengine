@@ -453,27 +453,28 @@ printf 'sfx(64)\n' > build/bad_sfx.gb && mkdir -p build/bad_sfx && mv build/bad_
 out=$($GE --headless --frames 10 build/bad_sfx 2>&1); said "sfx range" 'sfx: 64 out of range'
 
 # ---- the sound editor: Z row = notes, 1-7 = volume, Tab = effect ----
-# sfx/sfx.g64 is "7" + (sound effects - 1), 8 wave lines, then one line per sfx:
-# speed-1 length-1 loop loop, then 32 steps of pitch wave volume effect (C-4 = o, so a rest is o000)
+# sfx/sfx.g64 is "!7" + (sound effects - 1), 8 wave lines, then one line per sfx:
+# speed-1 (two characters: 0L is 48) length-1 loop loop, then 32 steps of pitch wave volume effect (C-4 = o, so a rest is o000)
 ST=$TC/t/sfx/sfx.g64
 sfxhas() { grep -q -- "$2" "$ST" 2>/dev/null && ok || bad "$1: sfx/sfx.g64 has no '$2'" "$(cat "$ST" 2>/dev/null)"; }
-edit "notes"       '{click:185,5}{f9}zx{ctrl+s}';                                 sfxhas "notes" '^7v00o050q050o000'
-edit "volume"      '{click:185,5}{f9}z{left}7{ctrl+s}';                           sfxhas "volume" '^7v00o070'
-edit "effect"      '{click:185,5}{f9}z{left}{tab}{ctrl+s}';                       sfxhas "effect" '^7v00o051'
-edit "octave"      '{click:185,5}{f9}{]}z{ctrl+s}';                               sfxhas "octave" '^7v00A050'
-edit "oct click"   '{click:185,5}{f9}{click:324,15}z{ctrl+s}';                     sfxhas "oct click" '^7v00A050'
-edit "oct rclick"  '{click:185,5}{f9}{click:324,15}{rclick:324,15}z{ctrl+s}';      sfxhas "oct rclick" '^7v00o050'
-edit "wave pen"   '{click:185,5}{f9}.z{ctrl+s}';                                 sfxhas "wave pen" '^7v00o150'
-edit "length"      '{click:185,5}{f9}zxc{left}{ctrl+l}{ctrl+s}';                  sfxhas "length" '^7200o050q050s050'
-edit "loop"        '{click:185,5}{f9}z{ctrl+b}{right}{right}{ctrl+e}{ctrl+s}';    sfxhas "loop" '^7v14o050'
-edit "loop drag"   '{click:185,5}{f9}z{click:111,150}{drag:76,150}{ctrl+s}';       sfxhas "loop drag" '^7v15o050'
-edit "loop clear"  '{click:185,5}{f9}z{click:111,150}{drag:76,150}{rclick:90,150}{ctrl+s}'; sfxhas "loop clear" '^7v00o050'
-edit "speed"       '{click:185,5}{f9}z{-}{-}{ctrl+s}';                            sfxhas "speed" '^5v00o050'
-edit "next sfx"    '{click:185,5}{f9}{pgdn}z{ctrl+s}';                            sfxhas "next sfx" '^71$'; sfxhas "next sfx 2" '^7v00o050'
-edit "draw pitch"  '{click:185,5}{f9}{click:71,57}{ctrl+s}';                      sfxhas "draw pitch" '^7v00u050'
+edit "notes"       '{click:185,5}{f9}zx{ctrl+s}';                                 sfxhas "notes" '^0Lv00o050q050o000'
+edit "volume"      '{click:185,5}{f9}z{left}7{ctrl+s}';                           sfxhas "volume" '^0Lv00o070'
+edit "effect"      '{click:185,5}{f9}z{left}{tab}{ctrl+s}';                       sfxhas "effect" '^0Lv00o051'
+edit "octave"      '{click:185,5}{f9}{]}z{ctrl+s}';                               sfxhas "octave" '^0Lv00A050'
+edit "oct click"   '{click:185,5}{f9}{click:324,15}z{ctrl+s}';                     sfxhas "oct click" '^0Lv00A050'
+edit "oct rclick"  '{click:185,5}{f9}{click:324,15}{rclick:324,15}z{ctrl+s}';      sfxhas "oct rclick" '^0Lv00o050'
+edit "wave pen"   '{click:185,5}{f9}.z{ctrl+s}';                                 sfxhas "wave pen" '^0Lv00o150'
+edit "length"      '{click:185,5}{f9}zxc{left}{ctrl+l}{ctrl+s}';                  sfxhas "length" '^0L200o050q050s050'
+edit "loop"        '{click:185,5}{f9}z{ctrl+b}{right}{right}{ctrl+e}{ctrl+s}';    sfxhas "loop" '^0Lv14o050'
+edit "loop drag"   '{click:185,5}{f9}z{click:111,150}{drag:76,150}{ctrl+s}';       sfxhas "loop drag" '^0Lv15o050'
+edit "loop clear"  '{click:185,5}{f9}z{click:111,150}{drag:76,150}{rclick:90,150}{ctrl+s}'; sfxhas "loop clear" '^0Lv00o050'
+edit "speed"       '{click:185,5}{f9}z{-}{-}{ctrl+s}';                            sfxhas "speed" '^0Jv00o050'
+edit "speed shift" '{click:185,5}{f9}z{shift+-}{ctrl+s}';                          sfxhas "speed shift" '^0Fv00o050'
+edit "next sfx"    '{click:185,5}{f9}{pgdn}z{ctrl+s}';                            sfxhas "next sfx" '^!71$'; sfxhas "next sfx 2" '^0Lv00o050'
+edit "draw pitch"  '{click:185,5}{f9}{click:71,57}{ctrl+s}';                      sfxhas "draw pitch" '^0Lv00u050'
 edit "draw wave"   '{click:185,5}{f9}{click:67,223}{ctrl+s}';                     sfxhas "draw wave" '^0fffffffffffffff0000000000000000$'
 edit "sound undo"  '{click:185,5}{f9}z{ctrl+z}{ctrl+s}'
-[ "$(sed -n 1p "$ST") $(sed -n 10p "$ST")" = "70 7v00$(printf 'o000%.0s' $(seq 32))" ] && ok || bad "sound undo: sfx.g64 still has an sfx" "$(cat "$ST")"
+[ "$(sed -n 1p "$ST") $(sed -n 10p "$ST")" = "!70 0Lv00$(printf 'o000%.0s' $(seq 32))" ] && ok || bad "sound undo: sfx.g64 still has an sfx" "$(cat "$ST")"
 edit "sound unsaved" '{click:185,5}{f9}z{esc}new t2{enter}';                      said "sound unsaved" 'unsaved changes in the sound'
 rm -rf "$TC" && mkdir -p "$TC" && cp -r carts/examples/seedling "$TC/s"
 GOOBERENGINE_CARTS=$TC $GE --headless --frames 20 --exec "load s" --type 'sound{enter}{ctrl+s}' > /dev/null 2>&1
@@ -483,6 +484,8 @@ cmp -s carts/examples/seedling/sfx/sfx.g64 "$TC/s/sfx/sfx.g64" && ok || bad "sfx
 out=$($GE --headless --frames 130 --wav build/music.wav tests/carts/music 2>&1)
 said "music row" 'row 10 voice -3'; said "music ends" 'end -1 -1'
 out=$($GE --headless --frames 40 tests/carts/music_short 2>&1); said "short pattern ends early" 'short 0 2'
+out=$($GE --headless --frames 60 tests/carts/music_speed 2>&1)
+said "a pattern's own speed" 'a 0 2'; said "a speed cell" 'b 1 3'
 if command -v python3 > /dev/null; then
     got=$(python3 -I tests/wav_check.py build/music.wav 0.1 0.7)
     case "$got" in *"freq 440"*) ok ;; *) bad "music A-4 is 440 Hz" "$got" ;; esac
@@ -491,37 +494,44 @@ if command -v python3 > /dev/null; then
 fi
 
 # ---- the music editor: the cursor starts on track 1's note field ----
-# music/music.g64 is speed-1, order entries-1, patterns-1, tracks-1, then the order (00 = pattern 0,
-# 10 = jump to entry 0, .. = stop), then 32 rows a pattern: pitch wave volume effect, .... empty, ==== off
+# music/music.g64 is !, speed-1 (two characters), order entries-1, patterns-1, tracks-1, then the order (00 = pattern 0,
+# 10 = jump to entry 0, .. = stop), then 64 rows a pattern: pitch wave volume effect, .... empty, ==== off, ~~SS speed
 MU=$TC/t/music/music.g64
 mushas() { grep -qxF -- "$2" "$MU" 2>/dev/null && ok || bad "$1: music.g64 has no line '$2'" "$(head -12 "$MU" 2>/dev/null)"; }
 muhead() { [ "$(head -2 "$MU" 2>/dev/null | tr '\n' ' ')" = "$2" ] && ok || bad "$1: music.g64 starts '$(head -2 "$MU" 2>/dev/null | tr '\n' ' ')', wanted '$2'"; }
 edit "mus note"    '{click:221,5}{f9}z{ctrl+s}';                               mushas "mus note" 'o050'
-muhead "mus tracks" '7000 00 '
+muhead "mus tracks" '!0L000 00 '
 edit "mus wave"    '{click:221,5}{f9}z{up}{right}n{ctrl+s}';                   mushas "mus wave" 'og50'
 edit "mus vol"     '{click:221,5}{f9}z{up}{right}{right}7{ctrl+s}';            mushas "mus vol" 'o070'
 edit "mus fx"      '{click:221,5}{f9}z{up}{right}{right}{right}v{ctrl+s}';     mushas "mus fx" 'o052'
 edit "mus off"     '{click:221,5}{f9}1{ctrl+s}';                               mushas "mus off" '===='
 edit "mus track"   '{click:221,5}{f9}{tab}q{ctrl+s}';                          mushas "mus track" '....A050'
-edit "mus order"   '{click:221,5}{f9}{ctrl+right}{ctrl+up}{ctrl+up}z{ctrl+s}'; muhead "mus order" '7110 0001 '
-[ "$(sed -n 37p "$MU")" = o050 ] && ok || bad "mus order pattern: pattern 1 row 0 is '$(sed -n 37p "$MU")'"
-edit "mus jump"    '{click:221,5}{f9}{ctrl+right}{ctrl+j}{ctrl+s}';            muhead "mus jump" '7100 0010 '
-edit "mus speed"   '{click:221,5}{f9}-{ctrl+s}';                               muhead "mus speed" '6000 00 '
+edit "mus order"   '{click:221,5}{f9}{ctrl+right}{ctrl+up}{ctrl+up}z{ctrl+s}'; muhead "mus order" '!0L110 0001 '
+[ "$(sed -n 69p "$MU")" = o050 ] && ok || bad "mus order pattern: pattern 1 row 0 is '$(sed -n 69p "$MU")'"
+edit "mus jump"    '{click:221,5}{f9}{ctrl+right}{ctrl+j}{ctrl+s}';            muhead "mus jump" '!0L100 0010 '
+edit "mus speed"   '{click:221,5}{f9}-{ctrl+s}';                               muhead "mus speed" '!0K000 00 '
 edit "mus length"  '{click:221,5}{f9}{pagedown}{up}{ctrl+l}{ctrl+s}'
 [ "$(tail -1 "$MU")" = 7 ] && ok || bad "mus length: Ctrl+L on row 7 ends the pattern at 8 rows" "$(tail -3 "$MU")"
 edit "mus length again" '{click:221,5}{f9}{pagedown}{up}{ctrl+l}{ctrl+l}{ctrl+s}'
-[ "$(wc -l < "$MU")" = 35 ] && ok || bad "mus length again: back to 32 rows, no lengths line" "$(tail -3 "$MU")"
+[ "$(tail -1 "$MU")" = '*' ] && ok || bad "mus length again: all 64 rows" "$(tail -3 "$MU")"
+edit "mus speed cell" '{click:221,5}{f9}2={ctrl+s}';                          [ "$(sed -n 4p "$MU")" = '~~0M' ] && ok || bad "mus speed cell: row 0 is '$(sed -n 4p "$MU")'"
+edit "mus pattern speed" '{click:221,5}{f9}{ctrl+=}{ctrl+s}'
+[ "$(tail -2 "$MU" | tr '\n' ' ')" = 'v 0M ' ] && ok || bad "mus pattern speed: wanted lengths v, speeds 0M" "$(tail -3 "$MU")"
+edit "mus pattern speed off" '{click:221,5}{f9}{ctrl+=}{ctrl+0}{ctrl+s}'
+[ "$(wc -l < "$MU")" = 67 ] && ok || bad "mus pattern speed off: no lengths or speeds lines" "$(tail -3 "$MU")"
+edit "mus 64 rows" '{click:221,5}{f9}{end}{ctrl+l}z{ctrl+s}'
+[ "$(sed -n 67p "$MU") $(tail -1 "$MU")" = 'o050 *' ] && ok || bad "mus 64 rows: row 63 and the length are '$(sed -n 67p "$MU") $(tail -1 "$MU")'" "$(tail -3 "$MU")"
 edit "mus undo"    '{click:221,5}{f9}z{ctrl+z}{ctrl+s}'
 [ "$(sed 1,2d "$MU" | grep -vc '^\.*$')" = 0 ] && ok || bad "mus undo: music.g64 still has notes" "$(cat "$MU")"
-# the piano roll (Ctrl+P), tree hidden: columns 10 px from x 66 (after the strip on the left), a pitch every 6 px up from y 224;
+# the piano roll (Ctrl+P), tree hidden: columns 5 px from x 66 (after the strip on the left), a pitch every 6 px up from y 224;
 # with no notes it opens on pitches 13-46, so C-4 (24, 'o') is the lane around y 155
-edit "roll draw"   '{click:221,5}{f9}{ctrl+p}{click:71,155}{drag:101,155}{ctrl+s}'
+edit "roll draw"   '{click:221,5}{f9}{ctrl+p}{click:68,155}{drag:83,155}{ctrl+s}'
 [ "$(sed -n 4p "$MU") $(sed -n 8p "$MU")" = "o050 ====" ] && ok || bad "roll draw: rows 0 and 4 are '$(sed -n 4p "$MU") $(sed -n 8p "$MU")'" "$(head -10 "$MU")"
 [ "$(sed -n 5,7p "$MU" | grep -vc '^\.*$')" = 0 ] && ok || bad "roll draw: rows 1-3 carry the note on" "$(head -10 "$MU")"
-edit "roll pitch"  '{click:221,5}{f9}{ctrl+p}{click:71,149}{ctrl+s}';          mushas "roll pitch" 'p050'
-edit "roll erase"  '{click:221,5}{f9}{ctrl+p}{click:71,155}{drag:101,155}{rclick:91,100}{ctrl+s}'
+edit "roll pitch"  '{click:221,5}{f9}{ctrl+p}{click:68,149}{ctrl+s}';          mushas "roll pitch" 'p050'
+edit "roll erase"  '{click:221,5}{f9}{ctrl+p}{click:68,155}{drag:83,155}{rclick:76,100}{ctrl+s}'
 [ "$(sed 1,2d "$MU" | grep -vc '^\.*$')" = 0 ] && ok || bad "roll erase: music.g64 still has notes" "$(head -10 "$MU")"
-edit "roll undo"   '{click:221,5}{f9}{ctrl+p}{click:71,155}{drag:101,155}{ctrl+z}{ctrl+s}'
+edit "roll undo"   '{click:221,5}{f9}{ctrl+p}{click:68,155}{drag:83,155}{ctrl+z}{ctrl+s}'
 [ "$(sed 1,2d "$MU" | grep -vc '^\.*$')" = 0 ] && ok || bad "roll undo: one stroke, one undo" "$(head -10 "$MU")"
 edit "roll keys"   '{click:221,5}{f9}{ctrl+p}{right}{right}c{ctrl+s}';         [ "$(sed -n 6p "$MU")" = s050 ] && ok || bad "roll keys: row 2 is '$(sed -n 6p "$MU")'"
 edit "mus unsaved" '{click:221,5}{f9}z{esc}new t2{enter}';                     said "mus unsaved" 'unsaved changes in the music'

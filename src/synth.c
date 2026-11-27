@@ -12,7 +12,7 @@
  *   8-15 play drawn waves 0-7 (an instrument can't hold another).
  *
  *   A sound effect is up to 32 steps. Each step has a pitch, a wave, a
- *   volume and an effect, and lasts `speed` ticks (120 ticks a second).
+ *   volume and an effect, and lasts `speed` ticks (720 ticks a second).
  *   Effects: slide to the next step's pitch, vibrato, drop an octave, fade
  *   in, fade out, arpeggio (the step's pitch, +4, +7 semitones: a major chord).
  *
@@ -46,6 +46,7 @@ static Voice voices[NVOICES];
 static struct {
     bool on;
     int pos, pattern, row, tick;
+    int speed;                  /* ticks a row now: the pattern's (or song's), then its speed cells' */
     int loop_pattern;           /* >= 0: the editor is looping one pattern */
     const Song *song;           /* the song playing */
 } mus;
@@ -80,7 +81,7 @@ void synth_default_wave(int w, uint8_t *out) {
 
 void synth_default_sfx(Sfx *s) {
     memset(s, 0, sizeof *s);
-    s->speed = 8;
+    s->speed = 8 * TICK_HZ / OLD_TICK_HZ;
     s->length = SFX_STEPS;
     for (int k = 0; k < SFX_STEPS; k++) s->steps[k].pitch = 24;   /* C4 */
 }
@@ -90,10 +91,10 @@ void music_defaults(Song *m) {
     for (int p = 0; p < NPATTERNS; p++)
         for (int r = 0; r < PATTERN_ROWS; r++)
             for (int t = 0; t < NTRACKS; t++) m->patterns[p].cells[r][t].pitch = 24;
-    for (int p = 0; p < NPATTERNS; p++) m->patterns[p].length = PATTERN_ROWS;
+    for (int p = 0; p < NPATTERNS; p++) m->patterns[p].length = DEFAULT_PATTERN_ROWS;
     memset(m->order, 0, sizeof m->order);
     for (int i = 1; i < ORDER_LEN; i++) m->order[i].kind = ORDER_STOP;   /* entry 0: pattern 0 */
-    m->song_speed = 8;
+    m->song_speed = 8 * TICK_HZ / OLD_TICK_HZ;
 }
 
 void synth_defaults(SoundBank *b) {
@@ -169,7 +170,7 @@ int synth_voice_step(int voice) {
     return voices[voice].step;
 }
 
-/* ---- the 120 Hz tick: step through sound effects and music ---- */
+/* ---- the 720 Hz tick: step through sound effects and music ---- */
 
 /* the pitch and volume (0-1) at tick `tick` of a step lasting `speed` ticks;
  * next_pitch is the following note's pitch (for slides), or -1 */
@@ -183,7 +184,7 @@ static void shape(const SfxStep *st, int next_pitch, int tick, int speed, int ag
         case FX_DROP: p -= 12.0 * t; break;
         case FX_FADE_IN: vol *= t; break;
         case FX_FADE_OUT: vol *= 1.0 - t; break;
-        case FX_ARPEGGIO: { static const int up[3] = {0, 4, 7}; p += up[(tick / 2) % 3]; break; }
+        case FX_ARPEGGIO: { static const int up[3] = {0, 4, 7}; p += up[(tick / (TICK_HZ / 60)) % 3]; break; }   /* 60 chord notes a second */
     }
     *pitch = p;
     *volume = vol;
@@ -221,7 +222,7 @@ static void play_step(Voice *v, const SfxStep *st, int next_pitch, int tick, int
 static void tick_voice(Voice *v) {
     if (!v->on || v->releasing) return;
     if (v->sfx == MUSIC) {
-        int speed = !mus.song || mus.song->song_speed < 1 ? 1 : mus.song->song_speed;
+        int speed = mus.speed < 1 ? 1 : mus.speed;
         /* a note carries on through empty rows: slides, drops and fades stay where they ended,
          * vibrato and arpeggio keep going */
         play_step(v, &v->cell, v->next_pitch, v->tick, speed, v->step++);
@@ -292,8 +293,13 @@ int synth_music_pos(void) { return mus.on ? mus.pos : -1; }
 int synth_music_pattern(void) { return mus.on ? mus.pattern : -1; }
 int synth_music_row(void) { return mus.on ? mus.row : 0; }
 
+static int clamp_speed(int s) { return s < 1 ? 1 : s > SPEED_MAX ? SPEED_MAX : s; }
+
 static void start_row(void) {
     const Pattern *pat = &mus.song->patterns[mus.pattern];
+    if (mus.row == 0) mus.speed = clamp_speed(pat->speed ? pat->speed : mus.song->song_speed);
+    for (int t = 0; t < NTRACKS; t++)            /* a speed cell: from this row on (the rightmost, if more than one) */
+        if (pat->cells[mus.row][t].kind == CELL_SPEED) mus.speed = clamp_speed(pat->cells[mus.row][t].speed);
     for (int t = 0; t < NTRACKS; t++) {
         const Cell *c = &pat->cells[mus.row][t];
         Voice *v = &voices[t];
@@ -318,8 +324,7 @@ static void tick_music(void) {
     if (!mus.on) return;
     if (!mus.song) { mus.on = false; return; }
     if (mus.tick == 0) start_row();
-    int speed = mus.song->song_speed < 1 ? 1 : mus.song->song_speed;
-    if (++mus.tick < speed) return;
+    if (++mus.tick < mus.speed) return;
     mus.tick = 0;
     if (++mus.row < pattern_len(&mus.song->patterns[mus.pattern])) return;   /* a short pattern ends early */
     mus.row = 0;

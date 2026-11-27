@@ -414,7 +414,7 @@ bool res_parse_legacy_sound(const char *path, SoundBank *bank, char *err, int er
             if (a < 1 || a > 64 || b < 1 || b > SFX_STEPS || c < 0 || d < 0 || c > SFX_STEPS || d > SFX_STEPS)
                 FAIL("speed is 1-64, length 1-%d, loop 0-%d", SFX_STEPS, SFX_STEPS);
             Sfx *x = &bank->sfx[n];
-            x->speed = (uint8_t)a; x->length = (uint8_t)b; x->loop_start = (uint8_t)c; x->loop_end = (uint8_t)d;
+            x->speed = (uint16_t)(a * (TICK_HZ / OLD_TICK_HZ)); x->length = (uint8_t)b; x->loop_start = (uint8_t)c; x->loop_end = (uint8_t)d;
             cur = n;
             nstep = 0;
         } else if (cur >= 0) {               /* a line of steps */
@@ -448,7 +448,7 @@ done:
 }
 
 /* music:
- *   song speed 8                 ticks per row
+ *   song speed 8                 ticks per row, 120 a second (old files all counted so)
  *   order 0 1 0 2 >1             patterns to play; >N jumps to entry N, . stops
  *   pattern 0 tracks 2           then 32 rows, one cell per track:
  *     C-5 1 4 .  C-3 3 6 >       note wave volume effect (as in sfx.txt)
@@ -491,10 +491,10 @@ bool res_parse_legacy_music(const char *path, Song *song, char *err, int errlen)
             for (int k = 0; k < tracks; k++)
                 if (!parse_cell(&save, &song->patterns[cur].cells[row][k]))
                     FAIL("%s", "a cell is note wave volume effect, or ... . . . or === . . .");
-            if (++row == PATTERN_ROWS) cur = -1;
+            if (++row == OLD_PATTERN_ROWS) cur = -1;
         } else if (sscanf(s, "song speed %d", &n) == 1) {
             if (n < 1 || n > 64) FAIL("%s", "speed is 1-64");
-            song->song_speed = (uint8_t)n;
+            song->song_speed = (uint16_t)(n * (TICK_HZ / OLD_TICK_HZ));
         } else if (!strncmp(s, "order", 5) && (!s[5] || isspace((unsigned char)s[5]))) {
             char *save, *tok = strtok_r(s + 5, " \t", &save);
             for (int i = 0; i < ORDER_LEN; i++) { song->order[i].kind = ORDER_STOP; song->order[i].value = 0; }
@@ -519,7 +519,7 @@ bool res_parse_legacy_music(const char *path, Song *song, char *err, int errlen)
             tracks = t;
         } else FAIL("%s", "expected 'song speed', 'order' or 'pattern N tracks T'");
     }
-    if (cur >= 0) FAIL("pattern %d has %d of its %d rows", cur, row, PATTERN_ROWS);
+    if (cur >= 0) FAIL("pattern %d has %d of its %d rows", cur, row, OLD_PATTERN_ROWS);
 done:
 #undef FAIL
     fclose(f);

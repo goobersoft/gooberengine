@@ -343,7 +343,7 @@ The file is looked for as given, then in the carts folder, then in the cart's fo
 | Tab / Shift+Tab | the step's effect: `.` none, `s` slide to the next note, `v` vibrato, `d` drop an octave, `<` fade in, `>` fade out, `a` arpeggio (chord) |
 | , / . | wave pen down / up, also applied to the step |
 | Del / Backspace | rest here and move on / move back and rest |
-| - / = | speed (ticks per step; 120 ticks a second) |
+| - / = | speed (ticks per step; 720 ticks a second). Shift: 6 at a time |
 | Ctrl+L | the effect ends after this step |
 | Ctrl+B / Ctrl+E | loop from this step / to this step (Ctrl+E again: no loop) |
 | PgUp / PgDn | previous / next effect |
@@ -370,9 +370,9 @@ Sound banks from before instruments held 16 drawn waves; waves 8–15 of those a
 `MUSIC` is a tracker for a song. Beside the file tree, six of the eight tracks fit. The view scrolls to follow the cursor, and `<` / `>` show that more tracks are there.
 
 - **The song:** an order list of up to 64 entries along the top. Each entry plays a pattern, jumps to another entry (`>N`, so a song can loop) or stops (`.`). `music(n)` starts playing at entry `n`, so one cart can hold several tunes separated by stops.
-- **A pattern:** 32 rows × 8 tracks. A cell is a note, a wave, a volume and an effect, the same as a sound-effect step. `...` means nothing new: the last note carries on. `===` turns the note off.
+- **A pattern:** 64 rows × 8 tracks (a new one plays 32; its length goes up to 64). A cell is a note, a wave, a volume and an effect, the same as a sound-effect step. `...` means nothing new: the last note carries on. `===` turns the note off.
 - **Voices:** track *t* plays on voice *t*. A sound effect started on a voice the music is using takes over that voice, and the track picks up again at its next note after the effect ends. `sfx()` with no voice chooses a free voice first, then one of the music's.
-- **Tempo:** set with the song speed, in ticks per row (120 ticks a second).
+- **Tempo:** set with the song speed, in ticks per row (720 ticks a second). A pattern can have its own speed, and a speed cell (`2` on a note field, shown `spd  48`) changes the speed from its row to the pattern's end. Speeds as fine as 720ths of a second make triplets exact: at song speed 36, a pattern at 48 plays three rows in the time of four.
 - **The cursor:** it sits on one field of a cell: note, wave, volume or effect. On the note field, the musical-keyboard keys enter notes, as in the sound editor. On the other fields, type the value. The cursor then moves down a row.
 - **Playing:** Space plays the song from the selected entry, and the screen follows it as it plays. Shift+Space loops the pattern on screen.
 - **Piano roll:** Ctrl+P (or the **roll** button in the bottom bar) shows one track as a piano roll, so you can draw a tune without reading note names. Time runs left to right, one column a row; every 4th row has a line and every 8th a brighter one. Pitch runs up the screen, with a keyboard down the left and each C labelled. The lane under the mouse lights up its key, and the bottom bar names the note. **grid** (or Ctrl+P again) goes back to the tracker.
@@ -389,7 +389,9 @@ Sound banks from before instruments held 16 drawn waves; waves 8–15 of those a
 | arrows, PgUp/PgDn, Home/End, Tab / Shift+Tab | move between rows, fields and tracks |
 | Del / Backspace | clear the cell and move down / move up and clear |
 | [ / ] | octave down / up |
-| - / = (note field) | song speed |
+| - / = (note field) | song speed; on a speed cell, its speed. Shift: 6 at a time |
+| Ctrl+- / Ctrl+=, Ctrl+0 | this pattern's own speed; back to the song's (or right-click "p.spd") |
+| 2 (note field) | a speed cell |
 | Ctrl+← / → | select an order entry (or click it) |
 | Ctrl+↑ / ↓, mouse wheel on the entry | change the entry's pattern (or jump target) |
 | Ctrl+J, Ctrl+. , right-click | make the entry a jump, a stop, or cycle its kind |
@@ -458,25 +460,28 @@ A cart can have any number of each. Each file can have a slot it loads into by i
 03010101..0101...        .. = an empty cell
 ```
 
-**sfx/NAME.g64**: `WS`, then the waves, then the sound effects. `W` and `S` give the number of waves and of sound effects as digit + 1. GooberEngine writes all 8 waves (`7`), and sound effects up to the last one that isn't empty. Waves and sound effects that aren't in the file are the defaults.
+Sound and music files start with `!`, which says their speeds are two characters (high digit first, so `0L` is 47) counting ticks of 720 a second. Older files without it have one-character speeds in 120ths of a second and 32-row patterns. GooberEngine still reads those (an old speed `s` becomes `6s`, which sounds the same) and writes the new form on the next save.
+
+**sfx/NAME.g64**: `!WS`, then the waves, then the sound effects. `W` and `S` give the number of waves and of sound effects as digit + 1. GooberEngine writes all 8 waves (`7`), and sound effects up to the last one that isn't empty. Waves and sound effects that aren't in the file are the defaults.
 
 - **A wave** is 32 samples `0`–`f`, with 7–8 the middle. GooberEngine writes one wave per line.
-- **A sound effect** is one line: speed − 1, length − 1, loop start, loop end, then all 32 steps. A step is four characters: the pitch (0–63: `0` is C-2, `c` C-3, `o` C-4, `A` C-5, `M` C-6), the wave (`0`–`7`, `8`–`f` for instruments, or `g` for noise), the volume 0–7, and the effect (`0` none, `1` slide, `2` vibrato, `3` drop, `4` fade in, `5` fade out, `6` arpeggio). A rest is volume 0, so an empty step reads `o000`.
+- **A sound effect** is one line: speed − 1 (two characters), length − 1, loop start, loop end, then all 32 steps. A step is four characters: the pitch (0–63: `0` is C-2, `c` C-3, `o` C-4, `A` C-5, `M` C-6), the wave (`0`–`7`, `8`–`f` for instruments, or `g` for noise), the volume 0–7, and the effect (`0` none, `1` slide, `2` vibrato, `3` drop, `4` fade in, `5` fade out, `6` arpeggio). A rest is volume 0, so an empty step reads `o000`.
 
 ```
-72                                     8 waves, 3 sound effects
+!72                                    8 waves, 3 sound effects
 ffffffffffffffff0000000000000000       wave 0, a square
 ...
-2300A360E360H350M345o000o000...        sfx 0: speed 3, length 4, no loop; C-5 E-5 G-5 C-6 on wave 3, fading out
+0h300A360E360H350M345o000o000...       sfx 0: speed 18, length 4, no loop; C-5 E-5 G-5 C-6 on wave 3, fading out
 ```
 
-**music/NAME.g64**: `SOPT`, then the order list, then the patterns. `S` is the song speed − 1 (ticks per row), and `O`, `P` and `T` give the number of order entries, patterns and tracks, each as digit + 1. GooberEngine writes the order list up to its last entry that isn't a stop, and the patterns up to the last one with notes, all as wide as the widest.
+**music/NAME.g64**: `!SSOPT`, then the order list, then the patterns. `SS` is the song speed − 1 (ticks per row), and `O`, `P` and `T` give the number of order entries, patterns and tracks, each as digit + 1. GooberEngine writes the order list up to its last entry that isn't a stop, and the patterns up to the last one with notes, all as wide as the widest.
 
 - **An order entry** is two characters: `0N` plays pattern `N`, `1N` jumps to entry `N` (so a song can loop), and `..` stops.
-- **A pattern** is 32 rows, one per line, each with `T` cells of four characters: pitch, wave, volume and effect, as in a sound effect. `....` means nothing new (the note carries on), and `====` turns the note off. A blank line comes before each pattern.
+- **A pattern** is 64 rows, one per line, each with `T` cells of four characters: pitch, wave, volume and effect, as in a sound effect. `....` means nothing new (the note carries on), `====` turns the note off, and `~~SS` is a speed cell: the speed − 1 from that row on. A blank line comes before each pattern.
+- **Lengths and speeds:** when a pattern plays other than 32 rows, or has its own speed, a line of each pattern's length − 1 (one character each) follows the patterns. When one has its own speed, a line of each pattern's speed − 1 follows that (two characters each, `..` for the song's speed).
 
 ```
-8211                       speed 9, 3 order entries, 2 patterns, 2 tracks
+!0R211                     speed 54, 3 order entries, 2 patterns, 2 tracks
 000110                     play pattern 0, then 1, then jump back to entry 0
 
 A140c365                   C-5 on wave 1 and C-3 on wave 3 fading out

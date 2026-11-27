@@ -1,0 +1,12 @@
+' song speed 36 (20 rows a second); pattern 0 has its own, 72, and plays 4 rows: 0.4 s.
+' pattern 1 is at the song's speed until its speed cell at row 2 makes it 144 (5 rows a second).
+' 0.25 s in: pattern 0 row 2. 0.8 s in: pattern 1, two rows at 36 (to 0.5 s), then row 3 at 144
+music()
+for local i:int = 1 to 15
+    flip()
+next
+print("a " + str(music_pos()) + " " + str(music_row()))
+for local j:int = 1 to 33
+    flip()
+next
+print("b " + str(music_pos()) + " " + str(music_row()))

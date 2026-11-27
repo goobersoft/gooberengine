@@ -20,17 +20,26 @@
  *             X, Y: width and height in screens as digit + 1, at most 10
  *             (a screen is 40 x 24 cells). A cell is a tile number hi*64 + lo,
  *             or ".." for no tile. Tile 0 is a tile like any other.
- *   sound     W S: the number of waves and of sound effects, each as digit + 1.
+ *   sound     ! W S: the number of waves and of sound effects, each as digit + 1.
  *             Then W waves of 32 samples 0-f (7-8 is the middle), then S sound
- *             effects: speed - 1, length - 1, loop start, loop end, then 32
- *             steps of pitch (0-63, 24 = C-4), wave (0-f, g = noise),
- *             volume (0-7), effect (0-6: none slide vibrato drop fade-in
- *             fade-out arpeggio). Waves and effects left out are the defaults.
- *   music     S O P T: speed - 1, order entries - 1, patterns - 1, tracks - 1.
- *             Then O order entries of two characters: 0N plays pattern N,
- *             1N jumps to entry N, .. stops. Then P patterns of 32 rows, each
- *             row T cells of four characters: pitch wave volume effect (as in
- *             a sound effect), .... for nothing new, ==== for note off.
+ *             effects: speed - 1 (two characters: hi lo), length - 1, loop
+ *             start, loop end, then 32 steps of pitch (0-63, 24 = C-4), wave
+ *             (0-f, g = noise), volume (0-7), effect (0-6: none slide vibrato
+ *             drop fade-in fade-out arpeggio). Waves and effects left out are
+ *             the defaults.
+ *   music     ! SS O P T: speed - 1 (two characters), order entries - 1,
+ *             patterns - 1, tracks - 1. Then O order entries of two characters:
+ *             0N plays pattern N, 1N jumps to entry N, .. stops. Then P patterns
+ *             of 64 rows, each row T cells of four characters: pitch wave volume
+ *             effect (as in a sound effect), .... for nothing new, ==== for note
+ *             off, ~~SS for a speed cell. Then, when a pattern plays other than
+ *             32 rows or has its own speed, a line of each pattern's length - 1; and when one
+ *             has its own speed, a line of each pattern's speed - 1 (two
+ *             characters, .. for the song's).
+ *             Speeds are ticks, 720 a second. The leading ! marks that: files
+ *             without it are older, with one-character speeds in 120ths of a
+ *             second, 32-row patterns and no speed cells or pattern speeds, and
+ *             are read as such.
  *   font      W H: a character's size, each as digit + 1 (4 to 20; the built-in
  *             font is 5 x 10, "49"). Then 96 glyphs, for characters 32-127, one
  *             per line: H rows top to bottom, each row (W + 5) / 6 characters of
@@ -211,8 +220,16 @@ static bool save_end(FILE *f, const char *tmp, const char *path, char *err, int 
     return ok;
 }
 
-#define SFX_CHARS (4 + SFX_STEPS * 4)            /* one sound effect: its settings, then its steps */
+#define SFX_CHARS (4 + SFX_STEPS * 4)            /* one sound effect: its settings, then its steps (an old file's) */
 #define CELL_CHARS 4
+#define SPEED_SCALE (TICK_HZ / OLD_TICK_HZ)      /* an old file's speeds, in 120ths of a second, times this */
+
+/* a two-character number 0-4095, or -1 */
+static int b64x2(const char *p) {
+    int hi = b64(p[0]), lo = b64(p[1]);
+    return hi < 0 || lo < 0 ? -1 : hi * 64 + lo;
+}
+static void put_b64x2(FILE *f, int v) { fputc(ge_pixel_chars[(v >> 6) & 63], f); fputc(ge_pixel_chars[v & 63], f); }
 
 static bool parse_sound(const char *path, SoundBank *b, char *err, int errlen) {
     size_t n;
@@ -220,14 +237,17 @@ static bool parse_sound(const char *path, SoundBank *b, char *err, int errlen) {
     if (!s) { snprintf(err, (size_t)errlen, "cannot read %s", path); return false; }
     const char *fn = file_part(path);
     bool ok = false;
-    int nw = n >= 2 ? b64(s[0]) + 1 : 0, ns = n >= 2 ? b64(s[1]) + 1 : 0;
-    size_t want = 2 + (size_t)nw * WAVE_LEN + (size_t)ns * SFX_CHARS;
+    bool now = n >= 1 && s[0] == '!';            /* this format; else an old one: one-character speeds, 120 a second */
+    const char *h = s + now;
+    size_t hn = n - now, sfx_chars = SFX_CHARS + now;
+    int nw = hn >= 2 ? b64(h[0]) + 1 : 0, ns = hn >= 2 ? b64(h[1]) + 1 : 0;
+    size_t want = 2 + (size_t)nw * WAVE_LEN + (size_t)ns * sfx_chars;
     if (nw < 1 || ns < 1) snprintf(err, (size_t)errlen, "%s: starts with its number of waves and sound effects (two characters 0-9 a-z A-Z + *)", fn);
     else if (nw > OLD_NWAVES) snprintf(err, (size_t)errlen, "%s: has %d waves; a sound bank has at most %d", fn, nw, OLD_NWAVES);
-    else if (n != want) snprintf(err, (size_t)errlen, "%s: %d waves and %d sound effects are %zu characters, this one has %zu", fn, nw, ns, want, n);
+    else if (hn != want) snprintf(err, (size_t)errlen, "%s: %d waves and %d sound effects are %zu characters, this one has %zu", fn, nw, ns, want, hn);
     else {
         ok = true;
-        const char *p = s + 2;
+        const char *p = h + 2;
         for (int w = 0; w < nw && ok; w++)
             for (int i = 0; i < WAVE_LEN; i++, p++) {
                 int v = b64(*p);
@@ -238,20 +258,24 @@ static bool parse_sound(const char *path, SoundBank *b, char *err, int errlen) {
                 }
                 if (w < NWAVES) b->waves[w][i] = (uint8_t)v;     /* an old bank's waves 8-15 are instruments now */
             }
-        for (int k = 0; k < ns && ok; k++, p += SFX_CHARS) {
+        for (int k = 0; k < ns && ok; k++, p += sfx_chars) {
             Sfx *x = &b->sfx[k];
-            int sp = b64(p[0]), len = b64(p[1]), ls = b64(p[2]), le = b64(p[3]);
-            if (sp < 0 || len < 0 || len >= SFX_STEPS || ls < 0 || ls > SFX_STEPS || le < 0 || le > SFX_STEPS) {
-                snprintf(err, (size_t)errlen, "%s: sfx %d starts '%.4s': speed 1-64, length 1-%d and loop 0-%d, less one for speed and length", fn, k, p, SFX_STEPS, SFX_STEPS);
+            int sp = now ? b64x2(p) : b64(p[0]);
+            const char *q0 = p + now;
+            int len = b64(q0[1]), ls = b64(q0[2]), le = b64(q0[3]);
+            int maxsp = now ? SPEED_MAX : 64;
+            if (sp < 0 || sp >= maxsp || len < 0 || len >= SFX_STEPS || ls < 0 || ls > SFX_STEPS || le < 0 || le > SFX_STEPS) {
+                snprintf(err, (size_t)errlen, "%s: sfx %d starts '%.*s': speed 1-%d, length 1-%d and loop 0-%d, less one for speed and length",
+                         fn, k, 4 + now, p, maxsp, SFX_STEPS, SFX_STEPS);
                 ok = false;
                 break;
             }
-            x->speed = (uint8_t)(sp + 1);
+            x->speed = (uint16_t)((sp + 1) * (now ? 1 : SPEED_SCALE));
             x->length = (uint8_t)(len + 1);
             x->loop_start = (uint8_t)ls;
             x->loop_end = (uint8_t)le;
             for (int i = 0; i < SFX_STEPS; i++) {
-                const char *q = p + 4 + i * 4;
+                const char *q = q0 + 4 + i * 4;
                 int pi = b64(q[0]), wv = b64(q[1]), vol = b64(q[2]), fx = b64(q[3]);
                 if (pi < 0 || wv < 0 || wv > WAVE_NOISE || vol < 0 || vol > 7 || fx < 0 || fx >= NFX) {
                     snprintf(err, (size_t)errlen, "%s: sfx %d step %d is '%.4s': pitch, wave 0-g, volume 0-7, effect 0-%d", fn, k, i, q, NFX - 1);
@@ -278,15 +302,15 @@ static bool write_sound(const char *path, const SoundBank *b, char *err, int err
     char tmp[PATH_MAX + 16];
     FILE *f = save_begin(path, tmp, sizeof tmp, err, errlen);
     if (!f) return false;
-    fprintf(f, "%c%c\n", ge_pixel_chars[NWAVES - 1], ge_pixel_chars[ns - 1]);
+    fprintf(f, "!%c%c\n", ge_pixel_chars[NWAVES - 1], ge_pixel_chars[ns - 1]);
     for (int w = 0; w < NWAVES; w++) {
         for (int i = 0; i < WAVE_LEN; i++) fputc(ge_pixel_chars[b->waves[w][i] & 15], f);
         fputc('\n', f);
     }
     for (int k = 0; k < ns; k++) {
         const Sfx *x = &b->sfx[k];
-        fprintf(f, "%c%c%c%c", ge_pixel_chars[(x->speed - 1) & 63], ge_pixel_chars[(x->length - 1) & 63],
-                ge_pixel_chars[x->loop_start & 63], ge_pixel_chars[x->loop_end & 63]);
+        put_b64x2(f, x->speed - 1);
+        fprintf(f, "%c%c%c", ge_pixel_chars[(x->length - 1) & 63], ge_pixel_chars[x->loop_start & 63], ge_pixel_chars[x->loop_end & 63]);
         for (int i = 0; i < SFX_STEPS; i++) {
             const SfxStep *st = &x->steps[i];
             fputc(ge_pixel_chars[st->pitch & 63], f);
@@ -305,21 +329,30 @@ static bool parse_music(const char *path, Song *song, char *err, int errlen) {
     if (!s) { snprintf(err, (size_t)errlen, "cannot read %s", path); return false; }
     const char *fn = file_part(path);
     bool ok = false;
-    int sp = n >= 4 ? b64(s[0]) : -1, no = n >= 4 ? b64(s[1]) + 1 : 0;
-    int np = n >= 4 ? b64(s[2]) + 1 : 0, nt = n >= 4 ? b64(s[3]) + 1 : 0;
-    size_t want = 4 + (size_t)no * 2 + (size_t)np * PATTERN_ROWS * (size_t)nt * CELL_CHARS;
-    bool lens = n == want + (size_t)np;          /* a line of pattern lengths at the end, when one is short */
+    bool now = n >= 1 && s[0] == '!';            /* this format; else an old one: one-character speeds, 120 a second */
+    const char *h = s + now;
+    size_t hn = n - now, head = now ? 5 : 4;
+    int rows = now ? PATTERN_ROWS : OLD_PATTERN_ROWS;     /* an old file's patterns are 32 rows */
+    int sp = hn >= head ? (now ? b64x2(h) : b64(h[0])) : -1;
+    int no = hn >= head ? b64(h[head - 3]) + 1 : 0, np = hn >= head ? b64(h[head - 2]) + 1 : 0, nt = hn >= head ? b64(h[head - 1]) + 1 : 0;
+    size_t want = head + (size_t)no * 2 + (size_t)np * (size_t)rows * (size_t)nt * CELL_CHARS;
+    bool lens = hn == want + (size_t)np;         /* a line of pattern lengths at the end, when one is short */
+    bool speeds = now && hn == want + 3 * (size_t)np;   /* and then one of their speeds, when one has its own */
+    if (speeds) lens = true;
     if (sp < 0 || no < 1 || np < 1 || nt < 1)
-        snprintf(err, (size_t)errlen, "%s: starts with its speed and its numbers of order entries, patterns and tracks (four characters 0-9 a-z A-Z + *)", fn);
+        snprintf(err, (size_t)errlen, "%s: starts with %sits speed and its numbers of order entries, patterns and tracks (%s characters 0-9 a-z A-Z + *)",
+                 fn, now ? "! then " : "", now ? "five" : "four");
+    else if (sp >= (now ? SPEED_MAX : 64))
+        snprintf(err, (size_t)errlen, "%s: its speed is %d; a speed is 1-%d", fn, sp + 1, now ? SPEED_MAX : 64);
     else if (np > NPATTERNS || nt > NTRACKS)
         snprintf(err, (size_t)errlen, "%s: has %d patterns of %d tracks; a song has at most %d of %d", fn, np, nt, NPATTERNS, NTRACKS);
-    else if (n != want && !lens)
-        snprintf(err, (size_t)errlen, "%s: %d order entries and %d patterns of %d tracks are %zu characters (%zu with the patterns' lengths), this one has %zu",
-                 fn, no, np, nt, want, want + (size_t)np, n);
+    else if (hn != want && !lens)
+        snprintf(err, (size_t)errlen, "%s: %d order entries and %d patterns of %d tracks are %zu characters (%zu with the patterns' lengths%s), this one has %zu",
+                 fn, no, np, nt, want, want + (size_t)np, now ? ", more with their speeds" : "", hn);
     else {
         ok = true;
-        song->song_speed = (uint8_t)(sp + 1);
-        const char *p = s + 4;
+        song->song_speed = (uint16_t)((sp + 1) * (now ? 1 : SPEED_SCALE));
+        const char *p = h + head;
         for (int i = 0; i < no; i++, p += 2) {
             OrderEntry *e = &song->order[i];
             int kind = b64(p[0]), v = b64(p[1]);
@@ -334,13 +367,25 @@ static bool parse_music(const char *path, Song *song, char *err, int errlen) {
             break;
         }
         for (int pt = 0; pt < np && ok; pt++)
-            for (int r = 0; r < PATTERN_ROWS && ok; r++)
+            for (int r = 0; r < rows && ok; r++)
                 for (int t = 0; t < nt; t++, p += CELL_CHARS) {
                     Cell *c = &song->patterns[pt].cells[r][t];
                     memset(c, 0, sizeof *c);
                     c->pitch = 24;
                     if (!strncmp(p, "....", 4)) { c->kind = CELL_EMPTY; continue; }
                     if (!strncmp(p, "====", 4)) { c->kind = CELL_OFF; continue; }
+                    if (now && p[0] == '~' && p[1] == '~') {
+                        int v = b64x2(p + 2);
+                        if (v < 0 || v >= SPEED_MAX) {
+                            snprintf(err, (size_t)errlen, "%s: pattern %d row %d track %d is '%.4s': a speed cell is ~~ then the speed - 1, 1-%d",
+                                     fn, pt, r, t + 1, p, SPEED_MAX);
+                            ok = false;
+                            break;
+                        }
+                        c->kind = CELL_SPEED;
+                        c->speed = (uint16_t)(v + 1);
+                        continue;
+                    }
                     int pi = b64(p[0]), wv = b64(p[1]), vol = b64(p[2]), fx = b64(p[3]);
                     if (pi < 0 || wv < 0 || wv > WAVE_NOISE || vol < 0 || vol > 7 || fx < 0 || fx >= NFX) {
                         snprintf(err, (size_t)errlen, "%s: pattern %d row %d track %d is '%.4s': pitch, wave 0-g, volume 0-7, effect 0-%d, or .... or ====",
@@ -348,17 +393,27 @@ static bool parse_music(const char *path, Song *song, char *err, int errlen) {
                         ok = false;
                         break;
                     }
-                    *c = (Cell){CELL_NOTE, (uint8_t)pi, (uint8_t)wv, (uint8_t)vol, (uint8_t)fx};
+                    *c = (Cell){CELL_NOTE, (uint8_t)pi, (uint8_t)wv, (uint8_t)vol, (uint8_t)fx, 0};
                 }
         for (int pt = 0; pt < np && ok; pt++, p += lens) {
-            int len = lens ? b64(*p) + 1 : PATTERN_ROWS;
-            if (len < 1 || len > PATTERN_ROWS) {
+            int len = lens ? b64(*p) + 1 : DEFAULT_PATTERN_ROWS;   /* no lengths line: 32 rows each */
+            if (len < 1 || len > rows) {
                 snprintf(err, (size_t)errlen, "%s: pattern %d's length is '%c', not 0-%c (1 to %d rows)", fn, pt, *p,
-                         ge_pixel_chars[PATTERN_ROWS - 1], PATTERN_ROWS);
+                         ge_pixel_chars[rows - 1], rows);
                 ok = false;
                 break;
             }
             song->patterns[pt].length = (uint8_t)len;
+        }
+        for (int pt = 0; pt < np && ok && speeds; pt++, p += 2) {
+            if (p[0] == '.' && p[1] == '.') { song->patterns[pt].speed = 0; continue; }
+            int v = b64x2(p);
+            if (v < 0 || v >= SPEED_MAX) {
+                snprintf(err, (size_t)errlen, "%s: pattern %d's speed is '%.2s', not .. (the song's) or the speed - 1, 1-%d", fn, pt, p, SPEED_MAX);
+                ok = false;
+                break;
+            }
+            song->patterns[pt].speed = (uint16_t)(v + 1);
         }
     }
     free(s);
@@ -379,16 +434,20 @@ static bool write_music(const char *path, const Song *song, char *err, int errle
     int np = 1, nt = 1;                          /* patterns up to the last used one, as wide as the widest */
     for (int p = 0; p < NPATTERNS; p++) {
         int t = pattern_tracks(song, p);
-        if (t || pattern_len(&song->patterns[p]) < PATTERN_ROWS) np = p + 1;
+        if (t || pattern_len(&song->patterns[p]) != DEFAULT_PATTERN_ROWS || song->patterns[p].speed) np = p + 1;
         if (t > nt) nt = t;
     }
-    bool lens = false;                           /* the lengths line only when a pattern ends early */
-    for (int p = 0; p < np; p++) if (pattern_len(&song->patterns[p]) < PATTERN_ROWS) lens = true;
+    bool lens = false, speeds = false;           /* the lengths line only when a pattern isn't 32 rows or has a speed */
+    for (int p = 0; p < np; p++) {
+        if (pattern_len(&song->patterns[p]) != DEFAULT_PATTERN_ROWS) lens = true;
+        if (song->patterns[p].speed) lens = speeds = true;
+    }
     char tmp[PATH_MAX + 16];
     FILE *f = save_begin(path, tmp, sizeof tmp, err, errlen);
     if (!f) return false;
-    fprintf(f, "%c%c%c%c\n", ge_pixel_chars[(song->song_speed - 1) & 63], ge_pixel_chars[no - 1],
-            ge_pixel_chars[np - 1], ge_pixel_chars[nt - 1]);
+    fputc('!', f);
+    put_b64x2(f, song->song_speed - 1);
+    fprintf(f, "%c%c%c\n", ge_pixel_chars[no - 1], ge_pixel_chars[np - 1], ge_pixel_chars[nt - 1]);
     for (int i = 0; i < no; i++) {
         const OrderEntry *e = &song->order[i];
         if (e->kind == ORDER_STOP) fputs("..", f);
@@ -402,6 +461,7 @@ static bool write_music(const char *path, const Song *song, char *err, int errle
                 const Cell *c = &song->patterns[p].cells[r][t];
                 if (c->kind == CELL_EMPTY) fputs("....", f);
                 else if (c->kind == CELL_OFF) fputs("====", f);
+                else if (c->kind == CELL_SPEED) { fputs("~~", f); put_b64x2(f, c->speed - 1); }
                 else {
                     fputc(ge_pixel_chars[c->pitch & 63], f);
                     fputc(ge_pixel_chars[c->wave > WAVE_NOISE ? WAVE_NOISE : c->wave], f);
@@ -415,6 +475,12 @@ static bool write_music(const char *path, const Song *song, char *err, int errle
     if (lens) {                                  /* each pattern's length - 1 */
         fputc('\n', f);
         for (int p = 0; p < np; p++) fputc(ge_pixel_chars[pattern_len(&song->patterns[p]) - 1], f);
+        fputc('\n', f);
+    }
+    if (speeds) {                                /* each pattern's speed - 1, .. for the song's */
+        for (int p = 0; p < np; p++)
+            if (song->patterns[p].speed) put_b64x2(f, song->patterns[p].speed - 1);
+            else fputs("..", f);
         fputc('\n', f);
     }
     return save_end(f, tmp, path, err, errlen);

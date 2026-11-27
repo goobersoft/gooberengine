@@ -266,8 +266,9 @@ static void key(const KeyEvent *ev) {
             return;
         case SDL_SCANCODE_LEFTBRACKET: S.octave = clampi(S.octave - 1, 0, 4); return;
         case SDL_SCANCODE_RIGHTBRACKET: S.octave = clampi(S.octave + 1, 0, 4); return;
-        case SDL_SCANCODE_MINUS: before_change(); x->speed = (uint8_t)clampi(x->speed - 1, 1, 64); return;
-        case SDL_SCANCODE_EQUALS: before_change(); x->speed = (uint8_t)clampi(x->speed + 1, 1, 64); return;
+        /* speed: by a tick; with Shift by 6 (what a tick was before ticks were 720 a second) */
+        case SDL_SCANCODE_MINUS: before_change(); x->speed = (uint16_t)clampi(x->speed - (shift ? 6 : 1), 1, SPEED_MAX); return;
+        case SDL_SCANCODE_EQUALS: before_change(); x->speed = (uint16_t)clampi(x->speed + (shift ? 6 : 1), 1, SPEED_MAX); return;
         case SDL_SCANCODE_PAGEUP: S.cur = (S.cur + NSFX - 1) % NSFX; return;
         case SDL_SCANCODE_PAGEDOWN: S.cur = (S.cur + 1) % NSFX; return;
         default: return;
@@ -347,10 +348,10 @@ static void mouse(void) {
         return;
     }
     /* header buttons: speed - +, length - +, play. The - and + are the
-     * header text's columns 6, 11, 18 and 23 (see draw), padded a pixel. */
+     * header text's columns 6, 12, 19 and 24 (see draw), padded a pixel. */
 #define HEAD_COL(c) (EX + (c) * FONT_W - 1)
-    const struct { int x, w, what; } head[] = {{HEAD_COL(6), FONT_W + 2, 1}, {HEAD_COL(11), FONT_W + 2, 2},
-                                               {HEAD_COL(18), FONT_W + 2, 3}, {HEAD_COL(23), FONT_W + 2, 4},
+    const struct { int x, w, what; } head[] = {{HEAD_COL(6), FONT_W + 2, 1}, {HEAD_COL(12), FONT_W + 2, 2},
+                                               {HEAD_COL(19), FONT_W + 2, 3}, {HEAD_COL(24), FONT_W + 2, 4},
                                                {EX + 286, 34, 5}};
 #undef HEAD_COL
     /* "oct N" (drawn at EX + 248): left-click up, right-click down, like ] and [ */
@@ -363,8 +364,9 @@ static void mouse(void) {
             Sfx *x = cur();
             if (head[i].what == 5) { play_toggle(); return; }
             before_change();
-            if (head[i].what == 1) x->speed = (uint8_t)clampi(x->speed - 1, 1, 64);
-            if (head[i].what == 2) x->speed = (uint8_t)clampi(x->speed + 1, 1, 64);
+            int d = in.key[SDL_SCANCODE_LSHIFT] || in.key[SDL_SCANCODE_RSHIFT] ? 6 : 1;   /* Shift+click: by 6, like Shift+- / = */
+            if (head[i].what == 1) x->speed = (uint16_t)clampi(x->speed - d, 1, SPEED_MAX);
+            if (head[i].what == 2) x->speed = (uint16_t)clampi(x->speed + d, 1, SPEED_MAX);
             if (head[i].what == 3) x->length = (uint8_t)clampi(x->length - 1, 1, SFX_STEPS);
             if (head[i].what == 4) x->length = (uint8_t)clampi(x->length + 1, 1, SFX_STEPS);
             return;
@@ -439,7 +441,7 @@ static void draw(void) {
 
     /* header; mouse() hit-tests the - and + by their columns in this text */
     char buf[96];
-    snprintf(buf, sizeof buf, "speed - %-2d +  len - %-2d +   loop %d-%d", x->speed, x->length, x->loop_start, x->loop_end);
+    snprintf(buf, sizeof buf, "speed - %-3d +  len - %-2d +   loop %d-%d", x->speed, x->length, x->loop_start, x->loop_end);
     draw_text(buf, EX, HEAD_Y, UI_RGB(2, 3, 3));
     snprintf(buf, sizeof buf, "oct %d", S.octave + 2);
     draw_text(buf, EX + 248, HEAD_Y, UI_RGB(2, 2, 3));

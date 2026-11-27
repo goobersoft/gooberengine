@@ -376,7 +376,7 @@ static Value a_note(VM *vm, int argc, Value *args) {
     if (w < 0 || w > WAVE_NOISE) vm_error(vm, "note: wave %d out of range 0-%d (8-15 = INSTRUMENT + sfx 0-7, %d = NOISE)", w, WAVE_NOISE, WAVE_NOISE);
     if (vol < 0 || vol > 7) vm_error(vm, "note: volume %d out of range 0-7", vol);
     audio_lock();
-    synth_note(v, p, w, vol, ticks);
+    synth_note(v, p, w, vol, ticks > 0 ? (ticks > 1 << 24 ? 1 << 24 : ticks) * (TICK_HZ / NOTE_HZ) : 0);   /* the cart's ticks are 120ths of a second */
     audio_unlock();
     RET_VOID;
 }

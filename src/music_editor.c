@@ -1,21 +1,31 @@
 /* The built-in music editor: a tracker.
  *
- *   ord pat  | track 1 | track 2 | ... | track 8
+ *   ord pat  | track 1 | track 2 | ... | track 8      (64 rows a pattern)
  *   00 00 00 | C-4 05. | ...
  *   01 01 01 |
  *   02>00 02 |
  *   ...
- *   speed
- *   -24+
+ *   speed       the song's speed
+ *   - 48+
+ *   p.spd       this pattern's (. = the song's)
+ *   - 64+
+ *   len
+ *   - 32+
  *
  * The strip down the left shows the song's order list (each entry's
  * number, then the pattern it plays, >NN for a jump to entry NN, or . for
  * a stop) or, picked by its header, the pattern list: a click there picks
  * the pattern to edit (Ctrl+PgUp / PgDn), a right click, or Ctrl+Enter,
- * puts it in the order entry. The song's speed sits under it, then the
- * pattern's length: a pattern can end early (Ctrl+L: at the cursor's row),
- * for a bar of 3/4 among bars of 4/4. The rows past its end are kept, dimmed,
- * but don't play.
+ * puts it in the order entry. The song's speed sits under it (ticks a row,
+ * 720 ticks a second), then the pattern's own speed, if it has one (Ctrl+-
+ * / Ctrl+=; Ctrl+0 or a right click: back to the song's), then the pattern's
+ * length: a pattern can end early (Ctrl+L: at the cursor's row), for a bar of
+ * 3/4 among bars of 4/4. A new pattern plays 32 rows; its length goes up to 64. The rows past its end are kept, dimmed, but don't play.
+ *
+ * A speed cell (2 on a note field, shown "spd  48") changes the speed from
+ * its row to the pattern's end or the next speed cell: - / = change it when
+ * the cursor is on one. To its track it is an empty cell: a note carries on
+ * through it. Shift makes any speed change 6 ticks at a time.
  *
  * Each cell is note, wave, volume, effect. The cursor sits on one of
  * those four fields: on the note, the Z..M / Q..U keys play and enter
@@ -39,9 +49,10 @@
 #define GRID_Y 21
 #define ROWS_SHOWN 20
 #define SIDE_W 30             /* the strip down the left: the order list or the pattern list, the speed under it */
-#define SIDE_ROWS 16          /* order entries shown */
-#define LEN_Y (SCREEN_H - 3 * FONT_H)           /* "len", and under it "-32+": the pattern's length, on the bottom bar */
-#define SPEED_Y (LEN_Y - 2 * FONT_H)            /* "speed", and under it "-24+" */
+#define SIDE_ROWS 14          /* order entries shown */
+#define LEN_Y (SCREEN_H - 3 * FONT_H)           /* "len", and under it "- 32+": the pattern's length, on the bottom bar */
+#define PSPEED_Y (LEN_Y - 2 * FONT_H)           /* "p.spd", and under it "- 64+": the pattern's speed */
+#define SPEED_Y (PSPEED_Y - 2 * FONT_H)         /* "speed", and under it "- 48+": the song's */
 #define TAB_PAT_X 1           /* the strip's header: "pat" "ord" */
 #define TAB_ORD_X 23
 #define TAB_W 20
@@ -51,7 +62,7 @@
 #define MAX_UNDO 32
 #define PREVIEW_VOICE (NVOICES - 1)
 #define LIST_X 2              /* the pattern list: two columns of 16 */
-#define LIST_ROW 10
+#define LIST_ROW 9
 #define LIST_COL 14
 #define LIST_W (2 * LIST_COL)
 #define TRK_X 50              /* roll header: "trk 1 2 ... 8" */
@@ -70,7 +81,7 @@
 enum { F_NOTE, F_WAVE, F_VOL, F_FX };
 enum { SIDE_ORDER, SIDE_PATTERNS };
 
-typedef struct { Pattern patterns[NPATTERNS]; OrderEntry order[ORDER_LEN]; uint8_t speed; } SongSnap;
+typedef struct { Pattern patterns[NPATTERNS]; OrderEntry order[ORDER_LEN]; uint16_t speed; } SongSnap;
 
 static struct {
     bool ready;
@@ -96,6 +107,7 @@ static struct {
 } U;
 
 static void status(int color, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+static void before_change(void);
 static void status(int color, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
@@ -117,6 +129,32 @@ static void init(void) {
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 static Cell *cell(void) { return &cur_song->patterns[U.pat].cells[U.row][U.track]; }
+static bool shift_held(void) { return in.key[SDL_SCANCODE_LSHIFT] || in.key[SDL_SCANCODE_RSHIFT]; }
+
+/* the speed (ticks a row) row `row` of pattern p plays at: the pattern's or the song's,
+ * then the speed cells down to that row (the rightmost one of a row) */
+static int speed_at(int p, int row) {
+    const Pattern *pt = &cur_song->patterns[p];
+    int sp = pt->speed ? pt->speed : cur_song->song_speed;
+    for (int r = 0; r <= row && r < PATTERN_ROWS; r++)
+        for (int t = 0; t < NTRACKS; t++)
+            if (pt->cells[r][t].kind == CELL_SPEED) sp = pt->cells[r][t].speed;
+    return sp;
+}
+
+static void change_song_speed(int d) {
+    before_change();
+    cur_song->song_speed = (uint16_t)clampi(cur_song->song_speed + d, 1, SPEED_MAX);
+}
+
+/* the pattern's own speed; from the song's when it has none. d 0: back to the song's */
+static void change_pattern_speed(int d) {
+    Pattern *pt = &cur_song->patterns[U.pat];
+    before_change();
+    pt->speed = d ? (uint16_t)clampi((pt->speed ? pt->speed : cur_song->song_speed) + d, 1, SPEED_MAX) : 0;
+    if (pt->speed) status(COL_GREY, "pat %d speed %d", U.pat, pt->speed);
+    else status(COL_GREY, "pat %d: song speed", U.pat);
+}
 
 /* ---------------------------------------------------------------- undo */
 
@@ -255,7 +293,7 @@ static int note_start(int t, int r) {
 /* the row just past the note that starts at row s: the next note or off, or the pattern's end */
 static int note_end(int t, int s) {
     int e = s + 1;
-    while (e < PATTERN_ROWS && at(e, t)->kind == CELL_EMPTY) e++;
+    while (e < PATTERN_ROWS && (at(e, t)->kind == CELL_EMPTY || at(e, t)->kind == CELL_SPEED)) e++;   /* a note carries on through a speed cell */
     return e;
 }
 
@@ -294,8 +332,9 @@ static void roll_place(int r0, int r1, int p) {
     c->fx = (uint8_t)U.pen_fx;
     c->kind = CELL_NOTE;
     c->pitch = (uint8_t)p;
-    for (int r = r0 + 1; r <= r1; r++) *at(r, U.track) = (Cell){CELL_EMPTY, 24, 0, 0, 0};
-    if (r1 + 1 < PATTERN_ROWS && U.col[r1 + 1].kind == CELL_EMPTY) *at(r1 + 1, U.track) = (Cell){CELL_OFF, 24, 0, 0, 0};
+    for (int r = r0 + 1; r <= r1; r++)        /* speed cells along it stay */
+        if (U.col[r].kind != CELL_SPEED) *at(r, U.track) = (Cell){CELL_EMPTY, 24, 0, 0, 0, 0};
+    if (r1 + 1 < PATTERN_ROWS && U.col[r1 + 1].kind == CELL_EMPTY) *at(r1 + 1, U.track) = (Cell){CELL_OFF, 24, 0, 0, 0, 0};
 }
 
 /* rub out the note sounding at row r of the track */
@@ -304,8 +343,8 @@ static void roll_erase(int r) {
     if (s < 0) return;
     int e = note_end(U.track, s);
     bool before = s > 0 && note_start(U.track, s - 1) >= 0;    /* a note before it would carry on into the gap */
-    *at(s, U.track) = (Cell){before ? CELL_OFF : CELL_EMPTY, 24, 0, 0, 0};
-    if (e < PATTERN_ROWS && at(e, U.track)->kind == CELL_OFF) *at(e, U.track) = (Cell){CELL_EMPTY, 24, 0, 0, 0};
+    *at(s, U.track) = (Cell){before ? CELL_OFF : CELL_EMPTY, 24, 0, 0, 0, 0};
+    if (e < PATTERN_ROWS && at(e, U.track)->kind == CELL_OFF) *at(e, U.track) = (Cell){CELL_EMPTY, 24, 0, 0, 0, 0};
 }
 
 static void enter_note(int semitone) {
@@ -372,10 +411,14 @@ static void key(const KeyEvent *ev) {
                 U.has_clip = true;
                 before_change();
                 for (int r = 0; r < PATTERN_ROWS; r++)
-                    for (int t = 0; t < NTRACKS; t++) cur_song->patterns[U.pat].cells[r][t] = (Cell){CELL_EMPTY, 24, 0, 0, 0};
+                    for (int t = 0; t < NTRACKS; t++) cur_song->patterns[U.pat].cells[r][t] = (Cell){CELL_EMPTY, 24, 0, 0, 0, 0};
                 cur_song->patterns[U.pat].length = PATTERN_ROWS;
+                cur_song->patterns[U.pat].speed = 0;
                 return;
-            case SDL_SCANCODE_L: {        /* the pattern ends after this row; again: all 32 rows */
+            case SDL_SCANCODE_MINUS: change_pattern_speed(shift ? -6 : -1); return;
+            case SDL_SCANCODE_EQUALS: change_pattern_speed(shift ? 6 : 1); return;
+            case SDL_SCANCODE_0: change_pattern_speed(0); return;
+            case SDL_SCANCODE_L: {        /* the pattern ends after this row; again: all 64 rows */
                 Pattern *pt = &cur_song->patterns[U.pat];
                 before_change();
                 pt->length = (uint8_t)(pattern_len(pt) == U.row + 1 ? PATTERN_ROWS : U.row + 1);
@@ -412,8 +455,14 @@ static void key(const KeyEvent *ev) {
             if (sc == notes[i].sc) { enter_note(notes[i].semi); return; }
         if (sc == SDL_SCANCODE_1) {
             before_change();
-            *cell() = (Cell){CELL_OFF, 24, 0, 0, 0};
+            *cell() = (Cell){CELL_OFF, 24, 0, 0, 0, 0};
             advance();
+            return;
+        }
+        if (sc == SDL_SCANCODE_2) {           /* a speed cell, at the speed the row has now: - / = change it */
+            int sp = speed_at(U.pat, U.row);
+            before_change();
+            *cell() = (Cell){CELL_SPEED, 24, 0, 0, 0, (uint16_t)sp};
             return;
         }
     }
@@ -444,18 +493,23 @@ static void key(const KeyEvent *ev) {
         case SDL_SCANCODE_TAB: U.track = clampi(U.track + (shift ? -1 : 1), 0, NTRACKS - 1); return;
         case SDL_SCANCODE_DELETE:
             before_change();
-            *cell() = (Cell){CELL_EMPTY, 24, 0, 0, 0};
+            *cell() = (Cell){CELL_EMPTY, 24, 0, 0, 0, 0};
             advance();
             return;
         case SDL_SCANCODE_BACKSPACE:
             if (U.row > 0) U.row--;
             before_change();
-            *cell() = (Cell){CELL_EMPTY, 24, 0, 0, 0};
+            *cell() = (Cell){CELL_EMPTY, 24, 0, 0, 0, 0};
             return;
         case SDL_SCANCODE_LEFTBRACKET: U.octave = clampi(U.octave - 1, 0, 4); return;
         case SDL_SCANCODE_RIGHTBRACKET: U.octave = clampi(U.octave + 1, 0, 4); return;
-        case SDL_SCANCODE_MINUS: if (U.field == F_NOTE) { before_change(); cur_song->song_speed = (uint8_t)clampi(cur_song->song_speed - 1, 1, 64); } return;
-        case SDL_SCANCODE_EQUALS: if (U.field == F_NOTE) { before_change(); cur_song->song_speed = (uint8_t)clampi(cur_song->song_speed + 1, 1, 64); } return;
+        case SDL_SCANCODE_MINUS: case SDL_SCANCODE_EQUALS: {   /* the speed cell under the cursor's, else the song's */
+            int d = (sc == SDL_SCANCODE_MINUS ? -1 : 1) * (shift ? 6 : 1);
+            Cell *c = cell();
+            if (c->kind == CELL_SPEED) { before_change(); c->speed = (uint16_t)clampi(c->speed + d, 1, SPEED_MAX); }
+            else if (U.field == F_NOTE) change_song_speed(d);
+            return;
+        }
         default: return;
     }
 }
@@ -504,7 +558,7 @@ static void roll_mouse(int btn) {
     for (size_t i = 0; i < sizeof pens / sizeof pens[0]; i++)
         if (inside(pens[i].x - 1, HEAD_Y, 8, 10)) { *pens[i].pen = clampi(*pens[i].pen + pens[i].d, pens[i].lo, pens[i].hi); return; }
     if (over_keys() && btn == 1) {            /* a key of the keyboard: hear it */
-        Cell c = {CELL_NOTE, (uint8_t)roll_pitch(), (uint8_t)U.pen_wave, (uint8_t)(U.pen_vol ? U.pen_vol : 5), (uint8_t)U.pen_fx};
+        Cell c = {CELL_NOTE, (uint8_t)roll_pitch(), (uint8_t)U.pen_wave, (uint8_t)(U.pen_vol ? U.pen_vol : 5), (uint8_t)U.pen_fx, 0};
         preview(&c);
         return;
     }
@@ -546,12 +600,21 @@ static void mouse(void) {
         if (in.wheel) select_pattern(U.pat - in.wheel);
         return;
     }
-    if (btn && (inside(1, SPEED_Y + FONT_H, 7, FONT_H) || inside(19, SPEED_Y + FONT_H, 8, FONT_H))) {   /* speed's - and + */
-        before_change();
-        cur_song->song_speed = (uint8_t)clampi(cur_song->song_speed + (in.mouse_x < 14 ? -1 : 1), 1, 64);
+    /* the speeds' - and + (Shift: by 6), or the wheel over them; a right click puts the pattern back on the song's speed */
+    int sd = shift_held() ? 6 : 1;
+    if (inside(0, SPEED_Y + FONT_H, SIDE_W, FONT_H)) {
+        if (btn == 1 && (in.mouse_x < 6 || in.mouse_x >= 24)) change_song_speed(in.mouse_x < 6 ? -sd : sd);
+        else if (in.wheel) change_song_speed(in.wheel > 0 ? sd : -sd);
         return;
     }
-    if (btn && (inside(1, LEN_Y + FONT_H, 7, FONT_H) || inside(19, LEN_Y + FONT_H, 8, FONT_H))) {   /* length's - and + */
+    if (inside(0, PSPEED_Y, SIDE_W, 2 * FONT_H)) {
+        bool row = in.mouse_y >= PSPEED_Y + FONT_H;
+        if (btn == 2) change_pattern_speed(0);
+        else if (btn == 1 && row && (in.mouse_x < 6 || in.mouse_x >= 24)) change_pattern_speed(in.mouse_x < 6 ? -sd : sd);
+        else if (in.wheel && row) change_pattern_speed(in.wheel > 0 ? sd : -sd);
+        return;
+    }
+    if (btn && (inside(0, LEN_Y + FONT_H, 6, FONT_H) || inside(24, LEN_Y + FONT_H, 6, FONT_H))) {   /* length's - and + */
         Pattern *pt = &cur_song->patterns[U.pat];
         before_change();
         pt->length = (uint8_t)clampi(pattern_len(pt) + (in.mouse_x < 14 ? -1 : 1), 1, PATTERN_ROWS);
@@ -612,6 +675,11 @@ static void draw_grid(int mpos, int mpat, int mrow) {
             int dim = UI_RGB(0, 1, 1);
             if (c->kind == CELL_EMPTY) { draw_text("... ...", x, y, past ? UI_RGB(0, 0, 1) : UI_RGB(0, 1, 2)); continue; }
             if (c->kind == CELL_OFF) { draw_text("=== ...", x, y, past ? dim : COL_RED); draw_text("...", x + 4 * FONT_W, y, past ? UI_RGB(0, 0, 1) : UI_RGB(0, 1, 2)); continue; }
+            if (c->kind == CELL_SPEED) {     /* "spd  48": the speed from this row on */
+                snprintf(buf, sizeof buf, "spd%4d", c->speed);
+                draw_text(buf, x, y, past ? dim : UI_RGB(3, 2, 3));
+                continue;
+            }
             char name[4];
             pitch_name(c->pitch, name);
             draw_text(name, x, y, past ? dim : COL_WHITE);
@@ -661,6 +729,9 @@ static void draw_roll(int mpat, int mrow) {
         draw_line(RX + len * cw, GRID_Y, RX + len * cw, ROLL_BOTTOM - 1, COL_RED);
     }
     if (mpat == U.pat && mrow >= 0) draw_rect(RX + mrow * cw, GRID_Y, cw, PSHOWN * PH, UI_RGB(1, 1, 0), true);
+    for (int r = 0; r < PATTERN_ROWS; r++)                     /* a row with a speed cell: a mark along the top */
+        for (int t = 0; t < NTRACKS; t++)
+            if (at(r, t)->kind == CELL_SPEED) { draw_rect(RX + r * cw, GRID_Y, cw - 1, 2, UI_RGB(3, 2, 3), true); break; }
     draw_rect(RX + U.row * cw, GRID_Y, cw, PSHOWN * PH, UI_RGB(1, 2, 3), false);
 
     /* the other tracks, faint; then this one */
@@ -703,7 +774,18 @@ static void draw_roll(int mpat, int mrow) {
     }
 }
 
-/* the strip down the left: its header, the order list or the pattern list, the speed */
+/* a label, and under it "- 48+": the value between a - and a + */
+static void stepper(const char *label, int y, int v, int color) {
+    char buf[8];
+    int vy = y + FONT_H;
+    draw_text(label, 1, y, UI_RGB(2, 3, 3));
+    draw_char('-', 1, vy, inside(0, vy, 6, FONT_H) ? COL_YELLOW : COL_WHITE);
+    snprintf(buf, sizeof buf, "%3d", v);
+    draw_text(buf, 6, vy, color);
+    draw_char('+', 24, vy, inside(24, vy, 6, FONT_H) ? COL_YELLOW : COL_WHITE);
+}
+
+/* the strip down the left: its header, the order list or the pattern list, the speeds and length */
 static void draw_side(int mpos, int mpat) {
     char buf[16];
     draw_rect(0, HEAD_Y, SIDE_W, SCREEN_H - FONT_H - HEAD_Y, UI_RGB(0, 0, 1), true);
@@ -738,18 +820,11 @@ static void draw_side(int mpos, int mpat) {
             int c = p == U.pat ? COL_BLACK : p == mpat ? COL_YELLOW : pattern_used(p) ? COL_WHITE : UI_RGB(1, 1, 2);
             draw_text(buf, lx, ly, c);
         }
-    int sy = SPEED_Y + FONT_H;
-    draw_text("speed", 1, SPEED_Y, UI_RGB(2, 3, 3));
-    draw_char('-', 2, sy, inside(1, sy, 7, FONT_H) ? COL_YELLOW : COL_WHITE);
-    snprintf(buf, sizeof buf, "%2d", cur_song->song_speed);
-    draw_text(buf, 8, sy, UI_RGB(2, 3, 3));
-    draw_char('+', 20, sy, inside(19, sy, 8, FONT_H) ? COL_YELLOW : COL_WHITE);
-    int ly = LEN_Y + FONT_H, len = pattern_len(&cur_song->patterns[U.pat]);
-    draw_text("len", 1, LEN_Y, UI_RGB(2, 3, 3));
-    draw_char('-', 2, ly, inside(1, ly, 7, FONT_H) ? COL_YELLOW : COL_WHITE);
-    snprintf(buf, sizeof buf, "%2d", len);
-    draw_text(buf, 8, ly, len < PATTERN_ROWS ? COL_ORANGE : UI_RGB(2, 3, 3));
-    draw_char('+', 20, ly, inside(19, ly, 8, FONT_H) ? COL_YELLOW : COL_WHITE);
+    const Pattern *pt = &cur_song->patterns[U.pat];
+    int len = pattern_len(pt);
+    stepper("speed", SPEED_Y, cur_song->song_speed, UI_RGB(2, 3, 3));
+    stepper("p.spd", PSPEED_Y, pt->speed ? pt->speed : cur_song->song_speed, pt->speed ? COL_ORANGE : UI_RGB(1, 1, 2));
+    stepper("len", LEN_Y, len, len < PATTERN_ROWS ? COL_ORANGE : UI_RGB(2, 3, 3));
 }
 
 static void draw(void) {
@@ -776,7 +851,8 @@ static void draw(void) {
         pitch_name(over ? roll_pitch() : 0, name);
         snprintf(buf, sizeof buf, "pat %d trk %d row %d %s  oct %d", U.pat, U.track + 1, over_roll() ? roll_row() : U.row,
                  over ? name : "   ", U.octave + 2);
-    } else snprintf(buf, sizeof buf, "pat %d row %d trk %d %s  oct %d", U.pat, U.row, U.track + 1, field_names[U.field], U.octave + 2);
+    } else snprintf(buf, sizeof buf, "pat %d row %d trk %d %s  oct %d", U.pat, U.row, U.track + 1,
+                    cell()->kind == CELL_SPEED ? "speed" : field_names[U.field], U.octave + 2);
     int bx = draw_text(buf, 3, by, UI_RGB(2, 3, 3));
     if (U.status[0] && frame_count < U.status_until) {
         draw_text(U.status, bx + 10, by, U.status_color);
