@@ -16,7 +16,7 @@ editor on a cart folder at any time.
 | Part | Spec |
 |---|---|
 | Screen | 400 × 240 pixels, 60 frames per second, scaled ×3 in a resizable window (F11 = fullscreen) |
-| Color | 64 fixed colors: 6-bit RGB, 2 bits per channel. Index = `r*16 + g*4 + b`, each channel 0–3 |
+| Color | 64 fixed colors: 6-bit RGB, 2 bits per channel. Index = `r*16 + g*4 + b`, each channel 0–3. Each pixel is also drawn in one of 4 [screen palettes](#screen-palettes), which can show any color as another: palette cycling |
 | Tiles | a tileset is a 400 × 240 sheet: 960 tiles of 10 × 10 pixels, 40 per row. A pixel is a color or transparent |
 | Map | 1 to 10 screens each way (a screen is 40 × 24 cells), so up to 400 × 240 cells. A cell holds a tile number 0–959 or nothing; tile 0 is a tile like any other |
 | Slots | 10 slots each for tilesets, maps, sound banks and songs. A cart loads files into slots and swaps between them while it runs |
@@ -514,7 +514,7 @@ All drawing goes through `camera` and `clip`.
 |---|---|
 | `cls([c])` | clear the screen, or the clip rectangle if one is set (default color 0) |
 | `pen(c)` | set the default color |
-| `plot(x, y [, c])` / `pget(x, y)` | write / read one pixel |
+| `plot(x, y [, c])` / `pget(x, y)` | write / read one pixel. `pget` gives the color drawn there, whatever a [screen palette](#screen-palettes) shows it as |
 | `line(x1, y1, x2, y2 [, c])` | draw a line |
 | `rect(x, y, w, h [, c])` / `rect_fill(...)` | outline / filled rectangle |
 | `rect_fill_fast(x, y, w, h [, c])` | filled rectangle drawn the way `cls` clears: free of the dot limit, but no blending or depth test, and its depth goes back to the far plane |
@@ -540,6 +540,24 @@ Every pixel has a depth (−32768 to 32767). **Lower numbers are nearer.** A pix
 |---|---|
 | `set_depth([z])` | draw at depth `z` from now on. `set_depth()` is 0 |
 | `set_blend([b])` | how drawn colors mix with the screen, per red / green / blue channel (0–3): `BLEND_NORMAL` replaces, `BLEND_ADD` adds (up to 3), `BLEND_SUB` subtracts from the screen (down to 0), `BLEND_MAX` / `BLEND_MIN` keep the higher / lower, `BLEND_XOR` XORs. `set_blend()` is `BLEND_NORMAL`. `cls()` ignores it |
+
+### Screen palettes
+
+A color needs 6 bits, and each pixel of the screen has 8. The other 2 say which of 4 **screen palettes** (0–3) the pixel was drawn in. Each screen palette is a table that says how each of the 64 colors looks on screen, the way tiles on 16-bit consoles picked one of several sub-palettes. Until a cart changes them, every table shows each color as itself.
+
+Changing a table changes everything already drawn in that palette, at once and for free: nothing is redrawn, so no dots are used. That makes **palette cycling** possible: paint a waterfall in bands of four blues, rotate which blue each band shows every few frames, and the water flows. It also gives whole-screen flashes, fades and day/night, and lets a cart cycle the river's colors without touching the same colors in its sprites (draw those in another screen palette).
+
+| Command | |
+|---|---|
+| `set_screen_pal([p])` | draw in screen palette `p` (0–3) from now on, `cls()` included. `set_screen_pal()` is 0 |
+| `screen_pal(a, b [, p])` | in screen palette `p` (0 if left out), show color `a` as color `b`. `screen_pal()` puts all four back to plain |
+| `screen_pal_get(a [, p])` | the color that color `a` in screen palette `p` shows as |
+
+- **`pal()` and `screen_pal()`:** `pal(a, b)` changes what is written to the screen from now on; `screen_pal(a, b)` changes how what is on the screen looks, including what was drawn before. Use `pal()` to flash one enemy and `screen_pal()` to flow the water.
+- **Only the 64 colors:** a screen palette can only show one of the 64 colors, so fades go in the palette's steps (4 levels a channel). Colors set aside for cycling are best used for nothing else in that screen palette.
+- **Blending** works on the colors drawn, before any screen palette, and the result is in the screen palette being drawn in. `pget()` reads the color drawn too.
+- **When the cart stops,** its last picture stays as it looked, and the screen palettes go back to plain. Screenshots show what the screen palettes show.
+- `SCREEN_PALS` is 4. See [carts/examples/cycle](carts/examples/cycle/main.gb).
 
 ### The font
 
@@ -695,6 +713,7 @@ The examples are in their own folder: `CD examples`, then `DIR`, `RUN depth` and
 | [carts/examples/rotate](carts/examples/rotate/main.gb) | sprites of 1×1, 2×2 and 4×4 tiles turning around their centres with `tex_quad`, big and at their real size |
 | [carts/examples/mouse](carts/examples/mouse/main.gb) | grab a bouncing ball and throw it: `mouse_dx` / `mouse_dy` become its speed, the right button pulls it to the pointer, the middle one changes its color and the wheel its size |
 | [carts/examples/cube](carts/examples/cube/main.gb) | a dice cube (a 2×2-tile texture per face) spinning in perspective with `tex_quad_3d`: back-face culling, and a second cube cutting through the first |
+| [carts/examples/cycle](carts/examples/cycle/main.gb) | palette cycling: a waterfall, a lava pool and a rainbow title, drawn once and moved only by changing screen palettes (0 dots a frame). B turns all four palettes to night |
 | [carts/examples/net](carts/examples/net/main.gb) | a network game for up to 8: host or join (TCP or UDP), move a square around while the host bounces a ball everyone sees, B waves. Two GooberEngines on one machine can play with `127.0.0.1` |
 | [carts/examples/seedling](carts/examples/seedling/main.gb) | a small game with a tileset, map, sound bank and song. Collisions with `map_get`, `map_set`, sound effects over a looping tune, sprite flipping, a following camera, a HUD, and staying inside the dot limit |
 

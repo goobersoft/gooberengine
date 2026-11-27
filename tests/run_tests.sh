@@ -195,7 +195,7 @@ edit "help: back from the first place leaves" '{ctrl+end}{enter}cls{f1}{click:10
 edit "help: follow a link"    '{ctrl+end}{enter}cls{f1}{tab}{enter}'; said "help: follow a link" '[help] clip'
 edit "help: back"             '{ctrl+end}{enter}cls{f1}{tab}{enter}{alt+left}{alt+left}y{ctrl+s}'; has "help: back" 'clsy'
 edit "help: search"           '{ctrl+end}{enter}{f1}circle_f{enter}'; said "help: search" '[help] circle, circle_fill'
-out=$($GE --headless --frames 30 --type '{f1}' 2>&1);     said "help: F1 in the shell is the index" '[help] Index: 361 names'
+out=$($GE --headless --frames 30 --type '{f1}' 2>&1);     said "help: F1 in the shell is the index" '[help] Index: 366 names'
 out=$($GE --headless --frames 30 --type 'load{f1}' 2>&1); said "help: F1 in the shell narrows to the command" 'first LOAD (shell)'
 out=$($GE --headless --frames 30 --type 'load{f1}{enter}' 2>&1); said "help: F1 in the shell, Enter" '[help] LOAD'
 out=$($GE --headless --frames 30 --type '{f1}{esc}cls{enter}help{enter}' 2>&1); said "help: Esc from the index, back to the prompt" 'RUN [name]'
@@ -582,6 +582,11 @@ edit "font run"       '{click:257,5}{f9}a{del}{ctrl+r}';                        
 
 # ---- polish: pal, save data, BROWSE, EXPORT / IMPORT ----
 out=$($GE --headless --frames 5 tests/carts/pal 2>&1);           said "pal" 'pal 3 3 48'
+out=$($GE --headless --frames 5 --shot build/spal.png tests/carts/screen_pal 2>&1); said "screen palettes" 'spal 51 48 48 3 48'
+if command -v python3 > /dev/null; then      # each pixel shows through its own screen palette, screenshots too
+    got=$(python3 -I tests/png_pixels.py build/spal.png 100 1 2 3)
+    [ "$got" = "00ff00 ff0000 0000ff" ] && ok || bad "screen_pal shows on screen" "$got"
+fi
 # ---- depth, blending, spray, textured quads ----
 out=$($GE --headless --frames 5 tests/carts/depth 2>&1)
 said "blend modes"      'blend 56 32 45 37 26 5'

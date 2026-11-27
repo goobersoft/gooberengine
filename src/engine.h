@@ -181,6 +181,14 @@ extern Cart cart;
 /* ---- video.c: framebuffer and drawing ---- */
 extern uint8_t fb[SCREEN_H][SCREEN_W];
 extern const uint32_t palette[NCOLORS];   /* 0xRRGGBB */
+/* A pixel of fb is a color (bits 0-5) and the screen palette it was drawn in
+ * (bits 6-7). screen_map turns that byte into the color shown: identity until
+ * a cart calls screen_pal(). Everything that shows fb (the window, post-
+ * processing, screenshots) goes through it. */
+#define NSCREEN_PALS 4
+extern uint8_t screen_map[256];
+void screen_pal_reset(void);         /* every screen palette shows each color as itself */
+void screen_pal_bake(void);          /* write what is shown into fb, then reset: the picture stays as it looks */
 
 typedef struct {
     int cam_x, cam_y;
@@ -191,6 +199,7 @@ typedef struct {
     const Font *font;            /* what draw_char uses; NULL = sys_font */
     int16_t depth;               /* set_depth(): lower is nearer; a pixel is drawn if depth <= zbuf there */
     uint8_t blend;               /* set_blend(): BLEND_NORMAL ... */
+    uint8_t spal;                /* set_screen_pal(): the screen palette drawn in, already << 6 */
 } DrawState;
 
 /* blend modes: how a drawn color combines with the one already on screen,

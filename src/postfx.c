@@ -56,7 +56,7 @@ static void color_stage(void) {
     int burn = settings.fx_burn;
     if (burn <= 0 || !burn_valid) {
         for (int y = 0; y < SCREEN_H; y++)
-            for (int x = 0; x < SCREEN_W; x++) rgb[y * SCREEN_W + x] = lut[fb[y][x] & 63];
+            for (int x = 0; x < SCREEN_W; x++) rgb[y * SCREEN_W + x] = lut[screen_map[fb[y][x]]];
         burn_valid = burn > 0;
         return;
     }
@@ -65,7 +65,7 @@ static void color_stage(void) {
     uint32_t keep = (uint32_t)(burn * 256 / 100);
     for (int y = 0; y < SCREEN_H; y++)
         for (int x = 0; x < SCREEN_W; x++) {
-            uint32_t now = lut[fb[y][x] & 63], *p = &rgb[y * SCREEN_W + x], was = *p, out = 0;
+            uint32_t now = lut[screen_map[fb[y][x]]], *p = &rgb[y * SCREEN_W + x], was = *p, out = 0;
             for (int sh = 0; sh <= 16; sh += 8) {
                 uint32_t n = (now >> sh) & 255, w = (((was >> sh) & 255) * keep) >> 8;
                 out |= (n > w ? n : w) << sh;

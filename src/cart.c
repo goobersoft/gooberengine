@@ -844,6 +844,7 @@ int cart_run(void) {
     view_x = 0;
     view_w = SCREEN_W;
     draw_reset();
+    screen_pal_reset();
     draw_cls(0);
     print_home();
     cart_flipped = cart_stopped = false;
@@ -860,6 +861,7 @@ int cart_run(void) {
     gb_poll_hook = NULL;
     in_cart = false;
     ds.count_dots = false;
+    screen_pal_bake();          /* the last frame stays as it looked, and the shell draws in plain colors */
     audio_lock();
     synth_stop(-1);             /* a cart's sounds end with it */
     synth_music_stop();

@@ -80,6 +80,7 @@ void platform_set_scale(int scale) {
 
 bool platform_init(void) {
     font_init();
+    screen_pal_reset();
     draw_reset();
     frame_start = SDL_GetPerformanceCounter();
     if (opt.headless) return true;
@@ -176,15 +177,16 @@ bool save_screenshot(const char *path) {
     for (size_t i = 0; i < RAW; i++) { a = (a + raw[i]) % 65521; b = (b + a) % 65521; }
     be32(z + zn, b << 16 | a);
     zn += 4;
-    uint8_t ihdr[13] = {0}, plte[NCOLORS * 3];
+    uint8_t ihdr[13] = {0}, plte[256 * 3];   /* a pixel byte is color + screen palette: all 256 are entries */
     be32(ihdr, SCREEN_W);
     be32(ihdr + 4, SCREEN_H);
     ihdr[8] = 8;                                           /* 8 bits per index */
     ihdr[9] = 3;                                           /* palette color */
-    for (int i = 0; i < NCOLORS; i++) {
-        plte[i * 3] = (uint8_t)(palette[i] >> 16);
-        plte[i * 3 + 1] = (uint8_t)(palette[i] >> 8);
-        plte[i * 3 + 2] = (uint8_t)palette[i];
+    for (int i = 0; i < 256; i++) {
+        uint32_t rgb = palette[screen_map[i]];
+        plte[i * 3] = (uint8_t)(rgb >> 16);
+        plte[i * 3 + 1] = (uint8_t)(rgb >> 8);
+        plte[i * 3 + 2] = (uint8_t)rgb;
     }
     FILE *f = fopen(path, "wb");
     if (!f) return false;
@@ -221,7 +223,7 @@ static void present(void) {
     } else if (SDL_LockTexture(tex, NULL, &pixels, &pitch) == 0) {
         for (int y = 0; y < SCREEN_H; y++) {
             Uint32 *row = (Uint32 *)((Uint8 *)pixels + y * pitch);
-            for (int x = 0; x < SCREEN_W; x++) row[x] = 0xFF000000u | palette[fb[y][x] & 63];
+            for (int x = 0; x < SCREEN_W; x++) row[x] = 0xFF000000u | palette[screen_map[fb[y][x]]];
         }
         SDL_UnlockTexture(tex);
     }

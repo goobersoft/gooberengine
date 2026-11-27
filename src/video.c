@@ -12,7 +12,13 @@
  * Depth and blending: every pixel goes through plot(), which skips it if the
  * depth buffer holds something nearer (lower) than the depth it is drawn at,
  * then blends it with what is on screen and records its depth. cls() puts
- * the depth of what it clears at DEPTH_FAR, so anything can be drawn on it. */
+ * the depth of what it clears at DEPTH_FAR, so anything can be drawn on it.
+ *
+ * Screen palettes: a color needs 6 bits, so the top 2 bits of each fb pixel
+ * say which of the 4 screen palettes it was drawn in (set_screen_pal). The
+ * pixel is shown through that palette's table (screen_pal), the way tiles on
+ * 16-bit consoles picked a sub-palette: changing a table recolors everything
+ * drawn in it at once, without redrawing - palette cycling. */
 #include "engine.h"
 #include <math.h>
 #include <stdlib.h>
@@ -30,6 +36,18 @@ int view_x = 0, view_w = SCREEN_W;
 #define P4(i) P(i), P(i + 1), P(i + 2), P(i + 3)
 #define P16(i) P4(i), P4(i + 4), P4(i + 8), P4(i + 12)
 const uint32_t palette[NCOLORS] = {P16(0), P16(16), P16(32), P16(48)};
+
+uint8_t screen_map[256];
+
+void screen_pal_reset(void) {
+    for (int i = 0; i < 256; i++) screen_map[i] = (uint8_t)(i & 63);
+}
+
+void screen_pal_bake(void) {
+    for (int y = 0; y < SCREEN_H; y++)
+        for (int x = 0; x < SCREEN_W; x++) fb[y][x] = screen_map[fb[y][x]];
+    screen_pal_reset();
+}
 
 /* row y of the depth buffer, x0 .. x1 - 1, back to the far plane */
 static void zfill(int y, int x0, int x1) {
@@ -49,6 +67,7 @@ void draw_reset(void) {
     for (int i = 0; i < NCOLORS; i++) ds.pal[i] = (uint8_t)i;
     ds.blend = BLEND_NORMAL;
     ds.depth = 0;
+    ds.spal = 0;
     for (int y = 0; y < SCREEN_H; y++) zfill(y, 0, SCREEN_W);
 }
 
@@ -86,7 +105,7 @@ static void fast_fill(int x0, int y0, int x1, int y1, uint8_t col) {
     if (x1 > ds.clip_x1) x1 = ds.clip_x1;
     if (y1 > ds.clip_y1) y1 = ds.clip_y1;
     for (int y = y0; y < y1 && x0 < x1; y++) {
-        memset(&fb[y][x0], ds.pal[col], (size_t)(x1 - x0));
+        memset(&fb[y][x0], ds.pal[col] | ds.spal, (size_t)(x1 - x0));
         zfill(y, x0, x1);
     }
 }
@@ -109,7 +128,7 @@ void draw_rect_fill_fast(int x, int y, int w, int h, int c) {
     fast_fill(x, y, x + w, y + h, (uint8_t)pen_or(c));
 }
 
-/* src drawn over dst, per 2-bit channel */
+/* src drawn over dst (both colors 0-63), per 2-bit channel */
 static inline uint8_t blend(uint8_t s, uint8_t d) {
     if (ds.blend == BLEND_NORMAL) return s;
     if (ds.blend == BLEND_XOR) return s ^ d;      /* the channels are bit fields */
@@ -131,7 +150,7 @@ static inline uint8_t blend(uint8_t s, uint8_t d) {
 static inline void plot(int x, int y, uint8_t c, int16_t z) {
     if (z > zbuf[y][x]) return;       /* something nearer is there */
     if (!dots(1)) return;
-    fb[y][x] = blend(c, fb[y][x]);
+    fb[y][x] = blend(c, fb[y][x] & 63) | ds.spal;      /* the pixel takes the drawing's screen palette */
     zbuf[y][x] = z;
 }
 
@@ -160,7 +179,7 @@ int draw_pget(int x, int y) {
     x -= ds.cam_x;
     y -= ds.cam_y;
     if (x < 0 || y < 0 || x >= SCREEN_W || y >= SCREEN_H) return 0;
-    return fb[y][x];
+    return fb[y][x] & 63;               /* the color drawn, whatever screen palette shows it */
 }
 
 void draw_line(int x0, int y0, int x1, int y1, int c) {

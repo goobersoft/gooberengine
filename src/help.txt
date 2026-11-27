@@ -931,7 +931,7 @@ See also {len}, {str}, {string|strings}.
 @ API commands | The console API
 GooberEngine adds these to GooberBASIC. Arguments in brackets are optional. A color is a number 0 to 63 ({rgb}); left out, the {pen} color is used.
 # Screen
-{cls} {pen} {plot} {line} {rect} {rect_fill_fast} {circle} {text} {print} {text_width} {font_w} {rgb} {camera} {pal} {clip} {spray} {tex_quad} {set_depth} {set_blend}
+{cls} {pen} {plot} {line} {rect} {rect_fill_fast} {circle} {text} {print} {text_width} {font_w} {rgb} {camera} {pal} {screen_pal} {clip} {spray} {tex_quad} {set_depth} {set_blend}
 # Tiles and maps
 {sprite} {sprite_ex} {tile_pget} {map_draw} {map_get} {map_w} {slots}
 # Limits
@@ -964,7 +964,7 @@ Sets the color used when a drawing command's color is left out.
 @ plot pget | plot, pget
     plot(x, y [, c])
     pget(x, y)
-`plot` draws one pixel; `pget` gives the color of the pixel on screen at (x, y). Both go through the {camera}.
+`plot` draws one pixel; `pget` gives the color of the pixel on screen at (x, y): the color drawn, whatever a {screen_pal|screen palette} shows it as. Both go through the {camera}.
     plot(mouse_x(), mouse_y(), COL_WHITE)
     if pget(x, y + 10) <> 0 then on_ground = true endif
 
@@ -1041,6 +1041,21 @@ From now on, drawing in color `a` puts color `b` on screen: recolor a sprite, or
     pal(COL_RED, COL_WHITE)     ' a hit flash
     sprite(12, ex, ey)
     pal()
+To recolor what is already on screen instead, see {screen_pal}.
+
+@ screen_pal set_screen_pal screen_pal_get SCREEN_PALS palette-cycling | screen_pal, set_screen_pal
+    set_screen_pal([p])
+    screen_pal(a, b [, p])
+    screen_pal_get(a [, p])
+Each pixel remembers which of 4 screen palettes (0 to 3) it was drawn in; `set_screen_pal(p)` picks the one for what is drawn next ({cls} too; `set_screen_pal()` is 0). A screen palette says how each color looks: `screen_pal(a, b, p)` shows color `a` in palette `p` as color `b` (`p` left out is 0), at once, on what is already drawn too, and without using any dots. `screen_pal()` puts all four back; `screen_pal_get(a, p)` reads an entry.
+
+That is palette cycling: paint water in bands of a few colors, then rotate which color each band shows.
+    set_screen_pal(1) : draw_waterfall() : set_screen_pal()
+    ' every few frames: each band shows the next one's blue
+    for k = 0 to 3
+        screen_pal(water[k], water[(k + step) mod 4], 1)
+    next
+Only the 64 colors can be shown. {set_blend} and {pget} work on the colors drawn. When the cart stops, its last picture stays as it looked. The example cart `examples/cycle` shows it all.
 
 @ clip | clip
     clip([x, y, w, h])

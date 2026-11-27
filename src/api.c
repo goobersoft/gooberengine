@@ -137,6 +137,36 @@ static Value a_pal(VM *vm, int argc, Value *args) {
     RET_VOID;
 }
 
+/* screen_pal(a, b [, p]): color a drawn in screen palette p (0 by default) shows
+ * as color b, at once, on what is already drawn too. screen_pal() resets all four */
+static Value a_screen_pal(VM *vm, int argc, Value *args) {
+    UNUSED;
+    if (argc < 2) { screen_pal_reset(); RET_VOID; }
+    int a = ARG_I(0), b = ARG_I(1), p = OPT_I(2, 0);
+    if (a < 0 || a >= NCOLORS || b < 0 || b >= NCOLORS) vm_error(vm, "screen_pal: colors are 0-63, got %d, %d", a, b);
+    if (p < 0 || p >= NSCREEN_PALS) vm_error(vm, "screen_pal: screen palettes are 0-%d, got %d", NSCREEN_PALS - 1, p);
+    screen_map[p << 6 | a] = (uint8_t)b;
+    RET_VOID;
+}
+
+/* screen_pal_get(a [, p]): the color that color a in screen palette p shows as */
+static Value a_screen_pal_get(VM *vm, int argc, Value *args) {
+    UNUSED;
+    int a = ARG_I(0), p = OPT_I(1, 0);
+    if (a < 0 || a >= NCOLORS) vm_error(vm, "screen_pal_get: colors are 0-63, got %d", a);
+    if (p < 0 || p >= NSCREEN_PALS) vm_error(vm, "screen_pal_get: screen palettes are 0-%d, got %d", NSCREEN_PALS - 1, p);
+    return v_int(screen_map[p << 6 | a]);
+}
+
+/* set_screen_pal([p]): draw in screen palette p from now on; set_screen_pal() is 0 */
+static Value a_set_screen_pal(VM *vm, int argc, Value *args) {
+    UNUSED;
+    int p = OPT_I(0, 0);
+    if (p < 0 || p >= NSCREEN_PALS) vm_error(vm, "set_screen_pal: screen palettes are 0-%d, got %d", NSCREEN_PALS - 1, p);
+    ds.spal = (uint8_t)(p << 6);
+    RET_VOID;
+}
+
 static Value a_camera(VM *vm, int argc, Value *args) { UNUSED; ds.cam_x = OPT_I(0, 0); ds.cam_y = OPT_I(1, 0); RET_VOID; }
 
 static Value a_clip(VM *vm, int argc, Value *args) {
@@ -492,6 +522,9 @@ NativeDef gb_gfx_natives[] = {
     {"rgb", 'i', "iii", a_rgb},
     {"camera", 'v', "|ii", a_camera},
     {"pal", 'v', "|ii", a_pal},
+    {"screen_pal", 'v', "|iii", a_screen_pal},
+    {"screen_pal_get", 'i', "i|i", a_screen_pal_get},
+    {"set_screen_pal", 'v', "|i", a_set_screen_pal},
     {"clip", 'v', "|iiii", a_clip},
     {"set_depth", 'v', "|i", a_set_depth},
     {"set_blend", 'v', "|i", a_set_blend},
@@ -558,7 +591,7 @@ ConstDef gb_gfx_consts[] = {
     {"SCREEN_W", SCREEN_W}, {"SCREEN_H", SCREEN_H}, {"TILE_SIZE", TILE},
     {"SHEET_COLS", SHEET_COLS}, {"NTILES", NTILES}, {"SLOTS", NSLOTS},
     {"MAP_SCREEN_W", SCREEN_CELLS_W}, {"MAP_SCREEN_H", SCREEN_CELLS_H}, {"FONT_W", FONT_W}, {"FONT_H", FONT_H},
-    {"FLIP_X", 1}, {"FLIP_Y", 2},
+    {"FLIP_X", 1}, {"FLIP_Y", 2}, {"SCREEN_PALS", NSCREEN_PALS},
     {"BLEND_NORMAL", BLEND_NORMAL}, {"BLEND_ADD", BLEND_ADD}, {"BLEND_SUB", BLEND_SUB},
     {"BLEND_MAX", BLEND_MAX}, {"BLEND_MIN", BLEND_MIN}, {"BLEND_XOR", BLEND_XOR},
     {"NOISE", WAVE_NOISE}, {"INSTRUMENT", WAVE_INSTR}, {"VOICES", NVOICES},
