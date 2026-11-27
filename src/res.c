@@ -396,7 +396,7 @@ static bool parse_music(const char *path, Song *song, char *err, int errlen) {
                     *c = (Cell){CELL_NOTE, (uint8_t)pi, (uint8_t)wv, (uint8_t)vol, (uint8_t)fx, 0};
                 }
         for (int pt = 0; pt < np && ok; pt++, p += lens) {
-            int len = lens ? b64(*p) + 1 : DEFAULT_PATTERN_ROWS;   /* no lengths line: 32 rows each */
+            int len = lens ? b64(*p) + 1 : FILE_PATTERN_ROWS;      /* no lengths line: 32 rows each */
             if (len < 1 || len > rows) {
                 snprintf(err, (size_t)errlen, "%s: pattern %d's length is '%c', not 0-%c (1 to %d rows)", fn, pt, *p,
                          ge_pixel_chars[rows - 1], rows);
@@ -439,7 +439,7 @@ static bool write_music(const char *path, const Song *song, char *err, int errle
     }
     bool lens = false, speeds = false;           /* the lengths line only when a pattern isn't 32 rows or has a speed */
     for (int p = 0; p < np; p++) {
-        if (pattern_len(&song->patterns[p]) != DEFAULT_PATTERN_ROWS) lens = true;
+        if (pattern_len(&song->patterns[p]) != FILE_PATTERN_ROWS) lens = true;
         if (song->patterns[p].speed) lens = speeds = true;
     }
     char tmp[PATH_MAX + 16];

@@ -268,7 +268,7 @@ const HelpPage help_pages[] = {
     "Sound banks saved before instruments had 16 drawn waves; waves 8 to f of those are skipped when the bank is read.\n"
     "\n"
 }, {"music-editor tracker piano-roll", "Music editor", ""
-    "`MUSIC` is a tracker for a song: an order list of up to 64 entries, each playing a pattern, jumping to another entry or stopping. A pattern is up to 64 rows x 8 tracks (a new one plays 32); track t plays on voice t.\n"
+    "`MUSIC` is a tracker for a song: an order list of up to 64 entries, each playing a pattern, jumping to another entry or stopping. A pattern is up to 64 rows x 8 tracks (a new one plays all 64); track t plays on voice t.\n"
     "\n"
     "Speeds are ticks a row, 720 ticks a second. A row lasts the song's speed, unless its pattern has its own, and a speed cell changes it from its row to the pattern's end. Fractions of a beat come out exact: a pattern at 4/3 of the song's speed plays triplets (speed 36: triplet rows of 48), one at 2/3 plays three in the time of two.\n"
     "\n"

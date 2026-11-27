@@ -10,7 +10,7 @@
  *   p.spd       this pattern's (. = the song's)
  *   - 64+
  *   len
- *   - 32+
+ *   - 64+
  *
  * The strip down the left shows the song's order list (each entry's
  * number, then the pattern it plays, >NN for a jump to entry NN, or . for
@@ -20,7 +20,7 @@
  * 720 ticks a second), then the pattern's own speed, if it has one (Ctrl+-
  * / Ctrl+=; Ctrl+0 or a right click: back to the song's), then the pattern's
  * length: a pattern can end early (Ctrl+L: at the cursor's row), for a bar of
- * 3/4 among bars of 4/4. A new pattern plays 32 rows; its length goes up to 64. The rows past its end are kept, dimmed, but don't play.
+ * 3/4 among bars of 4/4. A new pattern plays all 64 rows. The rows past its end are kept, dimmed, but don't play.
  *
  * A speed cell (2 on a note field, shown "spd  48") changes the speed from
  * its row to the pattern's end or the next speed cell: - / = change it when
@@ -50,7 +50,7 @@
 #define ROWS_SHOWN 20
 #define SIDE_W 30             /* the strip down the left: the order list or the pattern list, the speed under it */
 #define SIDE_ROWS 14          /* order entries shown */
-#define LEN_Y (SCREEN_H - 3 * FONT_H)           /* "len", and under it "- 32+": the pattern's length, on the bottom bar */
+#define LEN_Y (SCREEN_H - 3 * FONT_H)           /* "len", and under it "- 64+": the pattern's length, on the bottom bar */
 #define PSPEED_Y (LEN_Y - 2 * FONT_H)           /* "p.spd", and under it "- 64+": the pattern's speed */
 #define SPEED_Y (PSPEED_Y - 2 * FONT_H)         /* "speed", and under it "- 48+": the song's */
 #define TAB_PAT_X 1           /* the strip's header: "pat" "ord" */

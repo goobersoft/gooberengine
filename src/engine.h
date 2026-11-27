@@ -88,7 +88,8 @@ typedef struct {
 #define NPATTERNS 32
 #define PATTERN_ROWS 64
 #define OLD_PATTERN_ROWS 32        /* older files' patterns are 32 rows */
-#define DEFAULT_PATTERN_ROWS 32    /* a new pattern plays 32 of its rows (its length goes up to 64) */
+#define DEFAULT_PATTERN_ROWS 64    /* a new pattern plays all 64 of its rows (Ctrl+L makes it shorter) */
+#define FILE_PATTERN_ROWS 32       /* a music file without a lengths line: each pattern plays 32 rows */
 #define NTRACKS NVOICES
 #define ORDER_LEN 64
 /* empty: the last note carries on. A speed cell sets the speed (ticks a row) from its row

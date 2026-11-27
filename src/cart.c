@@ -517,6 +517,7 @@ bool res_parse_legacy_music(const char *path, Song *song, char *err, int errlen)
             cur = n;
             row = 0;
             tracks = t;
+            for (int k = 0; k <= n; k++) song->patterns[k].length = OLD_PATTERN_ROWS;   /* old patterns played 32 rows; those after the last stay new */
         } else FAIL("%s", "expected 'song speed', 'order' or 'pattern N tracks T'");
     }
     if (cur >= 0) FAIL("pattern %d has %d of its %d rows", cur, row, OLD_PATTERN_ROWS);

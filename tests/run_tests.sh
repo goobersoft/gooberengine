@@ -517,23 +517,23 @@ edit "mus length again" '{click:221,5}{f9}{pagedown}{up}{ctrl+l}{ctrl+l}{ctrl+s}
 [ "$(tail -1 "$MU")" = '*' ] && ok || bad "mus length again: all 64 rows" "$(tail -3 "$MU")"
 edit "mus speed cell" '{click:221,5}{f9}2={ctrl+s}';                          [ "$(sed -n 4p "$MU")" = '~~0M' ] && ok || bad "mus speed cell: row 0 is '$(sed -n 4p "$MU")'"
 edit "mus pattern speed" '{click:221,5}{f9}{ctrl+=}{ctrl+s}'
-[ "$(tail -2 "$MU" | tr '\n' ' ')" = 'v 0M ' ] && ok || bad "mus pattern speed: wanted lengths v, speeds 0M" "$(tail -3 "$MU")"
+[ "$(tail -2 "$MU" | tr '\n' ' ')" = '* 0M ' ] && ok || bad "mus pattern speed: wanted lengths *, speeds 0M" "$(tail -3 "$MU")"
 edit "mus pattern speed off" '{click:221,5}{f9}{ctrl+=}{ctrl+0}{ctrl+s}'
-[ "$(wc -l < "$MU")" = 67 ] && ok || bad "mus pattern speed off: no lengths or speeds lines" "$(tail -3 "$MU")"
+[ "$(wc -l < "$MU")" = 69 ] && [ "$(tail -1 "$MU")" = '*' ] && ok || bad "mus pattern speed off: a lengths line (64 rows), no speeds line" "$(tail -3 "$MU")"
 edit "mus 64 rows" '{click:221,5}{f9}{end}{ctrl+l}z{ctrl+s}'
 [ "$(sed -n 67p "$MU") $(tail -1 "$MU")" = 'o050 *' ] && ok || bad "mus 64 rows: row 63 and the length are '$(sed -n 67p "$MU") $(tail -1 "$MU")'" "$(tail -3 "$MU")"
 edit "mus undo"    '{click:221,5}{f9}z{ctrl+z}{ctrl+s}'
-[ "$(sed 1,2d "$MU" | grep -vc '^\.*$')" = 0 ] && ok || bad "mus undo: music.g64 still has notes" "$(cat "$MU")"
+[ "$(sed 1,2d "$MU" | grep -vcE '^(\.*|\*)$')" = 0 ] && ok || bad "mus undo: music.g64 still has notes" "$(cat "$MU")"
 # the piano roll (Ctrl+P), tree hidden: columns 5 px from x 66 (after the strip on the left), a pitch every 6 px up from y 224;
 # with no notes it opens on pitches 13-46, so C-4 (24, 'o') is the lane around y 155
 edit "roll draw"   '{click:221,5}{f9}{ctrl+p}{click:68,155}{drag:83,155}{ctrl+s}'
 [ "$(sed -n 4p "$MU") $(sed -n 8p "$MU")" = "o050 ====" ] && ok || bad "roll draw: rows 0 and 4 are '$(sed -n 4p "$MU") $(sed -n 8p "$MU")'" "$(head -10 "$MU")"
-[ "$(sed -n 5,7p "$MU" | grep -vc '^\.*$')" = 0 ] && ok || bad "roll draw: rows 1-3 carry the note on" "$(head -10 "$MU")"
+[ "$(sed -n 5,7p "$MU" | grep -vcE '^(\.*|\*)$')" = 0 ] && ok || bad "roll draw: rows 1-3 carry the note on" "$(head -10 "$MU")"
 edit "roll pitch"  '{click:221,5}{f9}{ctrl+p}{click:68,149}{ctrl+s}';          mushas "roll pitch" 'p050'
 edit "roll erase"  '{click:221,5}{f9}{ctrl+p}{click:68,155}{drag:83,155}{rclick:76,100}{ctrl+s}'
-[ "$(sed 1,2d "$MU" | grep -vc '^\.*$')" = 0 ] && ok || bad "roll erase: music.g64 still has notes" "$(head -10 "$MU")"
+[ "$(sed 1,2d "$MU" | grep -vcE '^(\.*|\*)$')" = 0 ] && ok || bad "roll erase: music.g64 still has notes" "$(head -10 "$MU")"
 edit "roll undo"   '{click:221,5}{f9}{ctrl+p}{click:68,155}{drag:83,155}{ctrl+z}{ctrl+s}'
-[ "$(sed 1,2d "$MU" | grep -vc '^\.*$')" = 0 ] && ok || bad "roll undo: one stroke, one undo" "$(head -10 "$MU")"
+[ "$(sed 1,2d "$MU" | grep -vcE '^(\.*|\*)$')" = 0 ] && ok || bad "roll undo: one stroke, one undo" "$(head -10 "$MU")"
 edit "roll keys"   '{click:221,5}{f9}{ctrl+p}{right}{right}c{ctrl+s}';         [ "$(sed -n 6p "$MU")" = s050 ] && ok || bad "roll keys: row 2 is '$(sed -n 6p "$MU")'"
 edit "mus unsaved" '{click:221,5}{f9}z{esc}new t2{enter}';                     said "mus unsaved" 'unsaved changes in the music'
 rm -rf "$TC" && mkdir -p "$TC" && cp -r carts/examples/seedling "$TC/s"
