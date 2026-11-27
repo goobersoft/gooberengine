@@ -2,7 +2,7 @@
 ' Arrows / d-pad: move.  Z: restart after the round.  Esc: back to the shell.
 '
 ' Shows off the cart's tileset, map, sound and music (tiles/tileset.g64, maps/map.g64,
-' sfx/sfx.g64, music/music.g64): map_draw, map_get / map_set, sfx, music,
+' sfx/sfx.g64, music/music.g64): map_draw, map_tile / map_plot, sfx, music,
 ' sprites with flipping, and a camera that follows the player around a
 ' world two screens wide and two screens tall.
 '
@@ -30,7 +30,7 @@ global beetles:list<t_beetle> = new list<t_beetle>
 global seed_x:int[64], seed_y:int[64]
 
 function solid:int(x:float, y:float)
-  local t:int = map_get(int(x) / TILE_SIZE, int(y) / TILE_SIZE)
+  local t:int = map_tile(int(x) / TILE_SIZE, int(y) / TILE_SIZE)
   return t = T_WALL or t = T_WATER
 endfunction
 
@@ -43,7 +43,7 @@ function remember_seeds()
   seeds_total = 0
   for local y:int = 0 to WORLD_H - 1
     for local x:int = 0 to WORLD_W - 1
-      if map_get(x, y) = T_SEED and seeds_total < len(seed_x)
+      if map_tile(x, y) = T_SEED and seeds_total < len(seed_x)
         seed_x[seeds_total] = x : seed_y[seeds_total] = y
         seeds_total :+ 1
       endif
@@ -53,7 +53,7 @@ endfunction
 
 function new_round()
   for local i:int = 0 to seeds_total - 1
-    map_set(seed_x[i], seed_y[i], T_SEED)
+    map_plot(seed_x[i], seed_y[i], T_SEED)
   next
   seeds_left = seeds_total
   px = START_X : py = START_Y
@@ -81,8 +81,8 @@ function update_player()
   if not blocked(px, py + dy) then py :+ dy endif
 
   local cx:int = int(px + 4) / TILE_SIZE, cy:int = int(py + 4) / TILE_SIZE
-  if map_get(cx, cy) = T_SEED
-    map_set(cx, cy, T_GRASS)
+  if map_tile(cx, cy) = T_SEED
+    map_plot(cx, cy, T_GRASS)
     seeds_left :- 1
     sfx(0)
     if seeds_left = 0 then won = true : music_stop() : sfx(2) endif

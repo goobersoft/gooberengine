@@ -849,7 +849,7 @@ int cart_run(void) {
     print_home();
     cart_flipped = cart_stopped = false;
     /* the cart runs on copies of its files in slots (slot 0: the default ones),
-     * so what it changes (map_set, tile_plot) lasts only for the run and the
+     * so what it changes (map_plot, tile_plot) lasts only for the run and the
      * editors never save what the game did */
     rt_begin();
     dot_limit = DOT_LIMIT_DEFAULT;

@@ -293,19 +293,32 @@ static Value a_map_draw(VM *vm, int argc, Value *args) {
 }
 
 /* an empty cell (or one outside the map) reads as -1; tile 0 is a tile */
-static Value a_map_get(VM *vm, int argc, Value *args) {
+static Value a_map_tile(VM *vm, int argc, Value *args) {
     UNUSED;
     uint16_t t = map_cell(cur_map, ARG_I(0), ARG_I(1));
     return v_int(t == MAP_EMPTY ? -1 : t);
 }
 
-static Value a_map_set(VM *vm, int argc, Value *args) {
+static Value a_map_plot(VM *vm, int argc, Value *args) {
     UNUSED;
     int x = ARG_I(0), y = ARG_I(1), t = ARG_I(2);
-    if (t != -1) need_tile(vm, "map_set", t);
-    if (!cur_map) vm_error(vm, "map_set: map slot %d is empty (load_map(%d, \"name\") first)", rt_current(RES_MAP), rt_current(RES_MAP));
+    if (t != -1) need_tile(vm, "map_plot", t);
+    if (!cur_map) vm_error(vm, "map_plot: map slot %d is empty (load_map(%d, \"name\") first)", rt_current(RES_MAP), rt_current(RES_MAP));
     if (x >= 0 && y >= 0 && x < cur_map->w && y < cur_map->h) cur_map->cells[y * cur_map->w + x] = t < 0 ? MAP_EMPTY : (uint16_t)t;
     RET_VOID;
+}
+
+/* map_pixel(px, py): the color at pixel (px, py) of the map, counted from its
+ * top-left corner (the camera doesn't apply): -1 where the tile there is
+ * transparent, the cell is empty, or it's outside the map */
+static Value a_map_pixel(VM *vm, int argc, Value *args) {
+    UNUSED;
+    int px = ARG_I(0), py = ARG_I(1);
+    if (px < 0 || py < 0 || !cur_tiles) return v_int(-1);
+    uint16_t t = map_cell(cur_map, px / TILE, py / TILE);
+    if (t == MAP_EMPTY || t >= NTILES) return v_int(-1);
+    uint8_t c = cur_tiles->t[t][(py % TILE) * TILE + px % TILE];
+    return v_int(c == CLEAR ? -1 : c);
 }
 
 static Value a_map_w(VM *vm, int argc, Value *args) { UNUSED; return v_int(cur_map ? cur_map->w : 0); }
@@ -537,8 +550,9 @@ NativeDef gb_gfx_natives[] = {
     {"tile_pixel", 'i', "iii", a_tile_pixel},
     {"tile_plot", 'v', "iiii", a_tile_plot},
     {"map_draw", 'v', "|iiiiii", a_map_draw},
-    {"map_get", 'i', "ii", a_map_get},
-    {"map_set", 'v', "iii", a_map_set},
+    {"map_tile", 'i', "ii", a_map_tile},
+    {"map_plot", 'v', "iii", a_map_plot},
+    {"map_pixel", 'i', "ii", a_map_pixel},
     {"map_w", 'i', "", a_map_w},
     {"map_h", 'i', "", a_map_h},
     {"load_tileset", 'v', "i|s", a_load_tileset},

@@ -3,4 +3,4 @@
 order = order + ",main"
 local empty:int = tile_pixel(1, 0, 0)
 swap_tileset(3)
-print("auto " + str(empty) + " " + str(map_get(79, 23)) + " " + str(map_w()) + "x" + str(map_h()) + " " + str(tile_pixel(1, 0, 0)) + " " + str(lib_value()) + " " + order)
+print("auto " + str(empty) + " " + str(map_tile(79, 23)) + " " + str(map_w()) + "x" + str(map_h()) + " " + str(tile_pixel(1, 0, 0)) + " " + str(lib_value()) + " " + order)

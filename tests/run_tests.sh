@@ -26,6 +26,7 @@ expect "shell survives" "--exec help tests/carts/compile_error" "RUN [name]"
 expect "draw once"      tests/carts/draw_once "map 7 -1"
 expect "tile pixels"    tests/carts/draw_once "tile 48 -1"
 expect "pixel read"     tests/carts/draw_once "pixel 1"
+expect "map_pixel"      tests/carts/draw_once "map pixels 48 3 -1 -1 -1"
 expect "sprite_ex scales and flips" tests/carts/sprite_ex "sprite_ex 1111"
 expect "esc stops a loop with no flip" "--type '{esc}' tests/carts/spin" "spin stopped"
 expect "esc leaves the shell running" "--type '{esc}help{enter}' tests/carts/spin" "RUN [name]"   # --frames quits instead
@@ -195,7 +196,7 @@ edit "help: back from the first place leaves" '{ctrl+end}{enter}cls{f1}{click:10
 edit "help: follow a link"    '{ctrl+end}{enter}cls{f1}{tab}{enter}'; said "help: follow a link" '[help] clip'
 edit "help: back"             '{ctrl+end}{enter}cls{f1}{tab}{enter}{alt+left}{alt+left}y{ctrl+s}'; has "help: back" 'clsy'
 edit "help: search"           '{ctrl+end}{enter}{f1}circle_f{enter}'; said "help: search" '[help] circle, circle_fill'
-out=$($GE --headless --frames 30 --type '{f1}' 2>&1);     said "help: F1 in the shell is the index" '[help] Index: 366 names'
+out=$($GE --headless --frames 30 --type '{f1}' 2>&1);     said "help: F1 in the shell is the index" '[help] Index: 367 names'
 out=$($GE --headless --frames 30 --type 'load{f1}' 2>&1); said "help: F1 in the shell narrows to the command" 'first LOAD (shell)'
 out=$($GE --headless --frames 30 --type 'load{f1}{enter}' 2>&1); said "help: F1 in the shell, Enter" '[help] LOAD'
 out=$($GE --headless --frames 30 --type '{f1}{esc}cls{enter}help{enter}' 2>&1); said "help: Esc from the index, back to the prompt" 'RUN [name]'
@@ -293,9 +294,9 @@ edit "move window" '{click:125,5}{f9}{click:300,16}{drag:100,120}{mouse:100,120}
 row "move window: the sheet under it" 4 0 '...*......'
 edit "tiles unsaved" '{click:125,5}{f9}{click:3,13}{esc}new t2{enter}';       said "tiles unsaved" 'unsaved changes in the tiles'
 
-# a running cart's map_set / tile_plot last only for that run
+# a running cart's map_plot / tile_plot last only for that run
 rm -rf "$TC" && mkdir -p "$TC/r"
-printf 'print("m " + str(map_get(1, 1)) + " " + str(tile_pixel(3, 0, 0)))\nmap_set(1, 1, 9) : tile_plot(3, 0, 0, 5)\n' > "$TC/r/main.gb"
+printf 'print("m " + str(map_tile(1, 1)) + " " + str(tile_pixel(3, 0, 0)))\nmap_plot(1, 1, 9) : tile_plot(3, 0, 0, 5)\n' > "$TC/r/main.gb"
 out=$(GOOBERENGINE_CARTS=$TC $GE --headless --frames 30 --exec "run r" --exec "run r" 2>&1)
 n=$(printf '%s\n' "$out" | grep -c '^m -1 -1$'); [ "$n" = 2 ] && ok || bad "runs start fresh" "$out"
 
@@ -350,7 +351,7 @@ edit "map picks for tiles" '{click:161,5}{f9}{tab}{click:15,35}{mouse:15,35}{cli
 # with Seedling's map: an unchanged save is byte-for-byte the same; right-click picks;
 # select + copy makes a brush; a run sees unsaved edits
 rm -rf "$TC" && mkdir -p "$TC" && cp -r carts/examples/seedling "$TC/s"
-echo 'print("c " + str(map_get(0, 0)))' > "$TC/s/main.gb"
+echo 'print("c " + str(map_tile(0, 0)))' > "$TC/s/main.gb"
 GOOBERENGINE_CARTS=$TC $GE --headless --frames 30 --exec "load s" --type 'map{enter}{ctrl+s}' > /dev/null 2>&1
 cmp -s carts/examples/seedling/maps/map.g64 "$TC/s/maps/map.g64" && ok || bad "map round trip" "$(diff carts/examples/seedling/maps/map.g64 "$TC/s/maps/map.g64" | head)"
 MT=$TC/s/maps/map.g64

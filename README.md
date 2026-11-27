@@ -257,7 +257,7 @@ The colors mark keywords, console and core commands, type names, constants, numb
 - **The tools window** holds the tools (P F L R I), the block actions (Z H V T X), the 64 colors, transparent, and colors A and B. Drag it by its title bar too. The bottom bar names what's under the mouse.
 - **Transparent** pixels show as a pink checkerboard (colors 50 and 34).
 - **Mouse:** in the selection the left button draws with color **A**. The right button is an eyedropper: it picks the color under the mouse up into A, from anywhere on the tileset. With the **right click** [setting](#settings) on **color B**, the right button draws with color **B** instead; B starts as transparent, so it erases. Clicking a color in the palette (4 colors to a row) sets A (left) or B (right); X swaps them. A middle click (without dragging) picks a color up into A, from anywhere on the tileset, and so does the pick tool (I): left into A, right into B.
-- **Running:** edits go straight into the open tileset, so Ctrl+R runs them without saving. A running cart's own `tile_plot` / `map_set` changes are undone when it stops, so every run starts from the edited files.
+- **Running:** edits go straight into the open tileset, so Ctrl+R runs them without saving. A running cart's own `tile_plot` / `map_plot` changes are undone when it stops, so every run starts from the edited files.
 
 | Keys | |
 |---|---|
@@ -575,10 +575,11 @@ These use the tileset and map in use: the one swapped in last (slot 0 to start w
 | `sprite_ex(n, x, y, tw, th, dw, dh [, flags])` | a tw×th block of tiles stretched to dw×dh pixels (nearest pixel). Flags as for `sprite` |
 | `tile_pixel(n, x, y)` / `tile_plot(n, x, y, c)` | read / write a tile pixel (−1 = transparent) |
 | `map_draw([mx, my, sx, sy, w, h])` | draw map cells `mx,my` .. `+w,+h` at screen `sx,sy`. Empty cells are not drawn |
-| `map_get(x, y)` / `map_set(x, y, t)` | read / change a map cell. An empty cell, or one outside the map, reads as −1; `map_set(x, y, -1)` empties a cell |
+| `map_tile(x, y)` / `map_plot(x, y, t)` | read / change a map cell. An empty cell, or one outside the map, reads as −1; `map_plot(x, y, -1)` empties a cell |
+| `map_pixel(px, py)` | the color at pixel (`px`, `py`) of the map, counted from its top-left corner: what `tile_pixel(map_tile(px / 10, py / 10), px mod 10, py mod 10)` would give. −1 where the tile is transparent, the cell is empty, or it's outside the map. The camera doesn't apply: for pixel-perfect collisions in world coordinates |
 | `map_w()` / `map_h()` | the map's size in cells |
 
-Changes a cart makes with `tile_plot` and `map_set` last until it stops. The next run starts from the cart's files again.
+Changes a cart makes with `tile_plot` and `map_plot` last until it stops. The next run starts from the cart's files again.
 
 ### Slots
 
@@ -594,7 +595,7 @@ Each kind of data has 10 slots (0–9). Load files into them, then swap between 
 | `load_music` / `swap_music` | the same for songs, `music/name.g64`. Swapping stops the song; `music()` starts the new one |
 | `load_font` / `swap_font` | the same for fonts, `fonts/name.g64`: what `text()` and `text_width()` use. With the font slot in use empty, `text()` uses the built-in font |
 
-When a cart starts, every slot holds the file the file tree put in it (a slotted file that's missing is reported in the shell and skipped). In a cart that hasn't set any slots, slot 0 of each kind holds the file with the default name (`tileset`, `map`, `sfx`, `music`, `font`). An empty slot 0 gets an empty file (for a font, the built-in one). Slot 0 is in use. A file open in an editor is loaded with its unsaved changes, so Ctrl+R runs what you see. Swapping to an empty slot is an error. Emptying the slot in use leaves nothing to draw: `map_get` reads −1, and `tile_plot` / `map_set` are errors.
+When a cart starts, every slot holds the file the file tree put in it (a slotted file that's missing is reported in the shell and skipped). In a cart that hasn't set any slots, slot 0 of each kind holds the file with the default name (`tileset`, `map`, `sfx`, `music`, `font`). An empty slot 0 gets an empty file (for a font, the built-in one). Slot 0 is in use. A file open in an editor is loaded with its unsaved changes, so Ctrl+R runs what you see. Swapping to an empty slot is an error. Emptying the slot in use leaves nothing to draw: `map_tile` reads −1, and `tile_plot` / `map_plot` are errors.
 
 ```
 load_map(1, "cave") : load_tileset(1, "cave-tiles")
@@ -715,7 +716,7 @@ The examples are in their own folder: `CD examples`, then `DIR`, `RUN depth` and
 | [carts/examples/cube](carts/examples/cube/main.gb) | a dice cube (a 2×2-tile texture per face) spinning in perspective with `tex_quad_3d`: back-face culling, and a second cube cutting through the first |
 | [carts/examples/cycle](carts/examples/cycle/main.gb) | palette cycling: a waterfall, a lava pool and a rainbow title, drawn once and moved only by changing screen palettes (0 dots a frame). B turns all four palettes to night |
 | [carts/examples/net](carts/examples/net/main.gb) | a network game for up to 8: host or join (TCP or UDP), move a square around while the host bounces a ball everyone sees, B waves. Two GooberEngines on one machine can play with `127.0.0.1` |
-| [carts/examples/seedling](carts/examples/seedling/main.gb) | a small game with a tileset, map, sound bank and song. Collisions with `map_get`, `map_set`, sound effects over a looping tune, sprite flipping, a following camera, a HUD, and staying inside the dot limit |
+| [carts/examples/seedling](carts/examples/seedling/main.gb) | a small game with a tileset, map, sound bank and song. Collisions with `map_tile`, `map_plot`, sound effects over a looping tune, sprite flipping, a following camera, a HUD, and staying inside the dot limit |
 
 ## Sharing carts
 

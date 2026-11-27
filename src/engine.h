@@ -146,7 +146,7 @@ extern const char *const res_ext[NRES];      /* ".g64" for every kind */
 extern const char *const res_default[NRES];  /* "tileset", "map", "sfx", "music", "font" */
 extern const char *const res_word[NRES];     /* "tileset", "map", "sound", "music", "font": for messages */
 
-/* the current resource of each kind: what drawing, sprite(), map_get(), sfx()
+/* the current resource of each kind: what drawing, sprite(), map_tile(), sfx()
  * and music() use. While a cart runs: its swapped-in slot (NULL if that slot
  * is empty). Otherwise: the file each editor has open. */
 extern Tileset *cur_tiles;
