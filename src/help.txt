@@ -895,6 +895,13 @@ How far apart two points are, as a fixed.
     if distance(px, py, cx, cy) < 8 then collect() endif
 For a yes/no test, {in_circle} skips the square root.
 
+@ fixed_bits fixed_from_bits | fixed_bits, fixed_from_bits
+    fixed_bits(x)        ' a fixed's 64 bits, as a sint64
+    fixed_from_bits(n)   ' and back
+A {numbers|fixed} is 32 bits of whole number and 32 of fraction. `fixed_bits` gives those bits unchanged (`fixed_bits(1.5)` is 6442450944, 1.5 × 2^32) and `fixed_from_bits` turns them back, so the value comes through exactly. Use them to keep a fixed where only whole numbers go, like a net slot:
+    net_set(0, fixed_bits(x))
+    x = fixed_from_bits(net_get(0))
+
 @ in_range in_rect rect_in_rect in_circle circle_in_circle collision overlap rects_overlap | Collision
     in_range(x, low, high)
     in_rect(x, y, rx, ry, rw, rh)
