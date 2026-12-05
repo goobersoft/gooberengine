@@ -5,7 +5,7 @@
 ' The network commands:
 '   net_host(port [, mode])            start a game; you are player 0
 '   net_join(address, port [, mode])   join one; net_status() says when you're in
-'   net_set(slot, value), net_get(slot)   NET_SLOTS numbers everyone shares
+'   net_set(slot, value), net_get(slot)   NET_SLOTS whole numbers everyone shares
 '   net_send(text [, to]), net_recv(), net_from()   messages
 '   net_id(), net_peer(id), net_peers(), net_status(), net_error(), net_close()
 ' mode is NET_TCP (the default) or NET_UDP.

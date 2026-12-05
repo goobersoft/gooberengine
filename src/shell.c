@@ -69,7 +69,7 @@ static void printf_line(int color, const char *fmt, ...) {
 }
 
 void shell_init(void) {
-    shell_print("GOOBERENGINE - VER: " GE_VERSION, COL_YELLOW);
+    printf_line(COL_YELLOW, "GOOBERENGINE - VER: %s", ge_version());
     shell_print("HELP = COMMANDS, LS = CART LIST", COL_GREY);
     shell_print("", COL_WHITE);
 }
@@ -92,6 +92,7 @@ static void cmd_help(void) {
         {"BROWSE", "pick a cart from a list"},
         {"EXPORT [file]", "zip the cart: carts/<name>.zip, or file"},
         {"EXPORT target", "make a standalone game: LINUX WINDOWS WEB ALL"},
+        {"EXPORT FONT [file]", "the cart's font as a picture: carts/<name>-<font>.png"},
         {"IMPORT file", "unpack a .zip (or .tar.gz) into the carts folder"},
         {"IMPORT file.png", "turn a picture into a tileset (or drop one)"},
 #ifdef __EMSCRIPTEN__
@@ -123,6 +124,32 @@ static const char *pending_no = "kept your changes";   /* what N says */
 static bool pending_save;
 static bool discarding;
 bool ui_unsaved(void) { return editor_modified() || (cart.loaded && docs_dirty(-1)); }
+
+/* a message in the editors' top bar, after the icons, for 4 seconds (the
+ * editors each have their own status line, but save all is everyone's) */
+static char note[128];
+static int note_color, note_until;
+static void top_note(int color, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+static void top_note(int color, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(note, sizeof note, fmt, ap);
+    va_end(ap);
+    note_color = color;
+    note_until = frame_count + 4 * FPS;
+    if (opt.headless) printf("[top] %s\n", note);
+}
+
+/* save all from an editor: the code and every resource, said in the top bar */
+void ui_save_all_note(void) {
+    if (cart.untitled) { top_note(COL_ORANGE, "untitled: SAVE name in the shell"); return; }
+    if (!ui_unsaved()) { top_note(UI_RGB(2, 3, 3), "nothing to save"); return; }
+    bool code = editor_modified(), ok = !code || editor_save();
+    char msg[1024] = "";
+    if (ok && cart.loaded && docs_dirty(-1) && !docs_save_all(-1, msg, sizeof msg)) ok = false;
+    if (ok) top_note(COL_GREEN, "saved all");
+    else top_note(COL_RED, "%s", msg[0] ? msg : "couldn't save the code");
+}
 
 bool ui_save_all(void) {
     if (cart.untitled) { shell_print("untitled cart: SAVE name to keep it", COL_ORANGE); return false; }
@@ -333,6 +360,10 @@ bool ui_global_key(const KeyEvent *ev) {
         return true;
     }
     if (ev->sc == SDL_SCANCODE_F9) { tree_open = !tree_open; return true; }
+    if (ev->sc == SDL_SCANCODE_S && ev->mod == (MOD_CTRL | MOD_SHIFT) && ui_mode != MODE_SETTINGS && ui_mode != MODE_HELP) {
+        ui_save_all_note();
+        return true;
+    }
     return false;
 }
 
@@ -345,45 +376,122 @@ bool ui_status_close(int y) {
     return over && in.mouse_hit[1];
 }
 
-/* the editors' top bar: the file tree's button, a clickable tab per editor
- * (* = unsaved), and the save / run keys if there is room */
+/* the whole of s, wrapped to the screen, in a framed panel whose bottom edge is at bottom */
+void ui_text_panel(const char *s, int bottom, int color) {
+    enum { PANEL_LINES = 12 };
+    int starts[PANEL_LINES], lens[PANEL_LINES], n = 0, i = 0, len = (int)strlen(s);
+    int cols = (UI_W - 8) / FONT_W;
+    while (i < len && n < PANEL_LINES) {
+        int end = i + cols < len ? i + cols : len;
+        const char *nl = memchr(s + i, '\n', (size_t)(end - i));
+        if (nl) end = (int)(nl - s);
+        else if (end < len) {                       /* break at a space if there is one */
+            int b = end;
+            while (b > i && s[b] != ' ') b--;
+            if (b > i) end = b;
+        }
+        starts[n] = i; lens[n] = end - i; n++;
+        i = end;
+        while (i < len && (s[i] == ' ' || s[i] == '\n')) i++;
+    }
+    int ph = n * FONT_H + 4, py = bottom - ph;
+    draw_rect(0, py, UI_W, ph, COL_BLACK, true);
+    draw_rect(0, py, UI_W, ph, color, false);
+    char buf[256];
+    for (int k = 0; k < n; k++) {
+        snprintf(buf, sizeof buf, "%.*s", lens[k], s + starts[k]);
+        draw_text(buf, 4, py + 2 + k * FONT_H, color);
+    }
+}
+
+/* one tab icon at x, y (ui_icons): pressed (the open editor) it sits a pixel
+ * down and right, without its shadow; lit, it is hovered; dirty (unsaved), its picture is red */
+static void draw_icon(int n, int x, int y, bool pressed, bool lit, bool dirty) {
+    int body = pressed ? UI_RGB(1, 2, 3) : UI_RGB(0, 0, 1);
+    int pic = dirty ? COL_RED : pressed ? COL_BLACK : lit ? COL_WHITE : UI_RGB(2, 3, 3);
+    if (pressed) x++, y++;
+    for (int r = 0; r < 10; r++)
+        for (int c = 0; c < 10; c++) {
+            char p = ui_icons[n][r][c];
+            if (p == '+') draw_plot(x + c, y + r, body);
+            else if (p == '#') draw_plot(x + c, y + r, pic);
+            else if (p == 'o' && !pressed) draw_plot(x + c, y + r, COL_BLACK);
+        }
+}
+
+/* s on the bar at y, from x to at most end: cut off, it ends in the "more" mark
+ * (UI_ICON_MORE) and the mouse over it shows all of it in a panel just above the bar.
+ * Returns the x after it. */
+int ui_bar_text(const char *s, int x, int y, int end, int color) {
+    if (x + text_width(s) <= end && !strchr(s, '\n')) return draw_text(s, x, y, color);
+    int mark = 10;
+    if (x > end - mark) x = end - mark;                 /* no room: just the mark */
+    draw_clip(x, y, end - mark - x, FONT_H);
+    draw_text(s, x, y, color);
+    draw_clip_reset();
+    draw_icon(UI_ICON_MORE, end - mark, y, false, true, false);
+    if (in.mouse_y >= y && in.mouse_y < y + FONT_H && in.mouse_x >= x && in.mouse_x < end)
+        ui_text_panel(s, y, color);
+    return end;
+}
+
+/* the file tree's button (F9), at the top left of the view: the tree's header
+ * draws it while the tree is open, the editors' top bar while it is shut */
+void ui_tree_button(void) {
+    bool over = in.mouse_y >= 0 && in.mouse_y < FONT_H && in.mouse_x >= 0 && in.mouse_x < 10;
+    draw_icon(UI_ICON_TREE, 0, 0, tree_open, over, false);     /* pressed while the tree is open, like a tab */
+    if (in.mouse_hit[1] && over) tree_open = !tree_open;
+}
+
+/* the editors' top bar: the file tree's button, an icon per editor (and the
+ * shell), red while unsaved, the hovered icon's name (or a note: save all's),
+ * and save, save all and run at the right if there is room */
 int ui_draw_tabs(void) {
     static const struct { const char *word; int mode, kind; } tabs[] = {
-        {"code", MODE_EDITOR, -1}, {"tiles", MODE_TILES, RES_TILES}, {"map", MODE_MAP, RES_MAP},
+        {"shell", MODE_SHELL, -2}, {"code", MODE_EDITOR, -1}, {"tiles", MODE_TILES, RES_TILES}, {"map", MODE_MAP, RES_MAP},
         {"sound", MODE_SOUND, RES_SFX}, {"music", MODE_MUSIC, RES_MUSIC}, {"font", MODE_FONT, RES_FONT}};
     draw_rect(0, 0, UI_W, FONT_H, UI_RGB(0, 1, 2), true);
-    /* the tree button: F9 */
-    bool over = in.mouse_y >= 0 && in.mouse_y < FONT_H && in.mouse_x >= 0 && in.mouse_x < 9;
-    draw_rect(0, 0, 9, FONT_H, over ? UI_RGB(1, 2, 3) : UI_RGB(0, 0, 1), true);
-    for (int k = 0; k < 3; k++) draw_line(2, 2 + k * 3, 6, 2 + k * 3, tree_open ? COL_YELLOW : UI_RGB(2, 3, 3));
-    if (in.mouse_hit[1] && over) tree_open = !tree_open;
+    /* the tree button: the open tree's header holds it, so it stays at the screen's top left;
+     * the icons keep their place either way */
+    if (view_x == 0) ui_tree_button();
     int x = 10;
-    for (size_t i = 0; i < sizeof tabs / sizeof tabs[0]; i++) {
-        bool dirty = tabs[i].kind < 0 ? editor_modified() : docs_dirty(tabs[i].kind);
-        char label[32];
-        snprintf(label, sizeof label, "%s%s", tabs[i].word, dirty ? "*" : "");
-        int w = text_width(label) + 5;
-        bool on = ui_mode == tabs[i].mode;
-        if (on) draw_rect(x, 0, w, FONT_H, UI_RGB(1, 2, 3), true);
-        draw_text(label, x + 3, 0, on ? COL_BLACK : UI_RGB(2, 3, 3));
-        if (in.mouse_hit[1] && in.mouse_y >= 0 && in.mouse_y < FONT_H && in.mouse_x >= x && in.mouse_x < x + w) ui_switch(tabs[i].mode);
-        x += w + 1;
+    const char *hovered = NULL;
+    int ntabs = (int)(sizeof tabs / sizeof tabs[0]), here = -2;
+    for (int i = 0; i < ntabs; i++) {
+        if (ui_mode == tabs[i].mode) here = tabs[i].kind;
+        bool dirty = tabs[i].kind == -1 ? editor_modified() : tabs[i].kind >= 0 && docs_dirty(tabs[i].kind);
+        bool hot = in.mouse_y >= 0 && in.mouse_y < FONT_H && in.mouse_x >= x && in.mouse_x < x + 10;
+        draw_icon(i, x, 0, ui_mode == tabs[i].mode, hot, dirty);
+        if (hot) {
+            hovered = tabs[i].word;
+            if (in.mouse_hit[1]) ui_switch(tabs[i].mode);
+        }
+        x += 10;
     }
-    /* save / run: clicking one sends the editor its Ctrl key, so it saves or runs just as the key does
-     * (not on the settings screen, which has nothing to save) */
-    static const struct { const char *label; int sc; } keys[] = {{"^S save", SDL_SCANCODE_S}, {"^R run", SDL_SCANCODE_R}};
-    int kw = text_width(keys[0].label) + text_width(keys[1].label) + 10;
-    if (ui_mode != MODE_SETTINGS && x + kw + 1 <= UI_W) {
-        int kx = UI_W - kw;
-        for (int i = 0; i < 2; i++) {
-            int w = text_width(keys[i].label) + 5;
-            bool hover = in.mouse_y >= 0 && in.mouse_y < FONT_H && in.mouse_x >= kx && in.mouse_x < kx + w;
-            if (hover) draw_rect(kx, 0, w, FONT_H, UI_RGB(1, 2, 3), true);
-            draw_text(keys[i].label, kx + 3, 0, hover ? COL_BLACK : UI_RGB(2, 3, 3));
-            if (hover && in.mouse_hit[1]) platform_queue_key(keys[i].sc, MOD_CTRL);
-            kx += w;
+    /* save (Ctrl+S), save all (Ctrl+Shift+S), run (Ctrl+R): save and run send the editor its key,
+     * so they do just what the key does; not on the settings screen, which has nothing to save.
+     * Save is red while this editor's file is unsaved, save all while anything is. */
+    static const struct { const char *word; int sc, mod; } keys[] = {
+        {"save ^S", SDL_SCANCODE_S, MOD_CTRL}, {"save all shift ^S", SDL_SCANCODE_S, MOD_CTRL | MOD_SHIFT}, {"run ^R", SDL_SCANCODE_R, MOD_CTRL}};
+    int kx = UI_W - 3 * 10 - 1;
+    if (ui_mode != MODE_SETTINGS && x + 3 + text_width("music") + 3 <= kx) {
+        bool here_dirty = here == -1 ? editor_modified() : here >= 0 && docs_dirty(here);
+        bool dirty[3] = {here_dirty, ui_unsaved(), false};
+        for (int i = 0; i < 3; i++, kx += 10) {
+            bool hot = in.mouse_y >= 0 && in.mouse_y < FONT_H && in.mouse_x >= kx && in.mouse_x < kx + 10;
+            draw_icon(ntabs + i, kx, 0, false, hot, dirty[i]);
+            if (!hot) continue;
+            hovered = keys[i].word;
+            if (!in.mouse_hit[1]) continue;
+            if (keys[i].mod & MOD_SHIFT) ui_save_all_note();
+            else platform_queue_key(keys[i].sc, keys[i].mod);
         }
     }
+    draw_clip(x, 0, UI_W - 3 * 10 - 1 - x, FONT_H);
+    if (hovered) draw_text(hovered, x + 3, 0, UI_RGB(2, 3, 3));
+    else if (frame_count < note_until) draw_text(note, x + 3, 0, note_color);
+    draw_clip_reset();
+    x += 3 + text_width("music") + 3;
     return x;
 }
 
@@ -462,6 +570,17 @@ void shell_exec(const char *raw) {
         bool game = !strcasecmp(first, "linux") || !strcasecmp(first, "windows") ||
                     !strcasecmp(first, "web") || !strcasecmp(first, "all");
         if (!cart.loaded) shell_print("no cart loaded", COL_RED);
+        else if (!strcasecmp(first, "font")) {           /* EXPORT FONT [file.png]: the font editor's font, as it is now */
+            const char *file = arg + 4;
+            while (*file == ' ') file++;
+            Doc *d = doc_active(RES_FONT);               /* the cart's (a copy of the built-in one if it has none) */
+            if (*file) snprintf(out, sizeof out, "%s%s", file, png_name(file) ? "" : ".png");
+            else snprintf(out, sizeof out, "%s/%s-%s.png", carts_root(), cart.name, d->name);
+            if (font_export_png(d->data, out)) {
+                printf_line(COL_GREEN, "wrote %s", out);
+                web_offer_download(out);
+            } else printf_line(COL_RED, "could not write %s", out);
+        }
         else if (cart.untitled) shell_print("untitled cart: SAVE name first", COL_ORANGE);
         else if (ui_unsaved()) shell_print("SAVE first: EXPORT zips the files on disk", COL_ORANGE);
         else if (game && !strcasecmp(cmd, "export")) game_export(arg, NULL, export_log);
@@ -611,7 +730,7 @@ void shell_frame(void) {
     /* keys */
     if (answer_key()) { in.text[0] = 0; in.escape = false; }    /* the answer key is used up */
     for (const char *p = in.text; *p; p++)
-        if (*p >= 32 && *p < 127 && inlen < (int)sizeof input - 1) input[inlen++] = *p;
+        if (*p >= 32 && *p < 127 && inlen < (int)sizeof input - 1) input[inlen++] = (char)ui_input_case((unsigned char)*p);
     input[inlen] = 0;
     if (in.key_hit[SDL_SCANCODE_BACKSPACE] && inlen > 0) input[--inlen] = 0;
     if (in.key_hit[SDL_SCANCODE_F1]) { help_open_shell(input); return; }   /* the command being typed, or the shell page */

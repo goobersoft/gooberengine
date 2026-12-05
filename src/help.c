@@ -842,8 +842,10 @@ void help_frame(void) {
     draw_reset();                    /* the built-in font, for the buttons' sizes */
     for (int i = 0; i < in.nevents && ui_mode == MODE_HELP; i++) {
         const KeyEvent *ev = &in.events[i];
-        if (ev->type == EV_KEY) key(ev);
-        else type_text(ev->text);
+        if (ev->type == EV_KEY) { key(ev); continue; }
+        char t[sizeof ev->text];
+        for (size_t j = 0; j < sizeof t; j++) t[j] = (char)ui_input_case((unsigned char)ev->text[j]);
+        type_text(t);
     }
     if (ui_mode != MODE_HELP) return;
     place_buttons();

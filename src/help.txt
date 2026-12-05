@@ -73,16 +73,16 @@ A game controller works too: its d-pad or left stick, its X, A and B face button
 A cart is a folder:
     mycart/
       main.gb          the program
-      cart.txt         title = ..., author = ..., version = ...
+      header.txt       title = ..., author = ..., version = ...
                        slot tiles 0 = tileset ...  (see {slots})
       tiles/NAME.g64   tilesets
       maps/NAME.g64    maps
       sfx/NAME.g64     sound banks (waves and sound effects)
       music/NAME.g64   songs
       fonts/NAME.g64   fonts
-Everything but `main.gb` is optional, and a cart can have any number of each kind. Each file can be given a slot to load into by itself when the cart runs: the number left of its name in the {file-tree|file tree}. In a cart that hasn't set any, the files named `tileset`, `map`, `sfx`, `music` and `font` are in slot 0 (see {slots}).
+Everything but `main.gb` is optional, and a cart can have any number of each kind. Each data file (not code) can be given a slot to load into by itself when the cart runs: the number right of its name in the {file-tree|file tree}. In a cart that hasn't set any, the files named `tileset`, `map`, `sfx`, `music` and `font` are in slot 0 (see {slots}).
 
-`main.gb` is where a cart starts, and it always runs. Other `.gb` files beside it run if they have a slot (they come first, see {file-tree|the file tree}) or if `main.gb` {include|includes} them. Every file is text, so carts can be diffed and edited outside the console. The `.g64` files are base-64 text, one character per number 0 to 63: `0-9`, `a-z`, `A-Z`, `+`, `*`.
+`main.gb` is where a cart starts, and it always runs. Other `.gb` files beside it run only if `main.gb` {include|includes} them. Every file is text, so carts can be diffed and edited outside the console. The `.g64` files are base-64 text, one character per number 0 to 63: `0-9`, `a-z`, `A-Z`, `+`, `*`.
 
 See also: {shell}, {:save|SAVE}, {:export|EXPORT}.
 
@@ -96,7 +96,7 @@ The shell is where GooberEngine starts. Type a command and press Enter; Up and D
 - {:run|RUN [name]}: save, then run the loaded cart (or load one and run it).
 - {:new|NEW [name]}: make a new cart.
 - {:save|SAVE [name]}: save everything being edited.
-- `EDIT`, `TILES`, `MAP`, `SOUND`, `MUSIC`, `FONT`: open an editor (or pick a file in the {file-tree|file tree}, or click a tab).
+- `EDIT`, `TILES`, `MAP`, `SOUND`, `MUSIC`, `FONT`: open an editor (or pick a file in the {file-tree|file tree}, or click its icon at the top of an editor).
 - {:browse|BROWSE}: pick a cart from a list.
 - {:export|EXPORT}: zip the cart, or make a standalone game.
 - {:import|IMPORT file}: unpack a .zip into a cart folder, or turn a .png into a tileset.
@@ -138,9 +138,12 @@ On an untitled cart, `SAVE mygame` makes the folder `carts/mygame`, and `SAVE` a
 @ :export :download | EXPORT
     EXPORT [file]
     EXPORT target [folder]
+    EXPORT FONT [file]
 `EXPORT` zips the loaded cart into `carts/NAME.zip`, or into `file` (`.zip` is added; `file.tar.gz` writes a gzipped tar). Others can `LOAD` the zip. SAVE first: EXPORT packs the files on disk.
 
 `EXPORT LINUX`, `WINDOWS`, `WEB` or `ALL` (several may be given) makes a standalone game, written to `exports/NAME/` unless a folder is given.
+
+`EXPORT FONT` writes the cart's font, as the {font-editor|font editor} has it, as a picture: `carts/CART-FONT.png`, or `file` (`.png` is added). Its 70 glyphs are 16 to a row, white on a clear background.
 
 In the browser, `DOWNLOAD` saves the cart to your computer as a .zip, and `UPLOAD` opens one.
 
@@ -173,6 +176,8 @@ F10, `SETTINGS` in the shell, or the settings button at the bottom of the file t
 - fullscreen: on or off (F11 does the same)
 - window size: 1x to 8x
 - indent: how Enter indents in the {code-editor|code editor}: smart, auto or none
+- code font: the {code-editor|code editor}'s letters: tiny, small, normal, large (bold) or huge (Ctrl + the mouse wheel there changes it too). Text has one case: every letter shows as a capital (a cart's text too), and what you type or paste into the console becomes lowercase.
+- ui font: the shell's and editors' letters: normal or bold (the same size, so nothing moves). Games keep their own font, or the built-in one.
 - right click: the {tile-editor|tile editor}'s right button: eyedrop (pick a color up) or color B
 - effects: opens the {effects|post-processing effects} page
 
@@ -205,6 +210,7 @@ An exported game shows none of them.
 - Ctrl+/: comment or uncomment the lines
 - Ctrl+D: duplicate the line
 - Ctrl+F, Ctrl+N: find, find the next one. Ctrl+G: go to a line.
+- mouse wheel: scroll. Ctrl + wheel: bigger or smaller letters (tiny, small, normal, large, huge; the code font {settings|setting})
 
 Enter keeps the indent of the line above, and adds one after a line that opens a block (`if`, `for`, `function` ...), unless the indent {settings|setting} says otherwise.
 
@@ -304,7 +310,7 @@ Speeds are ticks a row, 720 ticks a second. A row lasts the song's speed, unless
 A cart plays the song with {music}.
 
 @ font-editor | Font editor
-`FONT` edits a font: the 96 glyphs, characters 32 to 127, that a cart's {text} draws with. A cart without a font starts from a copy of the built-in one.
+`FONT` edits a font: the 70 glyphs, characters 32 to 127, that a cart's {text} draws with. Text has one case, so a font has one set of letters: `a` and `A` draw the same glyph. A cart without a font starts from a copy of the built-in one.
 
 - any character: edit that character's glyph
 - left button: set pixels. Right button: clear them.
@@ -317,19 +323,19 @@ A cart plays the song with {music}.
 A glyph fills its whole cell, so the space between characters is part of each glyph. A cart switches fonts with {load_font}.
 
 @ file-tree files | The file tree
-Every editor has the cart's files down its left side. F9 (or the button left of the tabs) hides and shows it.
+Every editor has the cart's files down its left side. F9 (or the button left of the editor icons) hides and shows it.
 
 - Click a file to open it in its editor.
 - `+` beside a section makes a new file.
 - Click a section's name to fold it away.
 - Right-click a file to rename or delete it.
-- The number left of a file is the slot it loads into when the cart runs. Click there to put it in the lowest free slot, or take it out; right-click there to move it to the next slot (the file in that one takes its place). Files in slots come first, in slot order.
+- The number at the right of a file is the slot it loads into when the cart runs. Click there to put it in the lowest free slot, or take it out; right-click there to move it to the next slot (the file in that one takes its place). Files in slots come first, in slot order.
 - `*` marks a file with unsaved changes.
 - The settings button at the bottom opens the {settings}.
 
 Code files show without their `.gb`: `main` is `main.gb`.
 
-`main` is always first and shows `-` where the others show a slot: it has no slot, because it always runs. A cart starts there, so it can't be renamed or deleted, and clicking its `-` does nothing. Code files in slots run before it: they are compiled in ahead of `main.gb`, in slot order, as if `main.gb` began by {include|including} each, so their top-level code runs first and their functions and globals are ready when `main.gb` starts. A code file without a slot runs only if something includes it. The slots are kept in `cart.txt`.
+Code has no slots. `main` is always first, because it always runs: a cart starts there, so it can't be renamed or deleted. Another code file runs only if `main.gb` (or a file it includes) {include|includes} it. The other code files follow `main` by name. The slots of the other kinds are kept in `header.txt`.
 
 ; ---------------------------------------------------------------- the language
 @ language GooberBASIC | The language at a glance
@@ -637,7 +643,7 @@ A function variable starts as {null}.
 
 @ include files | include and files
     include "other.gb"
-Runs another `.gb` file's top-level code at that point (each file is included once). In a cart, the other file sits beside `main.gb`; the {file-tree|file tree} makes new ones. A code file with a slot in the file tree needs no include: it is compiled in ahead of `main.gb`, as if `main.gb` began by including it. `main.gb` itself always runs and has no slot.
+Runs another `.gb` file's top-level code at that point (each file is included once). In a cart, the other file sits beside `main.gb`; the {file-tree|file tree} makes new ones. `main.gb` always runs; every other code file runs only when something includes it.
 
 Everything a file declares is shared with every file, unless it's declared {local}:
 - a top-level {local}, a `local function`: that file only (its functions included)
@@ -964,9 +970,10 @@ Clears the screen to color `c` (0, black, if left out), or just the {clip} recta
       flip()
     forever
 
-@ pen | pen
+@ pen color | pen, color
     pen(c)
-Sets the color used when a drawing command's color is left out.
+    color(c)
+Sets the color used when a drawing command's color is left out. `color` is another name for `pen`.
     pen(COL_GREEN)
     rect(10, 10, 50, 20)    ' green
     line(0, 0, 399, 239)    ' green too
@@ -1003,7 +1010,7 @@ An outlined / filled circle with its centre at (x, y) and radius r.
 
 @ text | text
     text(s, x, y [, c])
-Draws text with its top-left at (x, y), and gives back the x just after it. A new line in the string (`~n`) starts a line below. It uses the cart's font if it has one (see {load_font}), else the built-in 6 x 10 one.
+Draws text with its top-left at (x, y), and gives back the x just after it. A new line in the string (`~n`) starts a line below. It uses the cart's font if it has one (see {load_font}), else the built-in 6 x 10 one. Text has one case: `"Hi"` and `"HI"` draw the same letters (capitals, in the built-in font).
     text("SCORE " + score, 4, 4, COL_WHITE)
     local x = text("hp: ", 4, 14)
     text(str(hp), x, 14, COL_RED)
@@ -1161,13 +1168,13 @@ The map's size in cells: 40 to 400 wide, 24 to 240 high (1 to 10 screens each wa
 @ slots load_tileset swap_tileset load_map swap_map load_sfx swap_sfx load_music swap_music load_font swap_font | Slots: load_ and swap_
     load_tileset(slot, "name")    swap_tileset(slot)
     load_map  load_sfx  load_music  load_font
-Each kind of data has 10 slots, 0 to 9. The {file-tree|file tree} puts files in them before the cart starts; these functions change them while it runs. (Code files have slots too, but only in the file tree: they decide which files run ahead of `main.gb`, which always runs.) `load_...(slot, "name")` loads a file of the cart into a slot; `swap_...(slot)` uses that slot from then on (and gives it back; with no slot, it gives the slot in use). `load_...(slot)` with no name empties a slot.
+Each kind of data has 10 slots, 0 to 9. The {file-tree|file tree} puts files in them before the cart starts; these functions change them while it runs. (Code has no slots: `main.gb` runs, and {include|includes} the rest.) `load_...(slot, "name")` loads a file of the cart into a slot; `swap_...(slot)` uses that slot from then on (and gives it back; with no slot, it gives the slot in use). `load_...(slot)` with no name empties a slot.
 - `load_tileset`: `tiles/name.g64`, for {sprite} and {map_draw}
 - `load_map`: `maps/name.g64`, for {map_draw} and {map_tile}
 - `load_sfx`: `sfx/name.g64`, for {sfx} and the music's waves
 - `load_music`: `music/name.g64`, for {music} (swapping stops the song)
 - `load_font`: `fonts/name.g64`, for {text}
-When the cart starts, each slot holds the file the {file-tree|file tree} gave it (`slot tiles 3 = cave` in `cart.txt`), and slot 0 is in use; an empty slot 0 holds an empty file (for a font: the built-in one). A cart that hasn't set any slots starts with the file named `tileset`, `map`, `sfx`, `music` or `font` in slot 0. Swapping to an empty slot is an error.
+When the cart starts, each slot holds the file the {file-tree|file tree} gave it (`slot tiles 3 = cave` in `header.txt`), and slot 0 is in use; an empty slot 0 holds an empty file (for a font: the built-in one). A cart that hasn't set any slots starts with the file named `tileset`, `map`, `sfx`, `music` or `font` in slot 0. Swapping to an empty slot is an error.
     load_map(1, "cave") : load_tileset(1, "cave-tiles")
     swap_map(1) : swap_tileset(1)
 
@@ -1256,7 +1263,7 @@ How much of this frame's time (1/60 second) has been used so far, as a percentag
 
 @ cart_title | cart_title
     cart_title()
-The cart's title, from `cart.txt` (the folder's name if it has none). See {cartridges}.
+The cart's title, from `header.txt` (the folder's name if it has none). See {cartridges}.
 
 @ save_data load_data save | save_data, load_data
     save_data(key, value)
@@ -1278,13 +1285,13 @@ Keeps a value for next time: a high score, settings, progress. `load_data` gives
 Maps vary in size: use {map_w} and {map_h}.
 
 @ network NET_* multiplayer | Network
-Up to 8 players share a game: one hosts (player 0), the others join (1 to 7). They share 256 numbers and can send text messages. Look at `carts/examples/net`.
+Up to 8 players share a game: one hosts (player 0), the others join (1 to 7). They share 256 whole numbers (64-bit) and can send text messages. Look at `carts/examples/net`.
 - `net_host(port [, mode])`: start a game; 1 if it worked
 - `net_join(address, port [, mode])`: join one; then `net_status()` is `NET_CONNECTING` until the host answers
 - `net_status()`: `NET_OFF`, `NET_CONNECTING`, `NET_CONNECTED` or `NET_LOST`
 - `net_error()`: why the last thing failed. `net_close()`: leave.
 - `net_id()`: your player number (-1 when not in a game). `net_is_host()`, `net_peers()`, `net_peer(id)`.
-- `net_set(slot, value)`, `net_get(slot)`: the shared numbers, slots 0 to 255
+- `net_set(slot, value)`, `net_get(slot)`: the shared numbers, slots 0 to 255. They are `sint64`: a float is cut to a whole number, so store fractions as fixed point (`x * 256`)
 - `net_send(text [, to])`: a message to everyone (`NET_ALL`) or to one player
 - `net_messages()`, `net_recv()`, `net_from()`: how many are waiting, the next one, who sent it
 - `net_update()`: send and receive now ({flip} already does)

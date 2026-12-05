@@ -1,7 +1,8 @@
 /* The settings screen (F10, the settings button at the bottom of the file
  * tree, or SETTINGS in the shell): the editors' theme, the sound levels,
- * fullscreen, the window's size, the code editor's indentation and the tile
- * editor's right button. Every change is used at once and kept in
+ * fullscreen, the window's size, the code editor's indentation and font, the
+ * shell's and editors' font, and
+ * the tile editor's right button. Every change is used at once and kept in
  * settings.txt (settings.c).
  *
  *   theme        blue  green  orange  grey
@@ -11,6 +12,8 @@
  *   fullscreen   off
  *   window size  < 3x >
  *   indent       smart  auto  none
+ *   code font    tiny  small  normal  large  huge   (Ctrl + wheel in the editor too)
+ *   ui font      normal  bold          (the shell's and editors', not games')
  *   right click  eyedrop  color B      (the tile editor's)
  *   effects      post-processing >
  *
@@ -41,8 +44,8 @@
 
 static const char *const right_labels[NRIGHTS] = {"eyedrop", "color B"};
 
-enum { S_THEME, S_VOLUME, S_MUSIC, S_SFX, S_FULLSCREEN, S_SCALE, S_INDENT, S_RIGHT, S_EFFECTS, NSET };
-static const char *const labels[NSET] = {"theme", "volume", "music", "sound fx", "fullscreen", "window size", "indent", "right click", "effects"};
+enum { S_THEME, S_VOLUME, S_MUSIC, S_SFX, S_FULLSCREEN, S_SCALE, S_INDENT, S_CODEFONT, S_UIFONT, S_RIGHT, S_EFFECTS, NSET };
+static const char *const labels[NSET] = {"theme", "volume", "music", "sound fx", "fullscreen", "window size", "indent", "code font", "ui font", "right click", "effects"};
 static const char *const hints[NSET] = {
     "the colors of the shell and the editors",
     "all sound",
@@ -51,6 +54,8 @@ static const char *const hints[NSET] = {
     "the whole screen (F11 too)",
     "screen pixels for each console pixel",
     "Enter in the code editor: smart (after if, for ...), auto (keep it), none",
+    "the code editor's font (Ctrl + wheel there too)",
+    "the shell's and editors' letters (not games')",
     "the tile editor's right button: pick a color up, or draw with color B",
     "CRT bend, tint, saturation, scanlines, burn",
 };
@@ -160,6 +165,14 @@ static void change(int row, int d) {
         case S_INDENT:
             settings.indent = (settings.indent + d + NINDENTS) % NINDENTS;
             status(ui_col(COL_SKY), "indent: %s", indent_names[settings.indent]);
+            break;
+        case S_UIFONT:
+            settings.ui_font = (settings.ui_font + d + NUIFONTS) % NUIFONTS;
+            status(ui_col(COL_SKY), "ui font: %s", ui_font_names[settings.ui_font]);
+            break;
+        case S_CODEFONT:
+            settings.code_font = (settings.code_font + d + NCODEFONTS) % NCODEFONTS;
+            status(ui_col(COL_SKY), "code font: %s", code_font_names[settings.code_font]);
             break;
         case S_RIGHT:
             settings.tile_right = (settings.tile_right + d + NRIGHTS) % NRIGHTS;
@@ -346,6 +359,26 @@ static void draw_row(int row, bool click) {
                 if (over && click && !sel) change(row, t - settings.indent);
             }
             break;
+        case S_UIFONT:
+            for (int t = 0; t < NUIFONTS; t++) {
+                int w, x = name_btn(ui_font_names, t, &w);
+                bool sel = settings.ui_font == t, over = inside(x - 2, cy - 1, w, FONT_H + 2);
+                draw_rect(x - 2, cy - 1, w, FONT_H + 2, sel ? UI_RGB(1, 2, 3) : UI_RGB(0, 1, 2), true);
+                if (over && !sel) draw_rect(x - 3, cy - 2, w + 2, FONT_H + 4, COL_YELLOW, false);
+                draw_text(ui_font_names[t], x + 1, cy, sel ? COL_BLACK : UI_RGB(2, 3, 3));
+                if (over && click && !sel) change(row, t - settings.ui_font);
+            }
+            break;
+        case S_CODEFONT:
+            for (int t = 0; t < NCODEFONTS; t++) {
+                int w, x = name_btn(code_font_names, t, &w);
+                bool sel = settings.code_font == t, over = inside(x - 2, cy - 1, w, FONT_H + 2);
+                draw_rect(x - 2, cy - 1, w, FONT_H + 2, sel ? UI_RGB(1, 2, 3) : UI_RGB(0, 1, 2), true);
+                if (over && !sel) draw_rect(x - 3, cy - 2, w + 2, FONT_H + 4, COL_YELLOW, false);
+                draw_text(code_font_names[t], x + 1, cy, sel ? COL_BLACK : UI_RGB(2, 3, 3));
+                if (over && click && !sel) change(row, t - settings.code_font);
+            }
+            break;
         case S_RIGHT:
             for (int t = 0; t < NRIGHTS; t++) {
                 int w, x = name_btn(right_labels, t, &w);
@@ -432,9 +465,9 @@ static void draw(void) {
     }
     draw_rect(0, BOT, UI_W, FONT_H, UI_RGB(0, 1, 2), true);
     if (S.status[0] && frame_count < S.status_until) {
-        draw_text(S.status, 3, BOT, S.status_color);
+        ui_bar_text(S.status, 3, BOT, STATUS_BAR_END, S.status_color);
         if (ui_status_close(BOT)) S.status[0] = 0;
-    } else draw_text(hint, 3, BOT, UI_RGB(2, 3, 3));
+    } else ui_bar_text(hint, 3, BOT, BAR_END, UI_RGB(2, 3, 3));
 }
 
 void settings_frame(void) {

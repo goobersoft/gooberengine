@@ -256,7 +256,8 @@ void draw_circle(int cx, int cy, int r, int c, bool fill) {
 int draw_char(int ch, int x, int y, int c) {
     uint8_t col = (uint8_t)pen_or(c);
     if (ch < FONT_FIRST || ch >= FONT_FIRST + NGLYPHS) ch = '?';
-    const Font *f = ds.font ? ds.font : &sys_font;
+    ch = ui_fold_case(ch);                       /* one case of letters, in every font */
+    const Font *f = ds.font ? ds.font : ui_font();   /* NULL: the UI's (a game always sets one, api.c) */
     int sx = x - ds.cam_x, sy = y - ds.cam_y;
     for (int r = 0; r < f->h; r++) {
         uint32_t bits = f->g[ch - FONT_FIRST][r];
@@ -269,7 +270,7 @@ int draw_char(int ch, int x, int y, int c) {
 int draw_text(const char *s, int x, int y, int c) {
     int x0 = x;
     for (; *s; s++) {
-        if (*s == '\n') { x = x0; y += (ds.font ? ds.font : &sys_font)->h; continue; }
+        if (*s == '\n') { x = x0; y += (ds.font ? ds.font : ui_font())->h; continue; }
         x = draw_char((unsigned char)*s, x, y, c);
     }
     return x;
@@ -279,7 +280,7 @@ int text_width(const char *s) {
     int w = 0, best = 0;
     for (; *s; s++) {
         if (*s == '\n') { w = 0; continue; }
-        w += (ds.font ? ds.font : &sys_font)->w;
+        w += (ds.font ? ds.font : ui_font())->w;
         if (w > best) best = w;
     }
     return best;

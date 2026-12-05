@@ -1,0 +1,11 @@
+strict
+
+global running:int = true
+global col:int     = col_grey
+
+while running
+  pen(col_grey)
+  text(" fonts",0,0,col_grey)
+  text("font-0",0,10,col_grey)
+  flip()
+wend

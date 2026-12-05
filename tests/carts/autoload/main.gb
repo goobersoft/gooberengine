@@ -1,5 +1,7 @@
-' autoload: cart.txt puts tiles-1 in tileset slot 3, map-1 in map slot 0 and lib.gb in code slot 2.
-' tileset slot 0 has nothing in cart.txt, so it starts empty (tileset.g64 isn't loaded)
+' autoload: header.txt puts tiles-1 in tileset slot 3 and map-1 in map slot 0.
+' tileset slot 0 has nothing in header.txt, so it starts empty (tileset.g64 isn't loaded).
+' Its old "slot code 2 = lib" line does nothing: code has no slots, so main.gb includes lib.gb.
+include "lib.gb"
 order = order + ",main"
 local empty:int = tile_pixel(1, 0, 0)
 swap_tileset(3)

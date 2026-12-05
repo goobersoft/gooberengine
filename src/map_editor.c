@@ -642,18 +642,20 @@ static void draw(void) {
     else if (M.brush[0][0] == MAP_EMPTY) snprintf(info, sizeof info, "erase %s", tool_names[M.tool]);
     else snprintf(info, sizeof info, "%d %s", M.brush[0][0], tool_names[M.tool]);
     int x = draw_text(info, 15, by, COL_WHITE);
+    Doc *d = doc_active(RES_MAP);
+    char right[96];
+    snprintf(right, sizeof right, "%s%s %dx%d", d->name, d->dirty ? "*" : "", MAP->w / SCREEN_CELLS_W, MAP->h / SCREEN_CELLS_H);
+    int rx = STATUS_BAR_END - text_width(right);
     if (M.status[0] && frame_count < M.status_until) {
-        draw_text(M.status, x + 8, by, M.status_color);
+        ui_bar_text(M.status, x + 8, by, rx - 6, M.status_color);
         if (ui_status_close(by)) M.status[0] = 0;
     } else if (hover && on_map(mx, my)) {
         uint16_t t = *cellp(mx, my);
         if (t == MAP_EMPTY) snprintf(info, sizeof info, "x%d y%d empty", mx, my);
         else snprintf(info, sizeof info, "x%d y%d = %d", mx, my, t);
-        draw_text(info, x + 8, by, UI_RGB(2, 3, 3));
+        ui_bar_text(info, x + 8, by, rx - 6, UI_RGB(2, 3, 3));
     }
-    Doc *d = doc_active(RES_MAP);
-    snprintf(info, sizeof info, "%s%s %dx%d", d->name, d->dirty ? "*" : "", MAP->w / SCREEN_CELLS_W, MAP->h / SCREEN_CELLS_H);
-    draw_text(info, UI_W - STATUS_CLOSE_W - 2 - text_width(info), by, UI_RGB(2, 3, 3));
+    draw_text(right, rx, by, UI_RGB(2, 3, 3));
 }
 
 void map_frame(void) {

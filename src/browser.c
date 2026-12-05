@@ -29,8 +29,12 @@ static int cmp_entry(const void *a, const void *b) { return strcasecmp(((const E
 
 static void read_title(const char *dir, char *out, size_t n) {
     char p[PATH_MAX + 16], line[256];
-    snprintf(p, sizeof p, "%s/cart.txt", dir);
+    snprintf(p, sizeof p, "%s/header.txt", dir);
     FILE *f = fopen(p, "r");
+    if (!f) {                                   /* an older cart: header.txt was cart.txt */
+        snprintf(p, sizeof p, "%s/cart.txt", dir);
+        f = fopen(p, "r");
+    }
     while (f && fgets(line, sizeof line, f)) {
         char *eq = strchr(line, '=');
         if (!eq || strncasecmp(line, "title", 5)) continue;

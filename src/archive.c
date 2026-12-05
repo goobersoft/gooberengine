@@ -5,7 +5,7 @@
  * folder is the cart: SAVE writes the folder, not the archive. LOAD on an
  * archive whose folder is already there just loads the folder.
  *
- * The cart may sit at the top of the archive (main.gb, tiles/tileset.g64 ...) or
+ * The cart may sit at the top of the archive (main.gb, tiles/tile-0.g64 ...) or
  * in one folder inside it (rocket/main.gb ...), which is what zipping a folder
  * from a file manager gives. Only the cart's own files come out (see
  * bundled_name below): no other paths, so nothing outside the cart folder can
@@ -16,7 +16,7 @@
  * same zip bytes (see export.c).
  *
  * DIR and BROWSE show an archive's title, author and version without unpacking
- * it. They read its cart.txt once and keep it in a cache, cartcache.txt beside the
+ * it. They read its header.txt once and keep it in a cache, cartcache.txt beside the
  * save-data folder (or $GOOBERENGINE_CACHE), one line per archive:
  *
  *   /path/to/rocket.zip <TAB> size <TAB> mtime <TAB> 1 <TAB> Rocket <TAB> goober <TAB> 1.0
@@ -86,7 +86,7 @@ static bool has_ext(const char *n, const char *ext) {
 /* a cart's own files: .gb and .txt at the top, and the files in tiles/, maps/,
  * sfx/, music/ and fonts/ (.g64, or an old .txt sound or song). Not *.unsaved or
  * *.old leftovers, and not save data, which belongs to the player, not the cart.
- * "main.gb", "cart.txt", "tiles/tileset.g64", "sfx/sfx.g64" ... */
+ * "main.gb", "header.txt", "tiles/tile-0.g64", "sfx/sfx-0.g64" ... */
 static bool bundled_name(const char *n) {
     const char *slash = strchr(n, '/');
     if (!slash) return plain_name(n, strlen(n)) && (has_ext(n, ".gb") || has_ext(n, ".txt"));
@@ -99,15 +99,15 @@ static bool bundled_name(const char *n) {
 
 static int cmp_names(const void *a, const void *b) {
     const char *x = *(char *const *)a, *y = *(char *const *)b;
-    /* cart.txt first, then main.gb, then the rest in order: a stable, readable file */
-    int rx = !strcmp(x, "cart.txt") ? 0 : !strcmp(x, "main.gb") ? 1 : 2;
-    int ry = !strcmp(y, "cart.txt") ? 0 : !strcmp(y, "main.gb") ? 1 : 2;
+    /* header.txt first, then main.gb, then the rest in order: a stable, readable file */
+    int rx = !strcmp(x, "header.txt") ? 0 : !strcmp(x, "main.gb") ? 1 : 2;
+    int ry = !strcmp(y, "header.txt") ? 0 : !strcmp(y, "main.gb") ? 1 : 2;
     return rx != ry ? rx - ry : strcmp(x, y);
 }
 
 bool cart_bundled_name(const char *n) { return bundled_name(n); }
 
-/* the names of a cart folder's own files, sorted (cart.txt, main.gb, the rest); strdup'd */
+/* the names of a cart folder's own files, sorted (header.txt, main.gb, the rest); strdup'd */
 int cart_file_list(const char *dir, char **names, int max) {
     DIR *d = opendir(dir);
     if (!d) return -1;
@@ -399,7 +399,8 @@ bool archive_stub(const char *file, CartStub *st) {
     char err[512], prefix[256];
     if (read_archive(abs, &ms, err, sizeof err) && cart_prefix(&ms, prefix, sizeof prefix)) {
         st->ok = true;
-        const Member *m = member(&ms, prefix, "cart.txt");
+        const Member *m = member(&ms, prefix, "header.txt");
+        if (!m) m = member(&ms, prefix, "cart.txt");             /* an older cart's name for it */
         if (m) parse_stub((const char *)m->data, m->len, st);
     }
     members_free(&ms);

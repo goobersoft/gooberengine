@@ -19,9 +19,13 @@
 
 #define BAR_H FONT_H
 #define TEXT_Y (BAR_H)
-#define ROWS ((SCREEN_H - 2 * BAR_H) / FONT_H)
-#define GUTTER 28
-#define COLS ((UI_W - GUTTER) / FONT_W)
+/* the text (and its line numbers) is in the code font (settings: tiny, small,
+ * normal, large or huge; Ctrl + wheel changes it); the bars stay in sys_font */
+#define CW (code_font()->w)
+#define CH (code_font()->h)
+#define ROWS ((SCREEN_H - 2 * BAR_H) / CH)
+#define GUTTER (4 * CW + 4)          /* four digits of line number */
+#define COLS ((UI_W - GUTTER) / CW)
 #define MAX_FILES 16
 #define MAX_UNDO 100
 #define INDENT 2
@@ -286,33 +290,12 @@ static void status(int color, const char *fmt, ...) {
     if (opt.headless) printf("[editor] %s\n", E.status);
 }
 
-/* where the status text starts in the bottom bar, and whether it is cut off there */
-#define STATUS_END (UI_W - STATUS_CLOSE_W - 2)     /* it ends just left of its close button */
+/* where the status text starts in the bottom bar */
+#define STATUS_END STATUS_BAR_END     /* it ends just left of its close button */
 static bool status_shown(void) { return E.status[0] && frame_count < E.status_until; }
 static int status_x(void) {
     int sxp = STATUS_END - text_width(E.status);
     return sxp < 150 ? 150 : sxp;
-}
-static bool status_cut(void) { return status_x() + text_width(E.status) > STATUS_END; }
-
-/* splits the status into lines of at most cols characters, breaking at spaces
- * where it can. Returns how many lines; starts[i]/lens[i] give each one. */
-static int status_wrap(int cols, int max, int *starts, int *lens) {
-    int n = 0, i = 0, len = (int)strlen(E.status);
-    while (i < len && n < max) {
-        int end = i + cols < len ? i + cols : len;
-        const char *nl = memchr(E.status + i, '\n', (size_t)(end - i));
-        if (nl) end = (int)(nl - E.status);
-        else if (end < len) {
-            int b = end;
-            while (b > i && E.status[b] != ' ') b--;
-            if (b > i) end = b;
-        }
-        starts[n] = i; lens[n] = end - i; n++;
-        i = end;
-        while (i < len && (E.status[i] == ' ' || E.status[i] == '\n')) i++;
-    }
-    return n;
 }
 
 /* ---------------------------------------------------------------- files */
@@ -917,6 +900,7 @@ static void copy(bool cut) {
 
 static void paste(void) {
     char *t = clipboard_get();
+    for (char *p = t; *p; p++) *p = (char)ui_input_case((unsigned char)*p);
     if (*t) {
         before_edit(EDIT_OTHER);
         delete_selection();
@@ -1133,10 +1117,10 @@ static void type_text(const char *t) {
 }
 
 static bool mouse_to_pos(int *y, int *x) {
-    int row = (in.mouse_y - TEXT_Y) / FONT_H;
+    int row = (in.mouse_y - TEXT_Y) / CH;
     if (in.mouse_y < TEXT_Y) row = -1;
     *y = E.top + row;
-    *x = E.left + (in.mouse_x - GUTTER + FONT_W / 2) / FONT_W;
+    *x = E.left + (in.mouse_x - GUTTER + CW / 2) / CW;
     if (*y < 0) *y = 0;
     if (*y >= E.n) { *y = E.n - 1; *x = E.lines[*y].len; }
     if (*x < 0) *x = 0;
@@ -1182,24 +1166,34 @@ static void token_at(int y, int x, int *a, int *b) {
 static void mouse(void) {
     static long last_click = -1000;
     static int clicks, click_y, click_mx;
-    if (in.wheel) { E.top -= in.wheel * 3; clamp_scroll(); }
+    if (in.wheel && (in.key[SDL_SCANCODE_LCTRL] || in.key[SDL_SCANCODE_RCTRL])) {   /* Ctrl + wheel: the font's size */
+        int f = settings.code_font + (in.wheel > 0 ? 1 : -1);
+        if (f >= 0 && f < NCODEFONTS && f != settings.code_font) {
+            char err[256];
+            settings.code_font = f;
+            if (settings_save(err, sizeof err)) status(COL_SKY, "code font: %s", code_font_names[f]);
+            else status(COL_RED, "%s", err);
+            if (E.cx < E.left || E.cx >= E.left + COLS) { E.left = E.cx - COLS + 8; if (E.left < 0) E.left = 0; }
+            clamp_scroll();
+        }
+    } else if (in.wheel) { E.top -= in.wheel * 3; clamp_scroll(); }
     /* the status panel: a click anywhere closes it; a click on the status text opens it */
     if (in.mouse_hit[1] && E.status_open) { E.status_open = false; E.dragging = false; return; }
     if (in.mouse_hit[1] && !E.prompt && in.mouse_y >= SCREEN_H - BAR_H && status_shown()
         && in.mouse_x >= status_x() && in.mouse_x < STATUS_END) { E.status_open = true; E.dragging = false; return; }
-    bool in_text = in.mouse_y >= TEXT_Y && in.mouse_y < TEXT_Y + ROWS * FONT_H;
+    bool in_text = in.mouse_y >= TEXT_Y && in.mouse_y < TEXT_Y + ROWS * CH;
     int y, x;
     if (in.mouse_hit[1] && in_text) {
         mouse_to_pos(&y, &x);
         /* double / triple click: same row, near the same spot, within 0.4 s */
         int mx = in.mouse_x;
-        if (frame_count - last_click <= FPS * 2 / 5 && y == click_y && abs(mx - click_mx) <= FONT_W) clicks++;
+        if (frame_count - last_click <= FPS * 2 / 5 && y == click_y && abs(mx - click_mx) <= CW) clicks++;
         else clicks = 1;
         last_click = frame_count; click_y = y; click_mx = mx;
         if (clicks >= 2) {
             int a, b;
             if (clicks == 2) {
-                int cx = E.left + (mx - GUTTER) / FONT_W;    /* the character under the pointer, not the nearest gap */
+                int cx = E.left + (mx - GUTTER) / CW;    /* the character under the pointer, not the nearest gap */
                 if (cx < 0) cx = 0;
                 token_at(y, cx, &a, &b);
             } else { a = 0; b = E.lines[y].len; clicks = 0; }
@@ -1222,10 +1216,10 @@ static void mouse(void) {
         mouse_to_pos(&y, &x);
         E.cy = y; E.cx = E.want_x = x;
         if (in.mouse_y < TEXT_Y && E.top > 0) E.top--;
-        if (in.mouse_y >= TEXT_Y + ROWS * FONT_H) E.top++;
+        if (in.mouse_y >= TEXT_Y + ROWS * CH) E.top++;
         /* pan sideways when dragged past the left or right edge */
         if (in.mouse_x < GUTTER && E.left > 0) E.left--;
-        if (in.mouse_x >= UI_W - FONT_W && E.cx >= E.left + COLS - 1) E.left++;
+        if (in.mouse_x >= UI_W - CW && E.cx >= E.left + COLS - 1) E.left++;
         clamp_scroll();
     } else E.dragging = false;
 }
@@ -1241,13 +1235,14 @@ static void draw(void) {
     bool sel = sel_range(&sy0, &sx0, &sy1, &sx1);
     static uint8_t cols[4096];
 
+    ds.font = code_font();
     for (int r = 0; r < ROWS; r++) {
         int y = E.top + r;
-        int py = TEXT_Y + r * FONT_H;
+        int py = TEXT_Y + r * CH;
         if (y >= E.n) break;
         Line *l = &E.lines[y];
         int bg = y + 1 == E.err_line ? C_ERRLINE : y == E.cy ? C_CURLINE : -1;
-        if (bg >= 0) draw_rect(GUTTER - 2, py, UI_W - GUTTER + 2, FONT_H, bg, true);
+        if (bg >= 0) draw_rect(GUTTER - 2, py, UI_W - GUTTER + 2, CH, bg, true);
 
         char num[8];
         snprintf(num, sizeof num, "%4d", y + 1);
@@ -1259,7 +1254,7 @@ static void draw(void) {
             a -= E.left; b -= E.left;
             if (a < 0) a = 0;
             if (b > COLS) b = COLS;
-            if (b > a) draw_rect(GUTTER + a * FONT_W - 1, py, (b - a) * FONT_W, FONT_H, C_SEL, true);
+            if (b > a) draw_rect(GUTTER + a * CW - 1, py, (b - a) * CW, CH, C_SEL, true);
         }
 
         bool rem = E.rem_at[y];
@@ -1268,16 +1263,35 @@ static void draw(void) {
         for (int c = 0; c < COLS; c++) {
             int x = E.left + c;
             if (x >= len) break;
-            if (l->s[x] != ' ') draw_char((unsigned char)l->s[x], GUTTER + c * FONT_W, py, cols[x]);
+            if (l->s[x] != ' ') draw_char((unsigned char)l->s[x], GUTTER + c * CW, py, cols[x]);
         }
-        if (E.left > 0 && l->len > 0) draw_char('<', GUTTER - 7, py, C_GUTTER);
+        if (E.left > 0 && l->len > 0) draw_char('<', GUTTER - CW - 1, py, C_GUTTER);
     }
-    draw_line(GUTTER - 3, TEXT_Y, GUTTER - 3, TEXT_Y + ROWS * FONT_H - 1, C_GUTTER);
+    ds.font = NULL;
+    draw_line(GUTTER - 3, TEXT_Y, GUTTER - 3, TEXT_Y + ROWS * CH - 1, C_GUTTER);
 
-    /* cursor */
+    /* cursor: the code font's block (127), a pixel bigger all round so the character it's on, drawn over it
+     * in the background color, has a margin and reads as itself */
     int crow = E.cy - E.top, ccol = E.cx - E.left;
-    if (!E.prompt && crow >= 0 && crow < ROWS && ccol >= 0 && ccol <= COLS && ((frame_count - E.blink_from) / 30) % 2 == 0)
-        draw_rect(GUTTER + ccol * FONT_W - 1, TEXT_Y + crow * FONT_H, 1, FONT_H, COL_YELLOW, true);
+    if (!E.prompt && crow >= 0 && crow < ROWS && ccol >= 0 && ccol <= COLS && ((frame_count - E.blink_from) / 30) % 2 == 0) {
+        int px = GUTTER + ccol * CW, py = TEXT_Y + crow * CH;
+        const Font *f = code_font();
+        int x0 = f->w, x1 = -1, y0 = f->h, y1 = -1;      /* the block's pixels: their box */
+        for (int y = 0; y < f->h; y++)
+            for (int x = 0; x < f->w; x++)
+                if (f->g[127 - FONT_FIRST][y] >> x & 1) {
+                    if (x < x0) x0 = x;
+                    if (x > x1) x1 = x;
+                    if (y < y0) y0 = y;
+                    if (y > y1) y1 = y;
+                }
+        if (x1 < 0) { x0 = 0; x1 = f->w - 1; y0 = 0; y1 = f->h - 1; }   /* no block drawn: the cell */
+        draw_rect(px + x0 - 1, py + y0 - 1, x1 - x0 + 3, y1 - y0 + 3, COL_YELLOW, true);
+        const Line *l = &E.lines[E.cy];
+        ds.font = f;
+        if (E.cx < l->len && l->s[E.cx] != ' ') draw_char((unsigned char)l->s[E.cx], px, py, C_BG);
+        ds.font = NULL;
+    }
 
     /* top bar */
     int x = ui_draw_tabs();
@@ -1288,7 +1302,7 @@ static void draw(void) {
     if (E.prompt) {
         x = draw_text(E.prompt == 1 ? "find: " : "go to line: ", 3, by, COL_YELLOW);
         x = draw_text(E.prompt_text, x, by, COL_WHITE);
-        if ((frame_count / 30) % 2 == 0) draw_rect(x - 1, by, 1, FONT_H, COL_YELLOW, true);
+        if ((frame_count / 30) % 2 == 0) draw_char(127, x, by, COL_YELLOW);       /* the block, as in the text */
         draw_text("Enter / Esc", UI_W - 3 - text_width("Enter / Esc"), by, UI_RGB(2, 3, 3));
         return;
     }
@@ -1296,40 +1310,19 @@ static void draw(void) {
     snprintf(pos, sizeof pos, "%s%s  ln %d  col %d", code_name(file_of(&E)), E.modified ? "*" : "", E.cy + 1, E.cx + 1);
     draw_text(pos, 3, by, UI_RGB(2, 3, 3));
     if (!status_shown()) { E.status_open = false; return; }
-    int sxp = status_x();
-    if (!status_cut()) draw_text(E.status, sxp, by, E.status_color);
-    else {
-        /* cut off: show what fits, then "..." to say there is more */
-        int dots = text_width("...");
-        draw_clip(sxp, by, STATUS_END - dots - sxp, BAR_H);
-        draw_text(E.status, sxp, by, E.status_color);
-        draw_clip_reset();
-        draw_text("...", STATUS_END - dots, by, COL_WHITE);
-    }
+    ui_bar_text(E.status, status_x(), by, STATUS_END, E.status_color);
     if (ui_status_close(by)) { E.status[0] = 0; E.status_open = false; return; }
-    if (!E.status_open) return;
-
-    /* the panel: the whole status, wrapped, just above the bottom bar */
-    enum { MAX_PANEL = 12 };
-    int starts[MAX_PANEL], lens[MAX_PANEL];
-    int wrap_cols = (UI_W - 8) / FONT_W;
-    int n = status_wrap(wrap_cols, MAX_PANEL, starts, lens);
-    int ph = n * FONT_H + 4, py = by - ph;
-    draw_rect(0, py, UI_W, ph, C_BG, true);
-    draw_rect(0, py, UI_W, ph, E.status_color, false);
-    char buf[512];
-    for (int i = 0; i < n; i++) {
-        snprintf(buf, sizeof buf, "%.*s", lens[i], E.status + starts[i]);
-        draw_text(buf, 4, py + 2 + i * FONT_H, E.status_color);
-    }
+    if (E.status_open) ui_text_panel(E.status, by, E.status_color);   /* pinned open by a click */
 }
 
 void editor_frame(void) {
     if (!editor_open()) { ui_mode = MODE_SHELL; return; }
     for (int i = 0; i < in.nevents && ui_mode == MODE_EDITOR; i++) {     /* stops if a key switches editor */
         const KeyEvent *ev = &in.events[i];
-        if (ev->type == EV_KEY) key(ev);
-        else type_text(ev->text);
+        if (ev->type == EV_KEY) { key(ev); continue; }
+        char t[sizeof ev->text];
+        for (size_t j = 0; j < sizeof t; j++) t[j] = (char)ui_input_case((unsigned char)ev->text[j]);
+        type_text(t);
     }
     if (ui_mode != MODE_EDITOR) return;
     mouse();

@@ -1,0 +1,8 @@
+title = font2
+author = 
+version = 1
+slot tiles 0 = tile-0
+slot maps 0 = map-0
+slot sfx 0 = sfx-0
+slot music 0 = mus-0
+slot fonts 0 = font-0

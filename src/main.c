@@ -23,7 +23,7 @@ static void usage(void) {
             "                  web or all (comma separated); folder defaults to exports/<cart>\n"
             "  --help-check    check the manual (F1): every keyword and command has a page\n"
             "  --version\n",
-            GE_VERSION);
+            ge_version());
 }
 
 static void cli_log(const char *line, bool error) { fprintf(error ? stderr : stdout, "%s\n", line); }
@@ -63,7 +63,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--type") && more) opt.script = argv[++i];
         else if (!strcmp(a, "--wav") && more) opt.wav = argv[++i];
         else if (!strcmp(a, "--help-check")) return help_check() ? 1 : 0;
-        else if (!strcmp(a, "--version")) { printf("GooberEngine %s\n", GE_VERSION); return 0; }
+        else if (!strcmp(a, "--version")) { printf("GooberEngine %s\n", ge_version()); return 0; }
         else if (!strcmp(a, "-h") || !strcmp(a, "--help")) { usage(); return 0; }
         else if (a[0] == '-') { usage(); return 2; }
         else if (!cartArg) cartArg = a;

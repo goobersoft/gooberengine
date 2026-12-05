@@ -156,6 +156,40 @@ static bool png_chunk(FILE *f, const char *type, const uint8_t *data, uint32_t n
     return fwrite(hdr, 1, 8, f) == 8 && fwrite(data, 1, n, f) == n && fwrite(tail, 1, 4, f) == 4;
 }
 
+/* an RGBA picture as a PNG (compressed: a font sheet or the like is small) */
+bool png_write_rgba(const char *path, int w, int h, const uint8_t *rgba) {
+    size_t row = (size_t)w * 4 + 1, rawn = row * (size_t)h, dn;
+    uint8_t *raw = malloc(rawn);
+    if (!raw) return false;
+    for (int y = 0; y < h; y++) {
+        raw[y * row] = 0;                                  /* filter: none */
+        memcpy(raw + y * row + 1, rgba + (size_t)y * (size_t)w * 4, (size_t)w * 4);
+    }
+    uint8_t *d = ge_deflate(raw, rawn, &dn);
+    uint8_t *z = d ? malloc(dn + 6) : NULL;
+    bool ok = false;
+    if (z) {
+        uint32_t a = 1, b = 0;                             /* zlib: a header, the deflate stream, adler-32 */
+        for (size_t i = 0; i < rawn; i++) { a = (a + raw[i]) % 65521; b = (b + a) % 65521; }
+        z[0] = 0x78; z[1] = 0x01;
+        memcpy(z + 2, d, dn);
+        be32(z + 2 + dn, b << 16 | a);
+        uint8_t ihdr[13] = {0};
+        be32(ihdr, (uint32_t)w);
+        be32(ihdr + 4, (uint32_t)h);
+        ihdr[8] = 8;                                       /* 8 bits a channel */
+        ihdr[9] = 6;                                       /* RGBA */
+        FILE *f = fopen(path, "wb");
+        if (f) {
+            ok = fwrite("\x89PNG\r\n\x1a\n", 1, 8, f) == 8 && png_chunk(f, "IHDR", ihdr, 13) &&
+                 png_chunk(f, "IDAT", z, (uint32_t)(dn + 6)) && png_chunk(f, "IEND", NULL, 0);
+            ok = fclose(f) == 0 && ok;
+        }
+    }
+    free(raw); free(d); free(z);
+    return ok;
+}
+
 bool save_screenshot(const char *path) {
     enum { ROW = SCREEN_W + 1, RAW = ROW * SCREEN_H, BLOCK = 65535 };
     static uint8_t raw[RAW], z[2 + RAW + (RAW / BLOCK + 1) * 5 + 4];

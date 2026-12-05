@@ -84,7 +84,7 @@ static Value a_circle_fill(VM *vm, int argc, Value *args) {
 /* text is drawn with the cart's font in use (the built-in one if its slot is empty) */
 static Value a_text(VM *vm, int argc, Value *args) {
     UNUSED;
-    ds.font = cur_font;
+    ds.font = cur_font ? cur_font : &sys_font;   /* never the UI font */
     int x = draw_text(ARG_S(0), ARG_I(1), ARG_I(2), OPT_I(3, -1));
     ds.font = NULL;
     return v_int(x);
@@ -98,7 +98,7 @@ static Value a_print(VM *vm, int argc, Value *args) {
     const char *s = argc > 0 ? ARG_S(0) : "";
     if (argc > 1) print_x = ARG_I(1);
     if (argc > 2) print_y = ARG_I(2);
-    ds.font = cur_font;
+    ds.font = cur_font ? cur_font : &sys_font;   /* never the UI font */
     draw_text(s, print_x, print_y, OPT_I(3, -1));
     int lines = 1;
     for (const char *p = s; *p; p++) lines += *p == '\n';
@@ -111,7 +111,7 @@ static Value a_print(VM *vm, int argc, Value *args) {
 }
 static Value a_text_width(VM *vm, int argc, Value *args) {
     UNUSED;
-    ds.font = cur_font;
+    ds.font = cur_font ? cur_font : &sys_font;   /* never the UI font */
     int w = text_width(ARG_S(0));
     ds.font = NULL;
     return v_int(w);
@@ -519,6 +519,7 @@ static Value a_cart_title(VM *vm, int argc, Value *args) { UNUSED; return v_str(
 NativeDef gb_gfx_natives[] = {
     {"cls", 'v', "|i", a_cls},
     {"pen", 'v', "i", a_pen},
+    {"color", 'v', "i", a_pen},     /* an alias of pen */
     {"plot", 'v', "ii|i", a_plot},
     {"pixel", 'i', "ii", a_pixel},
     {"line", 'v', "iiii|i", a_line},

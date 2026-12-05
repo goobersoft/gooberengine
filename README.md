@@ -96,13 +96,14 @@ For the code editor, GooberBASIC also exports two read-only lookups: `lex_is_key
 | `SAVE [name]` | save everything being edited: code, tiles, map, sound. On an untitled cart, `SAVE mygame` makes `carts/mygame`, and `SAVE` alone makes `carts/untitled` (asking first if that name is taken) |
 | `BROWSE` | pick a cart from a list: Up/Down, PgUp/PgDn, Home/End or the mouse (the wheel scrolls), Enter (or a second click) runs, L loads |
 | `EXPORT [file]` | zip the loaded cart folder: `carts/<name>.zip`, or `file` (`.zip` is added; `file.tar.gz` writes a gzipped tar). SAVE first. See [Sharing carts](#sharing-carts) |
+| `EXPORT FONT [file]` | the cart's font, as the font editor has it (unsaved changes too), as a picture: `carts/<cart>-<font>.png`, or `file` (`.png` is added). Its 70 glyphs, 16 to a row in the editor's order, white on transparent, one pixel each |
 | `EXPORT target [folder]` | make a standalone game: `LINUX`, `WINDOWS`, `WEB` or `ALL` (several may be given). Written to `exports/<name>/` unless a folder is given. See [Exporting games](#exporting-games) |
 | `UPLOAD` / `DOWNLOAD` | web version only: open a cart `.zip` from your computer / save the cart to it as a `.zip` |
 | `IMPORT file [name]` | unpack a `.zip` (or `.tar.gz`, `.tgz`, `.tar`) into a new cart folder and load it. `LOAD file.zip` does the same, named after the file |
 | `IMPORT file.png [name]` | turn a picture into the loaded cart's tileset `tiles/name.g64` (named after the file if no name is given). See [Importing pictures](#importing-pictures) |
 | `INFO` | title, author, tiles used, folder |
 | `THEME [name]` | the editors' colors: `blue` (the default), `green`, `orange` or `grey` (`white` works too). Remembered for next time. `THEME` alone shows the one in use |
-| `SETTINGS` | open the [settings](#settings) screen (F10): theme, volume, fullscreen, window size, indent, right click, effects |
+| `SETTINGS` | open the [settings](#settings) screen (F10): theme, volume, fullscreen, window size, indent, code font, right click, effects |
 | `HELP [word]` | list the commands; with a word, open its page in the [manual](#help) (`DOCS` alone opens the contents) |
 | `FOLDER` | where carts are read from |
 | `CLS` | clear the screen |
@@ -112,9 +113,9 @@ GooberEngine boots into a new **untitled cart**, so you can start typing code (`
 
 **Themes** recolor the shell, the editors and the file tree: their bars, highlights and backgrounds. Carts, the tileset and map you're editing, and the code editor's syntax colors look the same in every theme. Pick one with `THEME` or on the [settings](#settings) screen.
 
-Up/Down recalls history. If anything being edited has unsaved changes, `LOAD`, `NEW` and `RUN name` ask `discard them? (Y/N)` first. Press Y to discard the changes and go ahead, or N (or Esc) to keep them. `QUIT` asks `save changes? (Y/N)` instead: Y saves everything and quits, N quits without saving, and Esc stays in the shell. If the window is closed with unsaved work, it is kept next to each file as `NAME.unsaved` (`main.gb.unsaved`, `tiles/tileset.g64.unsaved` …).
+Up/Down recalls history. If anything being edited has unsaved changes, `LOAD`, `NEW` and `RUN name` ask `discard them? (Y/N)` first. Press Y to discard the changes and go ahead, or N (or Esc) to keep them. `QUIT` asks `save changes? (Y/N)` instead: Y saves everything and quits, N quits without saving, and Esc stays in the shell. If the window is closed with unsaved work, it is kept next to each file as `NAME.unsaved` (`main.gb.unsaved`, `tiles/tile-0.g64.unsaved` …).
 
-To switch between the code, tile, map, sound, music and font editors, pick a file in the [file tree](#the-file-tree) or click the tabs at the top of any editor. From the shell, `EDIT`, `TILES`, `MAP`, `SOUND`, `MUSIC` and `FONT` open them.
+To switch between the code, tile, map, sound, music and font editors, pick a file in the [file tree](#the-file-tree) or click the icons at the top of any editor (hover over one for its name; the first goes back to the shell, and one drawn in red has unsaved changes). From the shell, `EDIT`, `TILES`, `MAP`, `SOUND`, `MUSIC` and `FONT` open them.
 
 | Key | |
 |---|---|
@@ -149,6 +150,8 @@ F10, `SETTINGS` in the shell, or the **settings** button at the bottom left of t
 | fullscreen | on or off (F11, or Alt+Enter, does the same) |
 | window size | 1× to 8× (`--scale` on the command line wins for that run) |
 | indent | how Enter indents in the code editor: **smart** (keep the indent, and add one after `if`, `for` …), **auto** (just keep the indent; Backspace straight after Enter takes the whole newline back), **none** |
+| code font | the code editor's letters: **tiny** (3×5), **small** (4×8), **normal** (the system font, the default), **large** (a bold 5×6, the size of normal) or **huge** (8×8). Ctrl + the mouse wheel in the code editor steps through them too. Text has one case: every letter shows as a capital, in every font (games' text too), and what you type or paste into the console becomes lowercase |
+| ui font | the shell's and editors' letters: **normal** (the default) or **bold** (the large code font, the same 6×10 size, so nothing moves). Games aren't affected: they draw in their own font or the built-in one |
 | right click | the tile editor's right button: **eyedrop** (pick a color up into A, the default) or **color B** (draw with color B) |
 | effects | opens the post-processing effects page (below) |
 
@@ -165,21 +168,20 @@ The **effects** line opens a second page of sliders that change how the screen i
 | screen burn | 0–80%: a pixel that goes dark fades out over a few frames instead of snapping off, like phosphor |
 | reset | every effect off |
 
-Every change takes effect at once and is kept for next time in `settings.txt`, beside the save-data folder. That's `~/.local/share/gooberengine/settings.txt`, `%APPDATA%\GooberEngine\settings.txt` on Windows, the browser's storage on the web, or `$GOOBERENGINE_SETTINGS`. The file is `key = value` lines (`theme`, `volume`, `music_volume`, `sfx_volume`, `fullscreen`, `scale`, `indent`, `tile_right`, `fx_crt`, `fx_tint`, `fx_saturation`, `fx_scanlines`, `fx_burn`), and other lines in it are left alone. Exported games don't read it: the settings belong to the console, not to the games it makes.
+Every change takes effect at once and is kept for next time in `settings.txt`, beside the save-data folder. That's `~/.local/share/gooberengine/settings.txt`, `%APPDATA%\GooberEngine\settings.txt` on Windows, the browser's storage on the web, or `$GOOBERENGINE_SETTINGS`. The file is `key = value` lines (`theme`, `volume`, `music_volume`, `sfx_volume`, `fullscreen`, `scale`, `indent`, `tile_right`, `code_font`, `fx_crt`, `fx_tint`, `fx_saturation`, `fx_scanlines`, `fx_burn`), and other lines in it are left alone. Exported games don't read it: the settings belong to the console, not to the games it makes.
 
 ## The file tree
 
 Every editor has the cart's files down its left side. The editor fills the rest of the screen.
 
 ```
-files     <        < hides the tree (so does F9, or the button left of the tabs); right-click a file: rename, delete
-v code    +        + makes a new file: code-1, tiles-1, map-1, sfx-1, music-1, font-1 ...
- - main            main.gb: no slot, it always runs
- 1 enemies         the slot a file loads into by itself when the game runs (see below)
-   scratch         not in a slot: only load_... brings it in
+files     <        < hides the tree (so does F9, or the button left of the editor icons); right-click a file: rename, delete
+v code    +        + makes a new file: code-1, tile-1, map-1, sfx-1, mus-1, font-1 ...
+   main            main.gb: a cart starts there, and it includes the rest
+   enemies         code has no slots: it runs if main.gb includes it
 v tiles   +        click a file to open it in its editor; click a section's name to fold it
- 0 tileset
-   tiles-2*        * = changed, not saved
+ 0 tileset         the slot a file loads into by itself when the game runs (see below)
+   tiles-2*        not in a slot: only load_... brings it in; * = changed, not saved
 > maps 2  +         a folded section: how many files it holds (2* if one isn't saved)
 v sfx     +
  sfx
@@ -196,7 +198,7 @@ Click a section's name (`code`, `tiles`, `maps` …) to fold its files away, and
 
 Each editor has one file open, and the tree highlights it. Clicking a file opens it in its editor, which switches to that editor. `SAVE` saves every changed file. New files appear in the tree straight away and are written by the next save.
 
-**Slots:** the number left of a file is the [slot](#slots) it loads into by itself when the game runs, so a cart needn't call `load_tileset` and friends for what it always uses (it still can, to change slots while it runs). Click the number's column to put the file in the lowest free slot, or to take it out of its slot. Right-click there to move it on to the next slot; the file already in that slot takes its old place. Files in slots are listed first, in slot order, then the rest by name. Code works the same way, except for `main.gb`: it is always listed first and shows `-` instead of a number, because it has no slot. It always runs (a cart starts there), so there's nothing to toggle, and clicking the `-` does nothing. Code files in slots are compiled in ahead of it, in slot order, as if `main.gb` began with an `include` of each: their top-level code runs first, and their `global` functions and variables are ready when `main.gb` starts. A code file without a slot runs only if something includes it. The slots are written to `cart.txt` straight away, and renaming a file keeps its slot.
+**Slots:** the number at the right of a file is the [slot](#slots) it loads into by itself when the game runs, so a cart needn't call `load_tileset` and friends for what it always uses (it still can, to change slots while it runs). Click the number's column to put the file in the lowest free slot, or to take it out of its slot. Right-click there to move it on to the next slot; the file already in that slot takes its old place. Files in slots are listed first, in slot order, then the rest by name. Code has no slots: `main.gb` is always listed first and always runs (a cart starts there), and another code file runs only if `main.gb` (or a file it includes) has an `include` of it. The rest of the code files follow `main` by name. The slots are written to `header.txt` straight away, and renaming a file keeps its slot.
 
 **Right-click** a file for a small menu:
 
@@ -240,7 +242,7 @@ The colors mark keywords, console and core commands, type names, constants, numb
 | Ctrl+D | duplicate the line |
 | Ctrl+F, Ctrl+N | find (case-insensitive, wraps), find the next one |
 | Ctrl+G | go to line |
-| mouse wheel | scroll |
+| mouse wheel | scroll; with Ctrl, bigger or smaller letters (the **code font** [setting](#settings)) |
 
 - **Indenting** (with the *smart* indent setting, the default; see [settings](#settings) for *auto* and *none*): Enter keeps the indent of the line above. After a line that opens a block (`function`, `if … ` with nothing after `then`, `for`, `while`, `repeat`, `select`, `case`, `type`, `else`), the new line is indented 2 more spaces.
 - **Saving:** tabs become 2 spaces when a file is opened. Trailing spaces are dropped when saving.
@@ -252,7 +254,7 @@ The colors mark keywords, console and core commands, type names, constants, numb
 
 - **The tileset** is where you paint. Middle-drag (or Space + drag) pans it, and the wheel zooms it (1× to 16×, starting at 6×) around the mouse.
 - **The selection:** a yellow box marks the tile being edited, or a 2×2 or 4×4 block of tiles with **Z**, for sprites bigger than one tile. Only the selection can be painted: a stroke, line, rectangle or fill stops at its edge, so the tiles around it are safe. Click outside it to select another tile; tile 0 is selected when the editor opens and when it opens another tileset. The lines between tiles aren't drawn across it, so a block reads as one picture; at 6× and above a faint pixel grid shows inside it instead.
-- **The map's brush:** the selection is what the map editor paints with. Select a tile, switch to the map (the `map` tab or the file tree), and the pen draws that tile; select a 2×2 or 4×4 block and one click stamps the whole block.
+- **The map's brush:** the selection is what the map editor paints with. Select a tile, switch to the map (the map icon at the top or the file tree), and the pen draws that tile; select a 2×2 or 4×4 block and one click stamps the whole block.
 - **The preview window** shows the selection by itself, at the biggest size that fits. It's only for looking. Drag it by its title bar, and drag its bottom-right corner to make it bigger or smaller.
 - **The tools window** holds the tools (P F L R I), the block actions (Z H V T X), the 64 colors, transparent, and colors A and B. Drag it by its title bar too. The bottom bar names what's under the mouse.
 - **Transparent** pixels show as a pink checkerboard (colors 50 and 34).
@@ -403,13 +405,13 @@ Sound banks from before instruments held 16 drawn waves; waves 8–15 of those a
 
 ## Font editor
 
-`FONT` edits a font: the 96 glyphs, for characters 32–127, that a cart's `text()` draws with. A cart that has no font yet starts with a copy of the built-in one, so you change only the glyphs you want. Saving writes `fonts/NAME.g64`.
+`FONT` edits a font: the 70 glyphs, for characters 32–127, that a cart's `text()` draws with. Text in GooberEngine has one case, so a font has one set of letters: `a` and `A` both draw the same glyph (a capital, in the built-in font), and the grid has no row of capitals. A cart that has no font yet starts with a copy of the built-in one, so you change only the glyphs you want. Saving writes `fonts/NAME.g64`.
 
 - **Size:** every character of a font is the same size, from 4 × 4 to 20 × 20 pixels (the built-in font is 6 × 10). Ctrl+→ / Ctrl+← make characters wider or narrower, Ctrl+↓ / Ctrl+↑ taller or shorter. Growing adds blank pixels on the right and at the bottom. Shrinking cuts off the pixels that no longer fit (Ctrl+Z brings them back).
 - **Spacing is yours:** a glyph fills its whole cell, and text steps one cell across for each character. The blank column and rows that keep characters apart are part of each glyph, like the built-in font's column on the right. Leave them blank, make them wider, or draw into them for joined-up lettering.
 - **Layout:** the glyphs sit at the top left, twice their size if they fit, else as they are; for big fonts the grid scrolls (the mouse wheel, or move off its edge). Beside them is the glyph being edited, big, with its size under it. Under them, sample text is drawn in the font being edited.
 - **Mouse:** click a glyph to edit it. On the big glyph, the left button sets pixels and the right button clears them; drag to draw.
-- **Keyboard:** typing a character picks its glyph. So `a` edits lowercase a, and Shift+A capital A. Everything else is on keys that don't type.
+- **Keyboard:** typing a character picks its glyph (`a` or `A`: the letter's one glyph). Everything else is on keys that don't type.
 - **Running:** edits go straight into the open font, so Ctrl+R runs them without saving.
 
 | Keys | |
@@ -431,7 +433,7 @@ A cart is a folder:
 ```
 mycart/
   main.gb          the program (may `include` other .gb files beside it)
-  cart.txt         title = ..., author = ..., version = ...        optional
+  header.txt       title = ..., author = ..., version = ...        optional
   tiles/NAME.g64   tilesets                                         optional
   maps/NAME.g64    maps                                             optional
   sfx/NAME.g64     sound banks: waveforms and sound effects         optional
@@ -439,7 +441,7 @@ mycart/
   fonts/NAME.g64   fonts: the 96 glyphs text() draws with            optional
 ```
 
-A cart can have any number of each. Each file can have a slot it loads into by itself when the cart runs: the file tree sets them, and `cart.txt` keeps them as `slot tiles 0 = tileset`, `slot code 1 = enemies` and so on. A cart that hasn't set any gets the files named `tileset`, `map`, `sfx`, `music` and `font` in slot 0 (see [Slots](#slots)). Every file is text, so carts can be diffed and edited outside the console.
+A cart can have any number of each. Each data file (not code) can have a slot it loads into by itself when the cart runs: the file tree sets them, and `header.txt` keeps them as `slot tiles 0 = tileset`, `slot maps 1 = cave` and so on (an older cart's `slot code` lines are ignored: `main.gb` includes its other code). A cart that hasn't set any gets the files named `tileset`, `map`, `sfx`, `music` and `font` in slot 0 (see [Slots](#slots)). Every file is text, so carts can be diffed and edited outside the console. `header.txt` used to be called `cart.txt`: an older cart still loads, and its `cart.txt` is renamed when it does.
 
 **The .g64 files** are base-64 text. Each character of `0-9 a-z A-Z + *` stands for a number 0–63, in that order: `0` is 0, `a` is 10, `A` is 36, `*` is 63. A color is its palette index, so `a` is color 10 everywhere. Spaces and line breaks are ignored. GooberEngine writes one row per line.
 
@@ -489,14 +491,14 @@ A140c365                   C-5 on wave 1 and C-3 on wave 3 fading out
 ====7365                   track 1 stops, track 2 plays G-2
 ```
 
-**fonts/NAME.g64**: `WH`, then 96 glyphs for characters 32–127 (space to the block, character 127), one per line. `W` and `H` give a character's size as digit + 1, from 4 × 4 (`33`) to 20 × 20 (`jj`); the built-in font is 6 × 10 (`59`). A glyph fills its whole cell, so the space between characters is part of the glyph. Each glyph is its `H` rows from the top. A row is one character per 6 pixels (two for 7–12 wide, and so on), and each character's top bit, 32, is the leftmost of its pixels. `w` (32) is a pixel on the left, `+` (62) the first five pixels.
+**fonts/NAME.g64**: `WH`, then 70 glyphs for characters 32–127 (space to the block, character 127) but for `A`–`Z`, one per line: text has one case, so the glyphs at `a`–`z` are the letters, whichever case a string has them in. Fonts saved before that have all 96 glyphs, in ASCII order; they still load, with their capitals as the letters, and are written in the new form by the next save. `W` and `H` give a character's size as digit + 1, from 4 × 4 (`33`) to 20 × 20 (`jj`); the built-in font is 6 × 10 (`59`). A glyph fills its whole cell, so the space between characters is part of the glyph. Each glyph is its `H` rows from the top. A row is one character per 6 pixels (two for 7–12 wide, and so on), and each character's top bit, 32, is the leftmost of its pixels. `w` (32) is a pixel on the left, `+` (62) the first five pixels.
 
 ```
 59                       6 x 10 characters
 0000000000               space
-0888880800               ! : 8 is the third pixel of a row
+00gggg0g00               ! : g is the second pixel of a row
 ...
-000s2uyu00               a : s = .###.. 2 = ....#. u = .####. y = #...#.
+00sy+yyy00               a (the letter, drawn as a capital) : s = .###.. y = #...#. + = #####.
 ```
 
 **Old carts** have `tiles.txt`, `map.txt`, `sfx.txt` and `music.txt` at the top of the folder. Those still load, as the default tileset, map, sound bank and song. Sound and music saved before they became `.g64` are text files, `sfx/NAME.txt` and `music/NAME.txt`, and those load too. The first `SAVE` writes each one as `.g64` in its folder and renames the old file to `*.old`. Tile numbers stay the same. In an old map, tile 0 meant "nothing here", so those cells become empty. The comments of an old sound or music file are not carried over: `.g64` files hold only data.
@@ -513,7 +515,7 @@ All drawing goes through `camera` and `clip`.
 | Command | |
 |---|---|
 | `cls([c])` | clear the screen, or the clip rectangle if one is set (default color 0) |
-| `pen(c)` | set the default color |
+| `pen(c)` / `color(c)` | set the default color (`color` is another name for `pen`) |
 | `plot(x, y [, c])` / `pixel(x, y)` | write / read one pixel. `pixel` gives the color drawn there, whatever a [screen palette](#screen-palettes) shows it as |
 | `line(x1, y1, x2, y2 [, c])` | draw a line |
 | `rect(x, y, w, h [, c])` / `rect_fill(...)` | outline / filled rectangle |
@@ -563,7 +565,7 @@ Changing a table changes everything already drawn in that palette, at once and f
 
 In the built-in font every character is 6 × 10 pixels: a letter 5 pixels wide, with a column of space to its right and a row above. Capitals are 7 pixels tall. Lowercase letters are 5, with ascenders (b d f h k l t) as tall as the capitals, and g j p q y hang two rows below the line, into the cell's bottom row.
 
-This is the **built-in font**. The shell and the editors always use it. A cart's `text()` uses it too, until the cart has a font of its own: `fonts/font.g64`, made in the [font editor](#font-editor), or others loaded with `load_font`.
+This is the **built-in font**. The shell and the editors always use it. A cart's `text()` uses it too, until the cart has a font of its own: `fonts/font-0.g64`, made in the [font editor](#font-editor), or others loaded with `load_font`.
 
 ### Tiles and map
 
@@ -683,7 +685,7 @@ Up to 8 players share one game: one **hosts** (player 0) and the others **join**
 | `net_id()` | your player number: 0 for the host, 1–7 for a client, -1 when not in a game |
 | `net_is_host()` | 1 if you are hosting |
 | `net_peers()` / `net_peer(id)` | how many players are in the game, you included / 1 if player `id` is |
-| `net_set(slot, value)` / `net_get(slot)` | change / read a shared number, slots 0–255. Values are floats, so ints come back exactly |
+| `net_set(slot, value)` / `net_get(slot)` | change / read a shared number, slots 0–255. Values are 64-bit integers (`sint64`): a float is cut toward zero, so store fractions as fixed point (`x * 256`, then `/ 256.0`) |
 | `net_send(text [, to])` | a message (1–255 characters) to everyone (`NET_ALL`, the default) or to player `to`. 1 if it was queued |
 | `net_messages()` / `net_recv()` / `net_from()` | messages waiting / the next one (`""` if none) / who sent the one `net_recv()` just gave you |
 | `net_update()` | send and receive now. `flip()` and `delay()` already do this, so you rarely need it |
@@ -720,14 +722,14 @@ The examples are in their own folder: `CD examples`, then `DIR`, `RUN depth` and
 
 ## Sharing carts
 
-A cart is shared as one `.zip`. `EXPORT` zips the loaded cart folder, as compressing the folder in a file manager would: `rocket.zip` holds `rocket/main.gb`, `rocket/cart.txt`, `rocket/tiles/tileset.g64` and so on. `LOAD rocket.zip` (or `IMPORT`, a drop on the window, or `gooberengine rocket.zip`) unpacks it back into a cart folder. `.tar.gz` (`.tgz`) and plain `.tar` work too, and GooberEngine reads and writes the compression itself, so no library is needed.
+A cart is shared as one `.zip`. `EXPORT` zips the loaded cart folder, as compressing the folder in a file manager would: `rocket.zip` holds `rocket/main.gb`, `rocket/header.txt`, `rocket/tiles/tile-0.g64` and so on. `LOAD rocket.zip` (or `IMPORT`, a drop on the window, or `gooberengine rocket.zip`) unpacks it back into a cart folder. `.tar.gz` (`.tgz`) and plain `.tar` work too, and GooberEngine reads and writes the compression itself, so no library is needed.
 
 - **EXPORT [file]:** with no file, `carts/<name>.zip`. A name without `.zip` gets it (`EXPORT ~/rocket` writes `~/rocket.zip`), and `EXPORT rocket.tar.gz` writes a gzipped tar instead. SAVE first: it zips the files on disk. The zip is deflate-compressed, and the same cart always gives the same bytes (dates are fixed).
 - **What's in it:** the cart's `.gb` and `.txt` files, and the `.g64` files in `tiles/`, `maps/`, `sfx/`, `music/` and `fonts/`, plus any old `.txt` sound or music not yet converted. Not `*.unsaved` or `*.old` leftovers, or save data.
 - **Loading unpacks it.** `LOAD rocket` (or `LOAD rocket.zip`) unpacks `rocket.zip` into a `rocket/` cart folder beside it. From then on the folder is the cart: the editors and `SAVE` work on the folder, and the zip is left as it was. If `rocket/` is there already, `LOAD rocket.zip` just loads it. `IMPORT rocket.zip othername` unpacks a second copy, and won't overwrite a cart that exists. A browser's `rocket (1).zip` still becomes `rocket`.
 - **Where the cart is in it:** in one folder (`rocket/main.gb` …), as `EXPORT` writes it, or at the top (`main.gb` …). Either way it comes from any zip or tar tool.
 - **What comes out:** only the cart's own files. Anything else in the archive is skipped, along with any name that would leave the cart folder (`../x.gb`, `/x.gb`). Encrypted zips, ZIP64 and compressions other than deflate are refused. So is a damaged or cut-short archive (CRCs are checked), and nothing is left behind.
-- **The stub cache:** `DIR` and `BROWSE` show a zip's title, version and author without unpacking it. They read its `cart.txt` once and keep it in `cartcache.txt`, beside the save-data folder (or `$GOOBERENGINE_CACHE`). The entry is used while the zip's size and time stay the same, and read again when they change. A zip whose folder is unpacked is listed by its folder only.
+- **The stub cache:** `DIR` and `BROWSE` show a zip's title, version and author without unpacking it. They read its `header.txt` once and keep it in `cartcache.txt`, beside the save-data folder (or `$GOOBERENGINE_CACHE`). The entry is used while the zip's size and time stay the same, and read again when they change. A zip whose folder is unpacked is listed by its folder only.
 - **`.gbcart`**, the old one-file text bundle, is gone. To bring one over, unpack it with an older GooberEngine and `EXPORT` it again. `.7z` isn't read yet.
 
 ## GooberEngine in the browser
@@ -865,7 +867,8 @@ GooberEngine finds the runtimes in `$GOOBERENGINE_RUNTIMES`, then in `runtimes/`
 | `src/compat.h` | the few file calls that differ on Windows and in the browser |
 | `src/platform.c` | window, timing, input, sound device, screenshots (PNG) |
 | `src/video.c` | framebuffer drawing: shapes, text, tiles, map, the dot limit |
-| `src/font.c` | the system font |
+| `src/font.c` | the system font (drawn in the font editor: `carts/default/fonts/font.g64`, `carts/default-font.png`) |
+| `src/code_fonts.c` | the code editor's tiny, small, large and huge fonts, made from `media/mono-1.png` and `carts/font2/fonts/font-0.g64` by `tools/code_fonts.py` |
 | `src/cart.c` | folder cart loading, the sfx / music text formats and the old file formats, compile + run on the GooberBASIC VM |
 | `src/res.c` | resource files (.g64 tilesets and maps), the files open in the editors, the run-time slots |
 | `src/tree.c` | the file tree, and running each editor beside it |
@@ -883,6 +886,7 @@ GooberEngine finds the runtimes in `$GOOBERENGINE_RUNTIMES`, then in `runtimes/`
 | `src/zlib.c` | deflate and gzip, both ways, without a library |
 | `src/browser.c` | the `BROWSE` cart picker |
 | `src/export.c` | game export (packing carts into runtimes, the .zip writer) and the player's start-up |
+| `src/version.c` | the version: the date the engine was compiled |
 | `src/web.c` | the browser build's downloads, uploads and dropped files |
 | `src/main.c` | command line |
 | `web/engine.html`, `web/player.html` | the pages around the web engine and around an exported web game |

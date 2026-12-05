@@ -38,6 +38,9 @@ build/%.o: src/%.c $(HDRS) | build
 build/gb/%.o: $(GB)/src/%.c $(HDRS) | build
 	$(CC) $(CFLAGS) $(CPPFLAGS) -c $< -o $@
 
+# the version is the compile date: redo it whenever anything else is recompiled
+build/version.o: $(filter-out build/version.o,$(GE_OBJ)) $(GB_OBJ)
+
 build:
 	mkdir -p build/gb
 

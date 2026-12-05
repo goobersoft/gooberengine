@@ -853,12 +853,12 @@ static void draw(void) {
                  over ? name : "   ", U.octave + 2);
     } else snprintf(buf, sizeof buf, "pat %d row %d trk %d %s  oct %d", U.pat, U.row, U.track + 1,
                     cell()->kind == CELL_SPEED ? "speed" : field_names[U.field], U.octave + 2);
-    int bx = draw_text(buf, 3, by, UI_RGB(2, 3, 3));
+    int vx = view_btn_x();
+    int bx = ui_bar_text(buf, 3, by, vx - 6, UI_RGB(2, 3, 3));
     if (U.status[0] && frame_count < U.status_until) {
-        draw_text(U.status, bx + 10, by, U.status_color);
+        ui_bar_text(U.status, bx + 10, by, vx - 6, U.status_color);
         if (ui_status_close(by)) U.status[0] = 0;
     }
-    int vx = view_btn_x();
     bool hot = inside(vx, by, VIEW_BTN_W, FONT_H);
     draw_rect(vx, by, VIEW_BTN_W, FONT_H, hot ? COL_YELLOW : UI_RGB(1, 2, 3), true);
     draw_text(U.roll ? "grid" : "roll", vx + 5, by, COL_BLACK);

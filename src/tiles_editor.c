@@ -1011,19 +1011,19 @@ static void draw(void) {
     bool over_win = in_win(W_TILE) || in_win(W_TOOLS);
     int ht = over_win || in.mouse_y < TOP || in.mouse_y >= BOT ? -1 : sheet_tile_at(in.mouse_x, in.mouse_y);
     if (T.status[0] && frame_count < T.status_until) {
-        draw_text(T.status, x, by, T.status_color);
+        ui_bar_text(T.status, x, by, STATUS_BAR_END, T.status_color);
         if (ui_status_close(by)) T.status[0] = 0;
     } else if (hx >= 0) {
         char c[32];
         color_name(bget(hx, hy), c, sizeof c);
         snprintf(line, sizeof line, "tile %d x%d y%d %s", T.sel + (hy / TILE) * SHEET_COLS + hx / TILE, hx % TILE, hy % TILE, c);
-        draw_text(line, x, by, UI_RGB(2, 3, 3));
-    } else if (T.hint) draw_text(T.hint, x, by, UI_RGB(2, 3, 3));
+        ui_bar_text(line, x, by, BAR_END, UI_RGB(2, 3, 3));
+    } else if (T.hint) ui_bar_text(T.hint, x, by, BAR_END, UI_RGB(2, 3, 3));
     else if (ht >= 0) {
         snprintf(line, sizeof line, "tile %d (col %d row %d) x%d%s", ht, ht % SHEET_COLS, ht / SHEET_COLS, zooms[T.zoom],
                  T.tool == T_PICK ? "" : "  click: select  Shift: add");
-        draw_text(line, x, by, UI_RGB(2, 3, 3));
-    } else draw_text("Ctrl+click: tile 0  middle drag: pan  wheel: zoom", x, by, UI_RGB(1, 2, 2));
+        ui_bar_text(line, x, by, BAR_END, UI_RGB(2, 3, 3));
+    } else ui_bar_text("Ctrl+click: tile 0  middle drag: pan  wheel: zoom", x, by, BAR_END, UI_RGB(1, 2, 2));
 }
 
 void tiles_frame(void) {

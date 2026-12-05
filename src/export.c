@@ -460,7 +460,7 @@ static void player_usage(void) {
             "  --scale N       window scale (default 3)\n"
             "  --headless      no window (with --frames, --shot, --type, --wav: for testing)\n"
             "  --cart file     play this cart (.zip, .tar.gz) instead of the packed one\n",
-            cart.title[0] ? cart.title : "a GooberEngine game", GE_VERSION);
+            cart.title[0] ? cart.title : "a GooberEngine game", ge_version());
 }
 
 int player_main(int argc, char **argv) {
@@ -476,7 +476,7 @@ int player_main(int argc, char **argv) {
         else if (!strcmp(a, "--type") && more) opt.script = argv[++i];
         else if (!strcmp(a, "--wav") && more) opt.wav = argv[++i];
         else if (!strcmp(a, "--cart") && more) cart_file = argv[++i];
-        else if (!strcmp(a, "--version")) { printf("GooberEngine player %s\n", GE_VERSION); return 0; }
+        else if (!strcmp(a, "--version")) { printf("GooberEngine player %s\n", ge_version()); return 0; }
         else if (!strcmp(a, "-h") || !strcmp(a, "--help")) { player_usage(); return 0; }
         /* anything else (Windows and desktops pass odd things) is ignored */
     }

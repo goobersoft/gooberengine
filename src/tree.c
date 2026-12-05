@@ -1,15 +1,15 @@
 /* The file tree: the cart's files down the left side of every editor.
  *
  *   code      +        click a file to edit it; + makes a new one
- *   - main
- *   1 enemies          the number at the left: the slot the file loads into
- *     scratch          by itself when the game runs. Click there to put a
- *   tilesets  +        file in the lowest free slot or take it out again;
- *   0 tileset*         right-click there for the next slot (swapping with
- *   2 cave             the file in it). Slotted files come first, by slot.
- *     tiles-1          load_tileset() and friends still work on top of that.
- *   maps      +        main.gb always runs (-); slotted code is compiled in
- *   ...                ahead of it, in slot order, as if main included it.
+ *   main               main.gb runs; it includes the other code files.
+ *   enemies            Code has no slots, so main comes first, then by name.
+ *   tilesets  +
+ *   tileset*  0        the number at the right: the slot the file loads into
+ *   cave      2        by itself when the game runs. Click there to put a
+ *   tiles-1            file in the lowest free slot or take it out again;
+ *   maps      +        right-click there for the next slot (swapping with
+ *   ...                the file in it). Slotted files come first, by slot.
+ *                      load_tileset() and friends still work on top of that.
  *
  * The file each editor has open is highlighted; * = changed, not saved.
  *
@@ -43,7 +43,8 @@ static const char *const sec_title[] = {"tilesets", "maps", "sfx", "music", "fon
 static const int sec_mode[] = {MODE_TILES, MODE_MAP, MODE_SOUND, MODE_MUSIC, MODE_FONT, MODE_EDITOR};
 
 typedef struct { int sec; char name[64]; bool header; bool dirty; int slot; } Row;   /* dirty: a header's section has an unsaved file; slot -1: none */
-#define GUTTER 8                   /* the slot number's column, left of a file's name */
+#define GUTTER (TREE_W - 10)       /* the slot number's column, right of a file's name, under the headers' + */
+#define NAME_X 2                   /* a file's name */
 static Row rows[MAX_ROWS];
 static int nrows, scroll;
 static bool folded[SEC_CODE + 1];  /* a click on a section's name folds its files away, and back */
@@ -95,8 +96,9 @@ static int code_files(char names[][64], int max) {
     return n;
 }
 
-static const char *slot_key(const Row *r) { return r->sec == SEC_CODE ? code_name(r->name) : r->name; }
+static const char *row_label(const Row *r) { return r->sec == SEC_CODE ? code_name(r->name) : r->name; }
 static bool is_main(const Row *r) { return r->sec == SEC_CODE && !strcmp(r->name, "main.gb"); }
+static bool has_slot(const Row *r) { return r->sec != SEC_CODE; }   /* code has none: main.gb includes the rest */
 
 static bool row_active(const Row *r) {
     if (r->sec == SEC_CODE) return !strcmp(editor_file(), r->name);
@@ -129,7 +131,7 @@ static void build(void) {
             Row *r = &files[i];
             *r = (Row){sec, "", false, false, -1};
             snprintf(r->name, sizeof r->name, "%s", names[i]);
-            r->slot = cart_slot_of(sec, slot_key(r));
+            r->slot = has_slot(r) ? cart_slot_of(sec, r->name) : -1;
             order[i] = is_main(r) ? -1 : r->slot >= 0 ? r->slot : NSLOTS + i;
             if (row_dirty(r)) h->dirty = true;
         }
@@ -163,9 +165,9 @@ static void open_row(const Row *r) {
     ui_switch(sec_mode[r->sec]);
 }
 
-/* + on a section: a new file with the next free name (tiles-1, map-2 ...) */
+/* + on a section: a new file with the next free name (tile-1, map-2 ...), after the default tile-0 ... */
 static void new_file(int sec) {
-    static const char *const stem[] = {"tiles", "map", "sfx", "music", "font", "code"};
+    static const char *const stem[] = {"tile", "map", "sfx", "mus", "font", "code"};
     for (int i = 1; i < 100; i++) {
         char name[64], path[PATH_MAX + 80];
         if (sec == SEC_CODE) {
@@ -193,8 +195,8 @@ static void new_file(int sec) {
 /* a click on a file's slot number: into the lowest free slot / out of its slot;
  * next (a right-click): on to the next slot, swapping with the file there */
 static void slot_click(const Row *r, bool next) {
-    const char *name = slot_key(r);
-    if (is_main(r)) return;            /* main.gb always runs: it has no slot to change */
+    const char *name = r->name;
+    if (!has_slot(r)) return;          /* code has no slots: main.gb includes the rest */
     int cur = cart_slot_of(r->sec, name), to;
     if (cur < 0) {
         to = cart_slot_free(r->sec);
@@ -224,7 +226,6 @@ static void do_rename(void) {
         }
         if (file_there(from_p) && rename(from_p, to_p) != 0) { say(COL_RED, "could not rename it"); return; }
         editor_rename_file(r->name, to);
-        cart_slot_rename(KIND_CODE, code_name(r->name), code_name(to));
     } else {
         snprintf(to, sizeof to, "%s", act.text);
         if (!doc_rename(r->sec, r->name, to, err, sizeof err)) { say(COL_RED, err); return; }
@@ -241,7 +242,6 @@ static void do_delete(void) {
         snprintf(path, sizeof path, "%s/%s", cart.dir, r->name);
         if (file_there(path) && remove(path) != 0) { say(COL_RED, "could not delete it"); return; }
         editor_close_file(r->name);
-        cart_slot_forget(KIND_CODE, code_name(r->name));
     } else if (!doc_delete(r->sec, r->name, err, sizeof err)) { say(COL_RED, err); return; }
     snprintf(err, sizeof err, "deleted %s", r->sec == SEC_CODE ? code_name(r->name) : r->name);
     say(COL_GREEN, err);
@@ -253,7 +253,7 @@ static void act_keys(void) {
         const KeyEvent *ev = &in.events[i];
         if (act.mode == ACT_RENAME && ev->type == EV_TEXT) {
             for (const char *p = ev->text; *p; p++)
-                if ((isalnum((unsigned char)*p) || *p == '-' || *p == '_') && act.len < 40) act.text[act.len++] = *p;
+                if ((isalnum((unsigned char)*p) || *p == '-' || *p == '_') && act.len < 40) act.text[act.len++] = (char)ui_input_case((unsigned char)*p);
             continue;
         }
         if (ev->type != EV_KEY) continue;
@@ -337,12 +337,12 @@ static void tree_frame(void) {
     if (over && in.mouse_hit[2] && in.mouse_y >= TOP && in.mouse_y < SETTINGS_Y) {
         int i = row_at(in.mouse_y);
         if (i < nrows && !rows[i].header) {
-            if (in.mouse_x < GUTTER) slot_click(&rows[i], true);
+            if (in.mouse_x >= GUTTER) slot_click(&rows[i], true);
             else open_menu(&rows[i]);
         }
     }
     if (over && in.mouse_hit[1]) {
-        if (in.mouse_y < FONT_H) { if (in.mouse_x >= TREE_W - 10) tree_open = false; }
+        if (in.mouse_y < FONT_H) {}                 /* the header: its button toggles itself */
         else if (in.mouse_y >= SETTINGS_Y) {
             if (ui_mode == MODE_SETTINGS) settings_frame_close();
             else settings_open();
@@ -353,7 +353,7 @@ static void tree_frame(void) {
                     if (in.mouse_x >= TREE_W - 10) { folded[rows[i].sec] = false; new_file(rows[i].sec); }   /* the new file shows */
                     else folded[rows[i].sec] = !folded[rows[i].sec];
                 }
-                else if (in.mouse_x < GUTTER) slot_click(&rows[i], false);
+                else if (in.mouse_x >= GUTTER) slot_click(&rows[i], false);
                 else open_row(&rows[i]);
                 build();
             }
@@ -370,8 +370,8 @@ static void tree_frame(void) {
     draw_reset();
     draw_cls(UI_RGB(0, 0, 1));
     draw_rect(0, 0, TREE_W, FONT_H, UI_RGB(0, 1, 2), true);
-    draw_text("files", 3, 0, UI_RGB(2, 3, 3));
-    draw_text("<", TREE_W - 8, 0, over && in.mouse_y < FONT_H && in.mouse_x >= TREE_W - 10 ? COL_YELLOW : UI_RGB(2, 3, 3));
+    ui_tree_button();
+    draw_text("files", 12, 0, UI_RGB(2, 3, 3));
     int mode_sec = -1;
     for (int k = 0; k <= SEC_CODE; k++) if (sec_mode[k] == ui_mode) mode_sec = k;
     for (int k = 0; k < shown; k++) {
@@ -415,14 +415,13 @@ static void tree_frame(void) {
         if (active && r->sec == mode_sec) draw_rect(0, y, TREE_W, ROW, UI_RGB(1, 2, 3), true);
         else if (hover) draw_rect(0, y, TREE_W, ROW, UI_RGB(0, 1, 1), true);
         char label[16];
-        snprintf(label, sizeof label, "%.10s%s", slot_key(r), row_dirty(r) ? "*" : "");
+        snprintf(label, sizeof label, "%.*s%s", has_slot(r) ? 9 : 10, row_label(r), row_dirty(r) ? "*" : "");   /* clear of the slot */
         bool dark = active && r->sec == mode_sec;           /* black text on the bright highlight */
-        draw_text(label, GUTTER, y, dark ? COL_BLACK : COL_WHITE);
-        bool on_gutter = hover && in.mouse_x < GUTTER && !is_main(r);     /* main's dash isn't a button */
-        if (on_gutter) draw_rect(0, y, GUTTER - 1, ROW, UI_RGB(1, 1, 2), true);
-        if (is_main(r)) draw_char('-', 1, y, dark ? COL_BLACK : UI_RGB(1, 2, 2));
-        else if (r->slot >= 0) draw_char('0' + r->slot, 1, y, on_gutter ? COL_YELLOW : dark ? COL_BLACK : COL_ORANGE);
-        else if (on_gutter) draw_char('+', 1, y, COL_YELLOW);
+        draw_text(label, NAME_X, y, dark ? COL_BLACK : COL_WHITE);
+        bool on_gutter = hover && in.mouse_x >= GUTTER && has_slot(r);     /* code's gutter isn't a button */
+        if (on_gutter) draw_rect(GUTTER, y, TREE_W - 1 - GUTTER, ROW, UI_RGB(1, 1, 2), true);
+        if (r->slot >= 0) draw_char('0' + r->slot, TREE_W - 8, y, on_gutter ? COL_YELLOW : dark ? COL_BLACK : COL_ORANGE);
+        else if (on_gutter) draw_char('+', TREE_W - 8, y, COL_YELLOW);
     }
     if (scroll > 0) draw_char('^', TREE_W - 8, TOP, COL_YELLOW);
     if (scroll + shown < nrows) draw_char('v', TREE_W - 8, SETTINGS_Y - ROW, COL_YELLOW);

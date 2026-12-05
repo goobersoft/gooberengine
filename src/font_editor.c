@@ -1,7 +1,7 @@
 /* The built-in font editor.
  *
  *   +---------------------------+----------------+
- *   | the 96 glyphs             | the glyph      |
+ *   | the 70 glyphs             | the glyph      |
  *   | (scrolls for big fonts)   | being edited,  |
  *   |                           | big            |
  *   +---------------------------+----------------+
@@ -13,9 +13,13 @@
  * for spacing, or draw into it. The left button sets pixels and the right
  * button clears them.
  *
+ * Text has one case (font.c), so a font has one set of letters: the grid
+ * shows characters 32-127 but for A-Z, and a letter is edited in the slot
+ * it's drawn from (a-z: the capitals).
+ *
  * Typing a character picks its glyph, so every action is on a key that
  * doesn't type: arrows, Shift+arrows, Del, and Ctrl. A new cart's font is a
- * copy of the built-in one (sys_font, 5 x 10); Ctrl+D puts one glyph back
+ * copy of the built-in one (sys_font, 6 x 10); Ctrl+D puts one glyph back
  * to it. */
 #include "engine.h"
 #include <SDL2/SDL_scancode.h>
@@ -37,7 +41,7 @@
 
 static struct {
     bool ready;
-    int sel;                   /* the glyph being edited, 0-95 (character sel + 32) */
+    int sel;                   /* the glyph being edited, 0-95 (character sel + 32): always a shown one */
     int scroll;                /* the grid's first row shown */
     int paint;                 /* a stroke: 0 none, 1 setting pixels, 2 clearing them */
     int paint_btn, lastx, lasty;
@@ -64,10 +68,18 @@ static void status(int color, const char *fmt, ...) {
     if (opt.headless) printf("[font] %s\n", E.status);
 }
 
+/* the grid shows the font's 70 glyphs (font_shown): every character but the case letters aren't drawn in */
+#define nshown FONT_SHOWN
+#define shown(i) font_shown(i)
+static int pos_of(int g) {                 /* a glyph's place in the grid */
+    for (int i = 0; i < nshown; i++) if (shown(i) == g) return i;
+    return 0;
+}
+
 static void init(void) {
     if (E.ready) return;
     E.ready = true;
-    E.sel = 'a' - FONT_FIRST;
+    E.sel = ui_fold_case('a') - FONT_FIRST;
 }
 
 static void layout(void) {
@@ -88,11 +100,11 @@ static void layout(void) {
         if (try_cols[i] * (F->w * try_z[i] + 1) <= room) { L.z = try_z[i]; L.cols = try_cols[i]; break; }
     L.cw = F->w * L.z + 1;
     L.ch = F->h * L.z + 1;
-    L.rows = NGLYPHS / L.cols;
+    L.rows = (nshown + L.cols - 1) / L.cols;
     L.shown = AREA_H / L.ch;
     if (L.shown < 1) L.shown = 1;
     if (L.shown > L.rows) L.shown = L.rows;
-    int row = E.sel / L.cols;                    /* keep the glyph being edited in view */
+    int row = pos_of(E.sel) / L.cols;            /* keep the glyph being edited in view */
     if (row < E.scroll) E.scroll = row;
     if (row >= E.scroll + L.shown) E.scroll = row - L.shown + 1;
     if (E.scroll > L.rows - L.shown) E.scroll = L.rows - L.shown;
@@ -175,6 +187,7 @@ static void resize(int dw, int dh) {
 static const char *char_name(int c, char *buf, size_t n) {
     if (c == ' ') snprintf(buf, n, "space");
     else if (c == 127) snprintf(buf, n, "127 (block)");
+    else if ((c | 32) >= 'a' && (c | 32) <= 'z') snprintf(buf, n, "%c (%d and %d)", c, (c | 32) - 32, c | 32);
     else snprintf(buf, n, "%d '%c'", c, c);
     return buf;
 }
@@ -239,19 +252,21 @@ static void key(const KeyEvent *ev) {
         nudge(dx, dy);
         return;
     }
-    int col = E.sel % L.cols + dx, row = E.sel / L.cols + dy;
+    int pos = pos_of(E.sel), col = pos % L.cols + dx, row = pos / L.cols + dy;
     if (col < 0) col = 0;
     if (col >= L.cols) col = L.cols - 1;
     if (row < 0) row = 0;
     if (row >= L.rows) row = L.rows - 1;
-    E.sel = row * L.cols + col;
+    pos = row * L.cols + col;
+    if (pos >= nshown) pos = nshown - 1;           /* the last row may be short */
+    E.sel = shown(pos);
 }
 
-/* typing a character picks its glyph */
+/* typing a character picks its glyph (a letter's, either case) */
 static void typed(const char *text) {
     for (const char *p = text; *p; p++) {
         unsigned char c = (unsigned char)*p;
-        if (c >= FONT_FIRST && c < FONT_FIRST + NGLYPHS) E.sel = c - FONT_FIRST;
+        if (c >= FONT_FIRST && c < FONT_FIRST + NGLYPHS) E.sel = ui_fold_case(c) - FONT_FIRST;
     }
 }
 
@@ -274,10 +289,13 @@ static bool canvas_px(int *x, int *y) {
     return *x >= 0 && *y >= 0 && *x < F->w && *y < F->h;
 }
 
-static int grid_glyph_at(void) {
+/* the grid place under the mouse, -1 if none */
+static int grid_pos_at(void) {
     if (!inside(3, AREA_Y, L.cols * L.cw, L.shown * L.ch)) return -1;
-    return ((in.mouse_y - AREA_Y) / L.ch + E.scroll) * L.cols + (in.mouse_x - 3) / L.cw;
+    int pos = ((in.mouse_y - AREA_Y) / L.ch + E.scroll) * L.cols + (in.mouse_x - 3) / L.cw;
+    return pos < nshown ? pos : -1;
 }
+static int grid_glyph_at(void) { int pos = grid_pos_at(); return pos < 0 ? -1 : shown(pos); }
 
 static void mouse(void) {
     if (E.paint) {
@@ -297,9 +315,10 @@ static void mouse(void) {
         E.scroll -= in.wheel > 0 ? 1 : -1;
         if (E.scroll < 0) E.scroll = 0;
         if (E.scroll > L.rows - L.shown) E.scroll = L.rows - L.shown;
-        int row = E.sel / L.cols;                     /* the glyph being edited moves into view */
-        if (row < E.scroll) E.sel += (E.scroll - row) * L.cols;
-        if (row >= E.scroll + L.shown) E.sel -= (row - E.scroll - L.shown + 1) * L.cols;
+        int pos = pos_of(E.sel), row = pos / L.cols;  /* the glyph being edited moves into view */
+        if (row < E.scroll) pos += (E.scroll - row) * L.cols;
+        if (row >= E.scroll + L.shown) pos -= (row - E.scroll - L.shown + 1) * L.cols;
+        E.sel = shown(pos < nshown ? pos : nshown - 1);
     }
     int btn = in.mouse_hit[1] ? 1 : in.mouse_hit[2] ? 2 : 0;
     if (!btn || in.mouse_y < TOP || in.mouse_y >= BOT) return;
@@ -327,16 +346,17 @@ static void draw_glyph_big(int g, int x, int y, int s, int c) {
 static void draw_grid(void) {
     draw_clip(0, AREA_Y, L.cx - 3, L.shown * L.ch);
     for (int i = 0; i < L.shown * L.cols; i++) {
-        int g = E.scroll * L.cols + i;
-        if (g >= NGLYPHS) break;
+        int pos = E.scroll * L.cols + i;
+        if (pos >= nshown) break;
+        int g = shown(pos);
         int x = 3 + (i % L.cols) * L.cw, y = AREA_Y + (i / L.cols) * L.ch;
         bool on = g == E.sel;
         draw_rect(x, y, F->w * L.z, F->h * L.z, on ? UI_RGB(1, 2, 3) : UI_RGB(0, 0, 1), true);
         draw_glyph_big(g, x, y, L.z, on ? COL_BLACK : COL_WHITE);
     }
-    int g = grid_glyph_at();
-    if (g >= 0 && g < NGLYPHS) {
-        int i = g - E.scroll * L.cols;
+    int pos = grid_pos_at();
+    if (pos >= 0) {
+        int i = pos - E.scroll * L.cols;
         int x = 3 + (i % L.cols) * L.cw, y = AREA_Y + (i / L.cols) * L.ch;
         draw_rect(x - 1, y - 1, F->w * L.z + 2, F->h * L.z + 2, COL_YELLOW, false);
     }
@@ -367,8 +387,7 @@ static void draw_canvas(int *hx, int *hy) {
 
 static void draw_sample(void) {
     static const char *const lines[] = {
-        "the quick brown fox jumps over the lazy dog.",
-        "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG!",
+        "the quick brown fox jumps over the lazy dog!",
         "0123456789 +-*/=<> ()[]{} #$%&@ ~^_`|\\:;'\",.?",
         "if btn(BTN_A) then text(\"hi\", 8, 8, COL_RED)",
     };
@@ -381,7 +400,7 @@ static void draw_sample(void) {
     /* "goober FONT" at twice the size, if there's room */
     const char *big = "goober FONT";
     if (y + 2 + F->h * 2 <= BOT)
-        for (int i = 0; big[i]; i++) draw_glyph_big(big[i] - FONT_FIRST, 3 + i * F->w * 2, y + 2, 2, COL_YELLOW);
+        for (int i = 0; big[i]; i++) draw_glyph_big(ui_fold_case(big[i]) - FONT_FIRST, 3 + i * F->w * 2, y + 2, 2, COL_YELLOW);
     draw_clip_reset();
 }
 
@@ -402,15 +421,15 @@ static void draw(void) {
     int x = draw_text(info, 3, by, UI_RGB(2, 3, 3)) + 8;
     int g = grid_glyph_at();
     if (E.status[0] && frame_count < E.status_until) {
-        draw_text(E.status, x, by, E.status_color);
+        ui_bar_text(E.status, x, by, STATUS_BAR_END, E.status_color);
         if (ui_status_close(by)) E.status[0] = 0;
     } else if (hx >= 0) {
         snprintf(line, sizeof line, "%s  x%d y%d", char_name(E.sel + FONT_FIRST, cn, sizeof cn), hx, hy);
-        draw_text(line, x, by, UI_RGB(2, 3, 3));
-    } else if (g >= 0 && g < NGLYPHS) draw_text(char_name(g + FONT_FIRST, cn, sizeof cn), x, by, UI_RGB(2, 3, 3));
+        ui_bar_text(line, x, by, BAR_END, UI_RGB(2, 3, 3));
+    } else if (g >= 0 && g < NGLYPHS) ui_bar_text(char_name(g + FONT_FIRST, cn, sizeof cn), x, by, BAR_END, UI_RGB(2, 3, 3));
     else {
         snprintf(line, sizeof line, "%s  type: pick  ^arrows: size  ^D: built-in", char_name(E.sel + FONT_FIRST, cn, sizeof cn));
-        draw_text(line, x, by, UI_RGB(1, 2, 2));
+        ui_bar_text(line, x, by, BAR_END, UI_RGB(1, 2, 2));
     }
 }
 

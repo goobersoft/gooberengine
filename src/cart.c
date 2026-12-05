@@ -2,7 +2,7 @@
  *
  *   mycart/
  *     main.gb      the program (may `include` other .gb files next to it)
- *     cart.txt     title = ..., author = ..., version = ...       (optional)
+ *     header.txt   title = ..., author = ..., version = ...       (optional)
  *                  slot tiles 0 = tileset  ...  what the game loads by itself
  *     tiles/       tilesets, NAME.g64                              (optional)
  *     maps/        maps, NAME.g64                                  (optional)
@@ -127,8 +127,21 @@ static FILE *open_in(const char *dir, const char *file) {
 
 static int slot_kind(const char *word);
 
+/* header.txt was called cart.txt once: a cart that still has one gets it renamed
+ * on load, so everything after reads and writes header.txt. If the rename fails
+ * (a read-only folder), the old file is read where it is. */
+static FILE *open_header(const char *dir) {
+    FILE *f = open_in(dir, "header.txt");
+    if (f) return f;
+    char from[PATH_MAX + 64], to[PATH_MAX + 64];
+    snprintf(from, sizeof from, "%s/cart.txt", dir);
+    snprintf(to, sizeof to, "%s/header.txt", dir);
+    if (rename(from, to) == 0) return fopen(to, "r");
+    return fopen(from, "r");
+}
+
 static void load_meta(void) {
-    FILE *f = open_in(cart.dir, "cart.txt");
+    FILE *f = open_header(cart.dir);
     if (!f) return;
     char line[512];
     while (fgets(line, sizeof line, f)) {
@@ -146,8 +159,6 @@ static void load_meta(void) {
             char word[16];
             int n, kind;
             if (sscanf(k, "slot %15s %d", word, &n) != 2 || (kind = slot_kind(word)) < 0 || n < 0 || n >= NSLOTS) continue;
-            size_t vl = strlen(v);
-            if (kind == KIND_CODE && vl > 3 && !strcmp(v + vl - 3, ".gb")) v[vl - 3] = 0;
             if (!cart_valid_name(v) || strlen(v) >= sizeof cart.slot[0][0]) continue;
             snprintf(cart.slot[kind][n], sizeof cart.slot[0][0], "%s", v);
             cart.slots_set = true;
@@ -157,25 +168,25 @@ static void load_meta(void) {
 }
 
 /* ---- the slots the cart fills by itself when it runs ----
- * cart.txt lists them, a line each:
- *   slot code 1 = enemies       enemies.gb, compiled in ahead of main.gb
- *   slot tiles 0 = tileset      tiles/tileset.g64 in tileset slot 0
- * A cart.txt without any (an older cart, or one nobody changed the slots of)
+ * header.txt lists them, a line each:
+ *   slot tiles 0 = tile-0       tiles/tile-0.g64 in tileset slot 0
+ * (Code has no slots: main.gb runs and includes the rest. An older cart's
+ * "slot code" lines are skipped, and go the next time the slots are written.)
+ * A header.txt without any (an older cart, or one nobody changed the slots of)
  * gets the old rule: slot 0 of each resource kind holds its default-named file.
- * The first change writes that rule out as lines, and from then on cart.txt
+ * The first change writes that rule out as lines, and from then on header.txt
  * says it all ("slots = none" when every slot is empty). */
-static const char *slot_word(int kind) { return kind == KIND_CODE ? "code" : res_dir[kind]; }
-
 static int slot_kind(const char *word) {
-    for (int k = 0; k <= KIND_CODE; k++)
-        if (!strcasecmp(word, slot_word(k))) return k;
+    for (int k = 0; k < NRES; k++)
+        if (!strcasecmp(word, res_dir[k])) return k;
     return -1;
 }
 
 const char *cart_slot_name(int kind, int slot) {
-    if (kind < 0 || kind > KIND_CODE || slot < 0 || slot >= NSLOTS) return NULL;
+    if (kind < 0 || kind >= NRES || slot < 0 || slot >= NSLOTS) return NULL;
     if (!cart.slots_set)
-        return kind != KIND_CODE && slot == 0 && doc_find(kind, res_default[kind]) ? res_default[kind] : NULL;
+        return slot != 0 ? NULL : doc_find(kind, res_default[kind]) ? res_default[kind]
+             : doc_find(kind, res_old_default[kind]) ? res_old_default[kind] : NULL;
     return cart.slot[kind][slot][0] ? cart.slot[kind][slot] : NULL;
 }
 
@@ -205,9 +216,9 @@ static void slots_settle(void) {      /* the old rule becomes lines of its own *
 static void put_slots(FILE *f) {
     if (!cart.slots_set) return;
     bool any = false;
-    for (int k = 0; k <= KIND_CODE; k++)
+    for (int k = 0; k < NRES; k++)
         for (int s = 0; s < NSLOTS; s++)
-            if (cart.slot[k][s][0]) { fprintf(f, "slot %s %d = %s\n", slot_word(k), s, cart.slot[k][s]); any = true; }
+            if (cart.slot[k][s][0]) { fprintf(f, "slot %s %d = %s\n", res_dir[k], s, cart.slot[k][s]); any = true; }
     if (!any) fputs("slots = none\n", f);
 }
 
@@ -217,11 +228,11 @@ static bool is_slot_line(const char *line) {
         || (!strncasecmp(line, "slots", 5) && (isspace((unsigned char)line[5]) || line[5] == '='));
 }
 
-/* cart.txt again: the lines it had (title, comments, anything else) and the slots, last */
+/* header.txt again: the lines it had (title, comments, anything else) and the slots, last */
 static bool write_slots(char *err, int errlen) {
     char path[PATH_MAX + 64], tmp[PATH_MAX + 80];
-    snprintf(path, sizeof path, "%s/cart.txt", cart.dir);
-    snprintf(tmp, sizeof tmp, "%s/.cart.txt.tmp", cart.dir);
+    snprintf(path, sizeof path, "%s/header.txt", cart.dir);
+    snprintf(tmp, sizeof tmp, "%s/.header.txt.tmp", cart.dir);
     FILE *in = fopen(path, "r"), *out = fopen(tmp, "w");
     if (!out) {
         if (in) fclose(in);
@@ -244,7 +255,7 @@ static bool write_slots(char *err, int errlen) {
 }
 
 bool cart_slot_set(int kind, const char *name, int slot, char *err, int errlen) {
-    if (kind < 0 || kind > KIND_CODE || slot < -1 || slot >= NSLOTS) { snprintf(err, (size_t)errlen, "no such slot"); return false; }
+    if (kind < 0 || kind >= NRES || slot < -1 || slot >= NSLOTS) { snprintf(err, (size_t)errlen, "no such slot"); return false; }
     char me[sizeof cart.slot[0][0]], there[sizeof cart.slot[0][0]];   /* copies: name may be one of the table's own */
     snprintf(me, sizeof me, "%s", name);
     slots_settle();
@@ -600,10 +611,10 @@ bool cart_valid_name(const char *s) {
     return true;
 }
 
-/* writes a starter cart.txt and main.gb into dir */
+/* writes a starter header.txt and main.gb into dir */
 static bool write_starter(const char *dir, const char *name, bool untitled, char *err, int errlen) {
     char path[PATH_MAX + 100];
-    snprintf(path, sizeof path, "%s/cart.txt", dir);
+    snprintf(path, sizeof path, "%s/header.txt", dir);
     FILE *f = fopen(path, "w");
     if (f) { fprintf(f, "title = %s\nauthor =\nversion = 1\n", name); fclose(f); }
     snprintf(path, sizeof path, "%s/main.gb", dir);
@@ -755,7 +766,7 @@ bool cart_save_as(const char *name, bool overwrite, char *err, int errlen) {
         char from[PATH_MAX + 260], to[PATH_MAX + 340];
         snprintf(from, sizeof from, "%s/%s", cart.dir, e->d_name);
         if (e->d_name[0] == '.' || !is_file(from)) continue;
-        if (!strcmp(e->d_name, "cart.txt")) continue;          /* written fresh below, with the new title */
+        if (!strcmp(e->d_name, "header.txt") || !strcmp(e->d_name, "cart.txt")) continue;   /* written fresh below, with the new title */
         snprintf(to, sizeof to, "%s/%s", dir, e->d_name);
         if (!copy_file(from, to)) {
             closedir(d);
@@ -766,7 +777,7 @@ bool cart_save_as(const char *name, bool overwrite, char *err, int errlen) {
     if (d) closedir(d);
     if (!strcmp(cart.title, "untitled")) snprintf(cart.title, sizeof cart.title, "%s", name);
     char path[PATH_MAX + 100];
-    snprintf(path, sizeof path, "%s/cart.txt", dir);
+    snprintf(path, sizeof path, "%s/header.txt", dir);
     FILE *f = fopen(path, "w");
     if (f) {
         fprintf(f, "title = %s\nauthor = %s\nversion = %s\n", cart.title, cart.author, cart.version[0] ? cart.version : "1");
@@ -794,19 +805,6 @@ static bool compile_cart(Program *prog) {
     if (setjmp(compile_jmp)) {
         gb_error_jmp = NULL;
         return false;
-    }
-    /* the code files in slots first, in slot order, as if main.gb included each
-     * at its top (and, like an include, a file only once) */
-    for (int s = 0; s < NSLOTS; s++) {
-        const char *name = cart_slot_name(KIND_CODE, s);
-        if (!name || !strcmp(name, "main")) continue;
-        char p[PATH_MAX + 64];
-        snprintf(p, sizeof p, "%s/%s.gb", cart.dir, name);
-        bool seen = false;
-        for (int i = 0; i < prog->nfiles && !seen; i++) seen = !strcmp(prog->files[i], p);
-        if (seen) continue;
-        lex_file(p, &toks, prog);
-        if (toks.count && toks.toks[toks.count - 1].type == T_EOF) toks.count--;   /* main.gb's tokens follow */
     }
     lex_file(path, &toks, prog);
     compile_program(&toks, prog);

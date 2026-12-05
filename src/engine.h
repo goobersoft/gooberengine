@@ -19,7 +19,7 @@
 #include <stddef.h>
 #include "compat.h"
 
-#define GE_VERSION "0.1.0"
+const char *ge_version(void);      /* version.c: the compile date, YYYY-MM-DD */
 
 #define SCREEN_W 400
 #define SCREEN_H 240
@@ -144,7 +144,8 @@ typedef struct {
 
 extern const char *const res_dir[NRES];      /* "tiles", "maps", "sfx", "music", "fonts" */
 extern const char *const res_ext[NRES];      /* ".g64" for every kind */
-extern const char *const res_default[NRES];  /* "tileset", "map", "sfx", "music", "font" */
+extern const char *const res_default[NRES];  /* "tile-0", "map-0", "sfx-0", "mus-0", "font-0" */
+extern const char *const res_old_default[NRES];  /* "tileset", "map", "sfx", "music", "font": older carts' */
 extern const char *const res_word[NRES];     /* "tileset", "map", "sound", "music", "font": for messages */
 
 /* the current resource of each kind: what drawing, sprite(), map_tile(), sfx()
@@ -168,14 +169,12 @@ typedef struct {
     Doc *docs[MAX_DOCS];      /* resource files opened so far */
     int ndocs;
     Doc *active[NRES];        /* the file each editor works on */
-    /* what loads into each slot when the game runs ("" = nothing). Resources go
-     * into their run-time slots before the first line runs; code files
-     * ([KIND_CODE]) are compiled in ahead of main.gb, in slot order, as if
-     * main.gb began with an include of each. Kept in cart.txt. */
-    char slot[NRES + 1][NSLOTS][48];
-    bool slots_set;           /* cart.txt lists them; until then slot 0 of each resource kind is its default-named file */
+    /* what loads into each slot when the game runs ("" = nothing): resources go
+     * into their run-time slots before the first line runs. Kept in header.txt.
+     * Code has no slots: main.gb runs, and it includes the rest. */
+    char slot[NRES][NSLOTS][48];
+    bool slots_set;           /* header.txt lists them; until then slot 0 of each resource kind is its default-named file */
 } Cart;
-#define KIND_CODE NRES        /* cart.slot[KIND_CODE]: code files, named without .gb */
 
 extern Cart cart;
 
@@ -244,6 +243,20 @@ void draw_tex_quad(const int px[4], const int py[4], const int *z, int n, int w,
 /* ---- font.c ---- */
 extern Font sys_font;                    /* the built-in font: the shell's and editors', and a cart's default */
 void font_init(void);
+/* GooberEngine keeps case out of text. Every font holds its capitals at a-z
+ * and its lowercase at A-Z, and draw_char shows one case: UI_CASE 'a' draws
+ * every letter from the a-z slots (capitals), 'A' from the A-Z slots
+ * (lowercase). Carts' text, the console's and the code fonts' alike. */
+#define UI_CASE 'a'
+int ui_fold_case(int ch);                /* a letter -> the slot it's drawn from */
+void font_swap_case(Font *f);            /* A-Z <-> a-z: an ASCII-ordered font (old .g64) into that layout */
+#define FONT_SHOWN 70                    /* the glyphs a font has: characters 32-127 but one case of letters */
+int font_shown(int i);                   /* the i-th of them (0-69), as a glyph number (character - 32) */
+bool font_export_png(const Font *f, const char *path);   /* the 70 glyphs, 16 a row as the font editor shows them, white on clear */
+/* ... and keeps it out of what is typed: text typed or pasted into the
+ * console (the shell, the code editor, its prompts, the manual's search, file
+ * names) becomes lowercase. A cart's own keyboard input is left as it is. */
+static inline int ui_input_case(int ch) { return ch >= 'A' && ch <= 'Z' ? ch + 32 : ch; }
 
 /* ---- platform.c: window, timing, input ---- */
 typedef struct {
@@ -307,12 +320,12 @@ bool carts_cd(const char *arg, char *err, size_t errn);   /* CD: move between fo
 const char *carts_subdir(void);           /* where CD is, below the carts folder: "" at the top */
 int cart_check(const char *nameOrPath);   /* compile only; prints errors; returns exit code */
 bool cart_valid_name(const char *s);      /* letters, digits, - and _ */
-/* the slots a cart fills by itself when it runs (kind: RES_* or KIND_CODE; code names without .gb) */
+/* the slots a cart fills by itself when it runs (kind: RES_*) */
 const char *cart_slot_name(int kind, int slot);       /* NULL: nothing goes there */
 int cart_slot_of(int kind, const char *name);         /* -1: not in a slot */
 int cart_slot_free(int kind);                         /* the lowest empty slot, -1 if all are taken */
 bool cart_slot_set(int kind, const char *name, int slot, char *err, int errlen);  /* slot -1: out of its slot.
-                                                         a file already in that slot moves to name's old one; writes cart.txt */
+                                                         a file already in that slot moves to name's old one; writes header.txt */
 void cart_slot_rename(int kind, const char *from, const char *to);   /* a file was renamed: its slot follows */
 void cart_slot_forget(int kind, const char *name);    /* a file was deleted */
 
@@ -404,7 +417,7 @@ typedef struct { char title[128], author[128], version[32]; bool ok; } CartStub;
 bool archive_name(const char *file);                    /* ends in .zip, .tar.gz, .tgz or .tar */
 bool archive_find(const char *name, char *out, size_t n);   /* "rocket" or "rocket.zip" -> the archive in the carts folder */
 void archive_cart_name(const char *file, char *out, size_t n);  /* "Rocket (1).zip" -> "Rocket" */
-bool archive_stub(const char *file, CartStub *st);      /* its cart.txt, from the cache when the archive is unchanged */
+bool archive_stub(const char *file, CartStub *st);      /* its header.txt, from the cache when the archive is unchanged */
 uint8_t *archive_member(const char *file, const char *name, size_t *len, char *err, int errlen);  /* one file of it, malloc'd */
 bool archive_unpack(const char *file, const char *name, char *out_dir, int outlen, char *err, int errlen);
 bool cart_bundled_name(const char *rel);                /* "main.gb", "tiles/x.g64": one of a cart's own files */
@@ -443,12 +456,22 @@ void shell_frame(void);
 void ui_run_from_editor(void);   /* save, run, then come back to the editor (on the error line) */
 extern bool shell_quit;
 bool ui_global_key(const KeyEvent *ev);   /* F1 help, F9 tree, F10 settings: true if used */
+void ui_tree_button(void);                /* the file tree's toggle, at the view's top left */
 int ui_draw_tabs(void);                   /* the editors' top bar; returns the x after the tabs */
+#define UI_NICONS 12                      /* the top bar's icons, from media/mono-1.png: shell code tiles map sound music font, save, save all, run, then: */
+#define UI_ICON_MORE 10                   /* cut-off bar text's mark (ui_bar_text) */
+#define UI_ICON_TREE 11                   /* the file tree's button (ui_tree_button) */
+extern const char *const ui_icons[UI_NICONS][10];   /* code_fonts.c; '.' clear '+' button '#' picture 'o' shadow */
 #define STATUS_CLOSE_W (FONT_W + 4)       /* the status message's close button, at the bar's right end */
 bool ui_status_close(int y);              /* draws it on the bar at y; true if clicked */
+int ui_bar_text(const char *s, int x, int y, int end, int color);   /* bar text cut at end with "...", whole on hover */
+void ui_text_panel(const char *s, int bottom, int color);           /* s wrapped in a panel ending at y = bottom */
+#define BAR_END (UI_W - 2)                                     /* where bar text may run to */
+#define STATUS_BAR_END (UI_W - STATUS_CLOSE_W - 2)             /* ... with a status's close button there */
 void ui_switch(int mode);
 bool ui_unsaved(void);                    /* code or any resource changed and not saved */
 bool ui_save_all(void);
+void ui_save_all_note(void);               /* the same, said in the editors' top bar (Ctrl+Shift+S, its button) */
 
 /* ---- tree.c: the file tree left of the editors ---- */
 extern bool tree_open;
@@ -470,6 +493,7 @@ uint8_t *png_read_rgba(const char *path, int *w, int *h, char *err, int errlen);
 uint8_t *png_decode_rgba(const uint8_t *png, size_t n, const char *name, int *w, int *h, char *err, int errlen);   /* the same, from bytes in memory */
 int png_color(const uint8_t *rgba, bool *exact);   /* the palette color nearest an RGBA pixel; CLEAR if it's mostly see-through */
 bool png_to_tileset(const char *path, Tileset *ts, char *msg, int msglen);  /* msg: what came in, or the error */
+bool png_write_rgba(const char *path, int w, int h, const uint8_t *rgba);   /* platform.c */
 void map_frame(void);
 void sound_frame(void);
 void music_frame(void);
@@ -547,6 +571,8 @@ typedef struct {
     int scale;                              /* the window: 1-8 screen pixels per console pixel */
     int indent;                             /* the code editor's Enter: INDENT_SMART, _AUTO or _NONE */
     int tile_right;                         /* the tile editor's right button: RIGHT_EYEDROP or RIGHT_COLOR_B */
+    int code_font;                          /* the code editor's font: CODE_FONT_TINY ... _HUGE */
+    int ui_font;                            /* the shell's and editors' font: UI_FONT_NORMAL or _BOLD */
     /* post-processing effects (postfx.c): how the screen is shown, never what is drawn */
     int fx_crt;                             /* 0-100: CRT screen bending */
     int fx_tint;                            /* 0-359: hue shift, in degrees */
@@ -559,6 +585,17 @@ enum { INDENT_SMART, INDENT_AUTO, INDENT_NONE, NINDENTS };
 extern const char *const indent_names[NINDENTS];
 enum { RIGHT_EYEDROP, RIGHT_COLOR_B, NRIGHTS };
 extern const char *const tile_right_names[NRIGHTS];   /* as settings.txt writes them */
+/* the code editor's fonts, smallest first ("normal" is sys_font; the others are code_fonts.c's) */
+enum { CODE_FONT_TINY, CODE_FONT_SMALL, CODE_FONT_NORMAL, CODE_FONT_LARGE, CODE_FONT_HUGE, NCODEFONTS };
+extern const char *const code_font_names[NCODEFONTS];   /* "tiny", "small", "normal", "large", "huge" */
+extern const Font code_font_tiny, code_font_small, code_font_large, code_font_huge;
+const Font *code_font(void);                            /* settings.code_font's */
+/* the shell's and editors' font: normal is sys_font, bold code_font_large (both 6 x 10, so
+ * nothing moves). It's what text is drawn in when ds.font is NULL; a game draws in its own
+ * font or sys_font, never this (api.c), so it looks the same whatever the setting */
+enum { UI_FONT_NORMAL, UI_FONT_BOLD, NUIFONTS };
+extern const char *const ui_font_names[NUIFONTS];       /* "normal", "bold" */
+const Font *ui_font(void);
 extern Settings settings;
 void settings_load(void);                 /* read settings.txt (before the window opens), and use its sound levels */
 bool settings_save(char *err, int errlen);   /* write settings.txt, and use the sound levels from now on */

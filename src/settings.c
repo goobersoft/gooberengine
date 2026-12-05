@@ -16,6 +16,8 @@
  *                          if, for ...; auto keeps the line's indentation; none adds none
  *   tile_right = eyedrop | color_b   the tile editor's right button: picks a
  *                          color up into A, or draws with color B
+ *   code_font = tiny | small | normal | large | huge   the code editor's font
+ *   ui_font = normal | bold   the shell's and editors' font (not games')
  *   fx_crt = 0-100         post-processing (postfx.c): CRT screen bending
  *   fx_tint = 0-359        hue shift, in degrees
  *   fx_saturation = 0-100  100 is the console's own colors, 0 grey
@@ -36,9 +38,18 @@ int ui_theme = THEME_BLUE;
 const char *const theme_names[NTHEMES] = {"blue", "green", "orange", "grey"};
 const char *const indent_names[NINDENTS] = {"smart", "auto", "none"};
 const char *const tile_right_names[NRIGHTS] = {"eyedrop", "color_b"};
-Settings settings = {VOLUME_MAX, VOLUME_MAX, VOLUME_MAX, false, 3, INDENT_SMART, .fx_saturation = 100};
+const char *const code_font_names[NCODEFONTS] = {"tiny", "small", "normal", "large", "huge"};
+const char *const ui_font_names[NUIFONTS] = {"normal", "bold"};
+Settings settings = {VOLUME_MAX, VOLUME_MAX, VOLUME_MAX, false, 3, INDENT_SMART, .code_font = CODE_FONT_NORMAL, .fx_saturation = 100};
 
-static const char *const keys[] = {"theme", "volume", "music_volume", "sfx_volume", "fullscreen", "scale", "indent", "tile_right",
+const Font *code_font(void) {
+    static const Font *const fonts[NCODEFONTS] = {&code_font_tiny, &code_font_small, &sys_font, &code_font_large, &code_font_huge};
+    return fonts[settings.code_font];
+}
+
+const Font *ui_font(void) { return settings.ui_font == UI_FONT_BOLD ? &code_font_large : &sys_font; }
+
+static const char *const keys[] = {"theme", "volume", "music_volume", "sfx_volume", "fullscreen", "scale", "indent", "tile_right", "code_font", "ui_font",
                                    "fx_crt", "fx_tint", "fx_saturation", "fx_scanlines", "fx_burn"};
 #define NKEYS (int)(sizeof keys / sizeof keys[0])
 
@@ -97,6 +108,12 @@ void settings_load(void) {
             for (int i = 0; i < NRIGHTS; i++) if (!strcasecmp(v, tile_right_names[i])) settings.tile_right = i;
             if (!strcasecmp(v, "colour_b")) settings.tile_right = RIGHT_COLOR_B;   /* the old spelling */
         }
+        else if (!strcasecmp(k, "code_font")) {
+            for (int i = 0; i < NCODEFONTS; i++) if (!strcasecmp(v, code_font_names[i])) settings.code_font = i;
+        }
+        else if (!strcasecmp(k, "ui_font")) {
+            for (int i = 0; i < NUIFONTS; i++) if (!strcasecmp(v, ui_font_names[i])) settings.ui_font = i;
+        }
         else if (!strcasecmp(k, "fx_crt")) settings.fx_crt = clampi(n, 0, 100);
         else if (!strcasecmp(k, "fx_tint")) settings.fx_tint = ((n % 360) + 360) % 360;
         else if (!strcasecmp(k, "fx_saturation")) settings.fx_saturation = clampi(n, 0, 100);
@@ -130,10 +147,10 @@ bool settings_save(char *err, int errlen) {
         if (!ours) fputs(line, out);
     }
     if (in_f) fclose(in_f);
-    fprintf(out, "theme = %s\nvolume = %d\nmusic_volume = %d\nsfx_volume = %d\nfullscreen = %s\nscale = %d\nindent = %s\ntile_right = %s\n",
+    fprintf(out, "theme = %s\nvolume = %d\nmusic_volume = %d\nsfx_volume = %d\nfullscreen = %s\nscale = %d\nindent = %s\ntile_right = %s\ncode_font = %s\nui_font = %s\n",
             theme_names[ui_theme], settings.volume, settings.music_volume, settings.sfx_volume,
             settings.fullscreen ? "yes" : "no", settings.scale, indent_names[settings.indent],
-            tile_right_names[settings.tile_right]);
+            tile_right_names[settings.tile_right], code_font_names[settings.code_font], ui_font_names[settings.ui_font]);
     fprintf(out, "fx_crt = %d\nfx_tint = %d\nfx_saturation = %d\nfx_scanlines = %d\nfx_burn = %d\n",
             settings.fx_crt, settings.fx_tint, settings.fx_saturation, settings.fx_scanlines, settings.fx_burn);
     if (fclose(out) != 0 || rename(tmp, path) != 0) { snprintf(err, (size_t)errlen, "could not write %s", path); return false; }

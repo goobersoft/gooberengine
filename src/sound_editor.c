@@ -533,13 +533,15 @@ static void draw(void) {
     if (hs->vol) snprintf(buf, sizeof buf, "%s step %d: %s wave %c vol %d %s", which, hk, name,
                           wave_char(hs->wave), hs->vol, fx_names[hs->fx % NFX]);
     else snprintf(buf, sizeof buf, "%s step %d: rest", which, hk);
-    int bx = draw_text(buf, 3, by, UI_RGB(2, 3, 3));
+    char right[64];
+    snprintf(right, sizeof right, "%s%s", doc_active(RES_SFX)->name, doc_active(RES_SFX)->dirty ? "*" : "");
+    int rx = STATUS_BAR_END - text_width(right);
+    int bx = ui_bar_text(buf, 3, by, rx - 6, UI_RGB(2, 3, 3));
     if (S.status[0] && frame_count < S.status_until) {
-        draw_text(S.status, bx + 12, by, S.status_color);
+        ui_bar_text(S.status, bx + 12, by, rx - 6, S.status_color);
         if (ui_status_close(by)) S.status[0] = 0;
     }
-    snprintf(buf, sizeof buf, "%s%s", doc_active(RES_SFX)->name, doc_active(RES_SFX)->dirty ? "*" : "");
-    draw_text(buf, UI_W - STATUS_CLOSE_W - 2 - text_width(buf), by, UI_RGB(2, 3, 3));
+    draw_text(right, rx, by, UI_RGB(2, 3, 3));
 }
 
 /* the tree opened another sound bank: its undo history doesn't apply */

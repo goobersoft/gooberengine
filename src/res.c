@@ -41,10 +41,15 @@
  *             second, 32-row patterns and no speed cells or pattern speeds, and
  *             are read as such.
  *   font      W H: a character's size, each as digit + 1 (4 to 20; the built-in
- *             font is 5 x 10, "49"). Then 96 glyphs, for characters 32-127, one
- *             per line: H rows top to bottom, each row (W + 5) / 6 characters of
- *             six pixels, the character's top bit (32) the leftmost pixel. A
- *             glyph fills its cell: the space between characters is its own.
+ *             font is 6 x 10, "59"). Then 70 glyphs, one per line: characters
+ *             32-127 but for A-Z, since text has one case (font.c), so a-z hold
+ *             the letters as they're drawn. A glyph is H rows top to bottom,
+ *             each row (W + 5) / 6 characters of six pixels, the character's
+ *             top bit (32) the leftmost pixel. A glyph fills its cell: the
+ *             space between characters is its own.
+ *             Older fonts have all 96 glyphs, in ASCII order (capitals at
+ *             A-Z): they're read with their capitals as the letters, and
+ *             written in the new form by the next save.
  *
  * Old carts kept one of each at the top level (tiles.txt, map.txt, sfx.txt,
  * music.txt), and sound and music were text in sfx/NAME.txt, music/NAME.txt.
@@ -61,7 +66,8 @@
 
 const char *const res_dir[NRES] = {"tiles", "maps", "sfx", "music", "fonts"};
 const char *const res_ext[NRES] = {".g64", ".g64", ".g64", ".g64", ".g64"};
-const char *const res_default[NRES] = {"tileset", "map", "sfx", "music", "font"};
+const char *const res_default[NRES] = {"tile-0", "map-0", "sfx-0", "mus-0", "font-0"};
+const char *const res_old_default[NRES] = {"tileset", "map", "sfx", "music", "font"};   /* carts made before tile-0 ... */
 const char *const res_word[NRES] = {"tileset", "map", "sound", "music", "font"};
 static const char *const legacy_file[NRES] = {"tiles.txt", "map.txt", "sfx.txt", "music.txt", NULL};   /* fonts are new */
 
@@ -488,6 +494,12 @@ static bool write_music(const char *path, const Song *song, char *err, int errle
 
 static int row_chars(int w) { return (w + 5) / 6; }   /* a glyph row: 6 pixels to a character */
 
+/* a font file's glyphs: all 96 in an old one, else all but A-Z */
+#define FILE_GLYPHS (NGLYPHS - 26)
+static bool in_file(int c, bool old) { return old || c < 'A' || c > 'Z'; }
+/* where a file's glyph for character c is kept: a letter in the slot it's drawn from */
+static int font_slot(int c) { return ui_fold_case(c) - FONT_FIRST; }
+
 static bool parse_font(const char *path, Font *f, char *err, int errlen) {
     size_t n;
     char *s = read_packed(path, &n);
@@ -495,18 +507,21 @@ static bool parse_font(const char *path, Font *f, char *err, int errlen) {
     const char *fn = file_part(path);
     bool ok = false;
     int w = n >= 2 ? b64(s[0]) + 1 : 0, h = n >= 2 ? b64(s[1]) + 1 : 0;
-    size_t want = 2 + (size_t)NGLYPHS * (size_t)h * (size_t)row_chars(w);
+    size_t glyph = (size_t)h * (size_t)row_chars(w);
+    size_t want = 2 + FILE_GLYPHS * glyph, want_old = 2 + NGLYPHS * glyph;
+    bool old = n == want_old;
     if (w < 1 || h < 1) snprintf(err, (size_t)errlen, "%s: starts with its character size (two characters 0-9 a-z A-Z + *)", fn);
     else if (w < FONT_MIN || h < FONT_MIN || w > FONT_MAX || h > FONT_MAX)
         snprintf(err, (size_t)errlen, "%s: is %d x %d; a font is %d x %d to %d x %d", fn, w, h, FONT_MIN, FONT_MIN, FONT_MAX, FONT_MAX);
-    else if (n != want) snprintf(err, (size_t)errlen, "%s: %d glyphs of %d x %d are %zu characters, this one has %zu", fn, NGLYPHS, w, h, want, n);
+    else if (n != want && !old) snprintf(err, (size_t)errlen, "%s: %d glyphs of %d x %d are %zu characters, this one has %zu", fn, FILE_GLYPHS, w, h, want, n);
     else {
         ok = true;
         memset(f, 0, sizeof *f);
         f->w = (uint8_t)w;
         f->h = (uint8_t)h;
         const char *p = s + 2;
-        for (int g = 0; g < NGLYPHS && ok; g++)
+        for (int g = 0; g < NGLYPHS && ok; g++) {
+            if (!in_file(g + FONT_FIRST, old)) continue;
             for (int r = 0; r < h && ok; r++)
                 for (int k = 0; k < row_chars(w); k++, p++) {
                     int v = b64(*p);
@@ -518,6 +533,10 @@ static bool parse_font(const char *path, Font *f, char *err, int errlen) {
                     for (int b = 0; b < 6; b++)              /* the character's top bit is its leftmost pixel */
                         if ((v & (32 >> b)) && k * 6 + b < w) f->g[g][r] |= 1u << (k * 6 + b);
                 }
+        }
+        if (old) font_swap_case(f);                  /* its capitals to a-z, where letters are kept */
+        else for (int c = 'a'; c <= 'z'; c++)        /* a letter is drawn from one case's slot: fill both */
+            memcpy(f->g[c - 32 - FONT_FIRST], f->g[c - FONT_FIRST], sizeof f->g[0]);
     }
     free(s);
     return ok;
@@ -528,12 +547,14 @@ static bool write_font(const char *path, const Font *f, char *err, int errlen) {
     FILE *out = save_begin(path, tmp, sizeof tmp, err, errlen);
     if (!out) return false;
     fprintf(out, "%c%c\n", ge_pixel_chars[f->w - 1], ge_pixel_chars[f->h - 1]);
-    for (int g = 0; g < NGLYPHS; g++) {
+    for (int c = FONT_FIRST; c < FONT_FIRST + NGLYPHS; c++) {
+        if (!in_file(c, false)) continue;
+        const uint32_t *g = f->g[font_slot(c)];
         for (int r = 0; r < f->h; r++)
             for (int k = 0; k < row_chars(f->w); k++) {
                 int v = 0;
                 for (int b = 0; b < 6; b++)
-                    if (k * 6 + b < f->w && (f->g[g][r] >> (k * 6 + b) & 1)) v |= 32 >> b;
+                    if (k * 6 + b < f->w && (g[r] >> (k * 6 + b) & 1)) v |= 32 >> b;
                 fputc(ge_pixel_chars[v], out);
             }
         fputc('\n', out);
@@ -691,7 +712,7 @@ Doc *doc_open(int kind, const char *name, char *err, int errlen) {
         cart_file(rel, path, sizeof path);
         if (is_file(path)) legacy = rel;
     }
-    if (!legacy && !is_file(path) && legacy_file[kind] && !strcmp(name, res_default[kind])) {   /* an old cart: tiles.txt ... */
+    if (!legacy && !is_file(path) && legacy_file[kind] && !strcmp(name, res_old_default[kind])) {   /* an old cart: tiles.txt ... */
         snprintf(path, sizeof path, "%s/%s", cart.dir, legacy_file[kind]);
         if (is_file(path)) legacy = legacy_file[kind];
     }
@@ -727,6 +748,7 @@ bool docs_load_defaults(char *err, int errlen) {
     for (int k = 0; k < NRES; k++) {
         char e[512];
         Doc *d = doc_open(k, res_default[k], e, sizeof e);
+        if (!d && !strncmp(e, "no ", 3)) d = doc_open(k, res_old_default[k], e, sizeof e);   /* an older cart */
         if (d) {
             if (d->legacy[0] && !opt.player)
                 fprintf(stderr, "gooberengine: read the old %s; SAVE writes it as %s/%s%s\n", d->legacy, res_dir[k], d->name, res_ext[k]);
@@ -741,6 +763,7 @@ Doc *doc_active(int kind) {
     if (cart.active[kind]) return cart.active[kind];
     char err[256];
     Doc *d = doc_find(kind, res_default[kind]);
+    if (!d) d = doc_find(kind, res_old_default[kind]);
     if (!d) {          /* no default-named file: the cart's first one, else an empty one (not on disk yet) */
         const char *names[MAX_DOCS * 2];
         int n = docs_list(kind, names, MAX_DOCS * 2);
@@ -940,7 +963,7 @@ static void rt_point(int kind) {
     }
 }
 
-/* every slot the cart fills by itself (the file tree's numbers, cart.txt's
+/* every slot the cart fills by itself (the file tree's numbers, header.txt's
  * slot lines) gets its file; slot 0 is never empty, so there's something to draw on */
 void rt_begin(void) {
     rt_end();
