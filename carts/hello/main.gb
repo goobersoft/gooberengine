@@ -2,7 +2,7 @@
 ' Arrow keys (or a game pad) move the blob. Z / Space changes its color.
 strict
 
-local x:float = SCREEN_W / 2, y:float = 150
+local x:fixed = SCREEN_W / 2, y:fixed = 150
 local col:int = COL_YELLOW
 local t:int
 
@@ -29,7 +29,7 @@ repeat
 
     ' a wobbly ring of dots
     for local a:int = 0 to 359 step 15
-        local r:float = 40 + sin(a * 3 + t * 4) * 6
+        local r:fixed = 40 + sin(a * 3 + t * 4) * 6
         plot(300 + cos(a + t) * r, 140 + sin(a + t) * r, rgb(3, (a / 90) mod 4, 2))
     next
 

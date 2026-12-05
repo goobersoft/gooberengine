@@ -128,7 +128,7 @@ To switch between the code, tile, map, sound, music and font editors, pick a fil
 
 F1 opens the manual inside the console, from anywhere. Its pages cover the console, its editors, the GooberBASIC language and every command.
 
-- **In the code editor**, F1 opens the page for the word under the cursor (or just before it): a keyword (`if`, `eachin`), a type (`float`, `string`), a command (`rect_fill`, `left$`), or a constant (`KEY_SPACE`, `COL_RED`). On a number, a string, a comment or an operator it opens the page about those. For a name the console doesn't know (one of the cart's own), it says so and shows the pages whose names are close.
+- **In the code editor**, F1 opens the page for the word under the cursor (or just before it): a keyword (`if`, `eachin`), a type (`fixed`, `string`), a command (`rect_fill`, `left$`), or a constant (`KEY_SPACE`, `COL_RED`). On a number, a string, a comment or an operator it opens the page about those. For a name the console doesn't know (one of the cart's own), it says so and shows the pages whose names are close.
 - **In the shell**, F1 opens the index of every page. With a command typed (`load`, `export` …), the index is narrowed to the names that hold it, the command first, so Enter opens its page. Esc goes straight back to the prompt. `HELP word` opens a word's page.
 - **In the other editors**, F1 opens that editor's page, with its keys.
 

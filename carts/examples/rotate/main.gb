@@ -17,19 +17,19 @@
 '   tiles 3-6 ... 123-126  a 4x4 picture (40 x 40)
 strict
 
-global speed:float = 1.5
-global zoom:float = 1
-global angle:float
+global speed:fixed = 1.5
+global zoom:fixed = 1
+global angle:fixed
 global paused:int, corners:int
 
 ' draws a w x h block of tiles starting at `tile`, centred on (cx, cy),
 ' turned by `a` degrees and scaled by `scale`
-function spin_sprite(tile:int, w:int, h:int, cx:float, cy:float, a:float, scale:float)
-  local hx:float = w * TILE_SIZE * scale / 2
-  local hy:float = h * TILE_SIZE * scale / 2
+function spin_sprite(tile:int, w:int, h:int, cx:fixed, cy:fixed, a:fixed, scale:fixed)
+  local hx:fixed = w * TILE_SIZE * scale / 2
+  local hy:fixed = h * TILE_SIZE * scale / 2
   ' the sprite's own "right" (ux, uy) and "down" (vx, vy) half-edges, turned by a
-  local ux:float = cos(a) * hx, uy:float = sin(a) * hx
-  local vx:float = -sin(a) * hy, vy:float = cos(a) * hy
+  local ux:fixed = cos(a) * hx, uy:fixed = sin(a) * hx
+  local vx:fixed = -sin(a) * hy, vy:fixed = cos(a) * hy
   ' the corners in tex_quad's order: centre -/+ right -/+ down
   local px:int[4], py:int[4]
   px[0] = int(cx - ux - vx) : py[0] = int(cy - uy - vy)     ' top-left

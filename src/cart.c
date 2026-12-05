@@ -625,7 +625,7 @@ static bool write_starter(const char *dir, const char *name, bool untitled, char
             "' %s - a new GooberEngine cart\n"
             "strict\n"
             "\n"
-            "local x:float = SCREEN_W / 2, y:float = SCREEN_H / 2\n"
+            "local x:fixed = SCREEN_W / 2, y:fixed = SCREEN_H / 2\n"
             "\n"
             "repeat\n"
             "  if btn(BTN_LEFT) then x :- 2 endif\n"

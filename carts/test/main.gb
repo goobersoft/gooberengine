@@ -1,7 +1,7 @@
 ' test - a new GooberEngine cart
 strict
 
-local x:float = SCREEN_W / 2, y:float = SCREEN_H / 2
+local x:fixed = SCREEN_W / 2, y:fixed = SCREEN_H / 2
 
 repeat
     if btn(BTN_LEFT) then x :- 2 endif

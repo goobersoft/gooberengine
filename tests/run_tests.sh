@@ -196,7 +196,7 @@ edit "help: back from the first place leaves" '{ctrl+end}{enter}cls{f1}{click:10
 edit "help: follow a link"    '{ctrl+end}{enter}cls{f1}{tab}{enter}'; said "help: follow a link" '[help] clip'
 edit "help: back"             '{ctrl+end}{enter}cls{f1}{tab}{enter}{alt+left}{alt+left}y{ctrl+s}'; has "help: back" 'clsy'
 edit "help: search"           '{ctrl+end}{enter}{f1}circle_f{enter}'; said "help: search" '[help] circle, circle_fill'
-out=$($GE --headless --frames 30 --type '{f1}' 2>&1);     said "help: F1 in the shell is the index" '[help] Index: 367 names'
+out=$($GE --headless --frames 30 --type '{f1}' 2>&1);     said "help: F1 in the shell is the index" '[help] Index: 368 names'
 out=$($GE --headless --frames 30 --type 'load{f1}' 2>&1); said "help: F1 in the shell narrows to the command" 'first LOAD (shell)'
 out=$($GE --headless --frames 30 --type 'load{f1}{enter}' 2>&1); said "help: F1 in the shell, Enter" '[help] LOAD'
 out=$($GE --headless --frames 30 --type '{f1}{esc}cls{enter}help{enter}' 2>&1); said "help: Esc from the index, back to the prompt" 'RUN [name]'
@@ -221,7 +221,7 @@ printf 'indent = smart\n' > "$ST"
 # into a selection past the end of the line, which deleted past the text and broke the lines nearby
 edit "backspace after a click" '{ctrl+g}3{enter}        {click:300,35}{backspace}{backspace}{backspace}{backspace}Q{ctrl+s}'
 has "backspace after a click" 'strict'; has "backspace after a click: the line" 'Q'
-has "backspace after a click: the next line" 'local x:float = SCREEN_W / 2, y:float = SCREEN_H / 2'
+has "backspace after a click: the next line" 'local x:fixed = SCREEN_W / 2, y:fixed = SCREEN_H / 2'
 printf 'indent = none\n' > "$ST"
 edit "no indent" '{ctrl+end}{enter}  if 1{enter}x = 1{ctrl+s}'; has "no indent" 'x = 1'
 rm -f "$ST"

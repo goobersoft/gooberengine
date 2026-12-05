@@ -22,15 +22,15 @@ const CAM = 5                  ' how far the cube's centre is from the camera
 const ZSCALE = 2000            ' depth buffer units per unit of distance
 
 ' the cube's corners: x, y, z each -1 or +1 (y points down, like the screen)
-global cx:float[8], cy:float[8], cz:float[8]
+global cx:fixed[8], cy:fixed[8], cz:fixed[8]
 ' each face as 4 corner numbers, in tex_quad's order (top-left, top-right,
 ' bottom-right, bottom-left) as seen from outside the cube
 global face:int[6, 4]
 ' the corners after turning and projecting
 global sx:int[8], sy:int[8], sz:int[8]
 
-global ax:float = 20, ay:float = 30          ' angles, degrees
-global vx:float = 0.7, vy:float = 1.1        ' spin speed
+global ax:fixed = 20, ay:fixed = 30          ' angles, degrees
+global vx:fixed = 0.7, vy:fixed = 1.1        ' spin speed
 global paused:int, cull:int = true, two:int
 global faces_drawn:int
 
@@ -54,20 +54,20 @@ endfunction
 
 ' turn, place and project the corners of a cube of half-size `size`
 ' centred `ox` units to the side of the main one
-function project(rx:float, ry:float, size:float, ox:float)
-  local sa:float = sin(ry), ca:float = cos(ry)
-  local sb:float = sin(rx), cb:float = cos(rx)
+function project(rx:fixed, ry:fixed, size:fixed, ox:fixed)
+  local sa:fixed = sin(ry), ca:fixed = cos(ry)
+  local sb:fixed = sin(rx), cb:fixed = cos(rx)
   for local i:int = 0 to 7
-    local x:float = cx[i] * size, y:float = cy[i] * size, z:float = cz[i] * size
+    local x:fixed = cx[i] * size, y:fixed = cy[i] * size, z:fixed = cz[i] * size
     ' round the y axis
-    local x1:float = x * ca + z * sa
-    local z1:float = -x * sa + z * ca
+    local x1:fixed = x * ca + z * sa
+    local z1:fixed = -x * sa + z * ca
     ' round the x axis
-    local y2:float = y * cb - z1 * sb
-    local z2:float = y * sb + z1 * cb
+    local y2:fixed = y * cb - z1 * sb
+    local z2:fixed = y * sb + z1 * cb
     ' in front of the camera, then perspective
-    local zc:float = z2 + CAM
-    local px:float = x1 + ox
+    local zc:fixed = z2 + CAM
+    local px:fixed = x1 + ox
     sx[i] = int(SCREEN_W / 2 + px * F / zc)
     sy[i] = int(SCREEN_H / 2 + 6 + y2 * F / zc)
     sz[i] = int(zc * ZSCALE)                   ' lower = nearer, as the depth buffer wants

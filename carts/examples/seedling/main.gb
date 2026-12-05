@@ -20,22 +20,22 @@ const SPR_PLAYER = 16, SPR_BEETLE = 18
 const START_X = 50, START_Y = 50
 
 type t_beetle
-  field x:float, y:float, dx:float, dy:float
+  field x:fixed, y:fixed, dx:fixed, dy:fixed
 endtype
 
-global px:float, py:float, facing:int
+global px:fixed, py:fixed, facing:int
 global seeds_left:int, seeds_total:int
 global frames:int, hurt:int, won:int
 global beetles:list<t_beetle> = new list<t_beetle>
 global seed_x:int[64], seed_y:int[64]
 
-function solid:int(x:float, y:float)
+function solid:int(x:fixed, y:fixed)
   local t:int = map_tile(int(x) / TILE_SIZE, int(y) / TILE_SIZE)
   return t = T_WALL or t = T_WATER
 endfunction
 
 ' an 8x8 box at (x, y) hits a wall or water?
-function blocked:int(x:float, y:float)
+function blocked:int(x:fixed, y:fixed)
   return solid(x, y) or solid(x + 7, y) or solid(x, y + 7) or solid(x + 7, y + 7)
 endfunction
 
@@ -64,7 +64,7 @@ function new_round()
     b.x = rand(10, WORLD_W - 10) * TILE_SIZE
     b.y = rand(10, WORLD_H - 10) * TILE_SIZE
     if not blocked(b.x, b.y)
-      local a:float = rnd(0, 360)
+      local a:fixed = rnd(0, 360)
       b.dx = cos(a) * 0.8 : b.dy = sin(a) * 0.8
       add_last(beetles, b)
     endif
@@ -72,7 +72,7 @@ function new_round()
 endfunction
 
 function update_player()
-  local dx:float, dy:float
+  local dx:fixed, dy:fixed
   if btn(BTN_LEFT) then dx = -1.5 : facing = FLIP_X endif
   if btn(BTN_RIGHT) then dx = 1.5 : facing = 0 endif
   if btn(BTN_UP) then dy = -1.5 endif

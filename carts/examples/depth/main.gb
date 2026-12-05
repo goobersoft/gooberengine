@@ -16,7 +16,7 @@ const MOONS = 18
 const PLANET_R = 34
 
 global depth_on:int = true
-global tilt:float = 0.28
+global tilt:fixed = 0.28
 global order:int[MOONS * 2]           ' the order the shapes are drawn in
 
 function shuffle()
@@ -30,16 +30,16 @@ function shuffle()
 endfunction
 
 ' shape k: the first MOONS are circles on the inner ring, the rest squares on the outer one
-function draw_shape(k:int, t:float)
+function draw_shape(k:int, t:fixed)
   local outer:int = k >= MOONS
   local i:int = k mod MOONS
-  local r:float = 70 : if outer then r = 150 endif
-  local a:float = i * 360.0 / MOONS + t
+  local r:fixed = 70 : if outer then r = 150 endif
+  local a:fixed = i * 360.0 / MOONS + t
   if outer then a = -a * 0.6 + 10 endif
-  local x:float = CX + cos(a) * r
-  local y:float = CY - sin(a) * r * tilt  ' far side higher up: we look down on the rings
-  local z:float = sin(a) * r            ' > 0 behind the planet, < 0 in front of it
-  local size:float = 1 + (-z / 400.0)   ' a little bigger when nearer
+  local x:fixed = CX + cos(a) * r
+  local y:fixed = CY - sin(a) * r * tilt  ' far side higher up: we look down on the rings
+  local z:fixed = sin(a) * r            ' > 0 behind the planet, < 0 in front of it
+  local size:fixed = 1 + (-z / 400.0)   ' a little bigger when nearer
 
   if depth_on then set_depth(int(z)) else set_depth(0) endif
   if outer
@@ -57,7 +57,7 @@ dot_limit(200000)                      ' a full cls alone is 96,000 of the usual
 shuffle()
 
 repeat
-  local t:float = frame_count() * 0.8
+  local t:fixed = frame_count() * 0.8
 
   if btn_hit(BTN_A) then depth_on = not depth_on endif
   if btn_hit(BTN_B) then shuffle() endif

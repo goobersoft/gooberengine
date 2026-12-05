@@ -22,8 +22,8 @@ const BALL:int = 100               ' slots 100, 101: the ball's x, y
 
 global mode:int = NET_TCP
 global address:string = load_data("address", "127.0.0.1")
-global x:float, y:float
-global bx:float, by:float, bvx:float = 1.5, bvy:float = 1.1
+global x:fixed, y:fixed
+global bx:fixed, by:fixed, bvx:fixed = 1.5, bvy:fixed = 1.1
 global said:string[NET_MAX_PLAYERS]   ' each player's last wave...
 global said_at:int[NET_MAX_PLAYERS]   ' ...and when it came
 global colors:int[NET_MAX_PLAYERS]

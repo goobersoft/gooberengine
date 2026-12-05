@@ -22,7 +22,7 @@ const PW = 132, PH = 104            ' one panel
 const TOP = 14                      ' below the title bar
 
 global paused:int
-global t:float
+global t:fixed
 global radius:int = 24
 global set:int                      ' which colors the circles are
 global names:string[6]
@@ -54,7 +54,7 @@ function panel(mode:int, px:int, py:int)
   set_blend(mode)
   local cx:int = px + PW / 2, cy:int = py + PH / 2 + 6
   for local k:int = 0 to 2
-    local a:float = t + k * 120
+    local a:fixed = t + k * 120
     circle_fill(cx + cos(a) * 22, cy + sin(a) * 18, radius, cols[k])
   next
 

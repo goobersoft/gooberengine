@@ -380,7 +380,7 @@ In the code editor, Ctrl+/ comments or uncomments the selected lines.
 
 @ variables declarations | Variables
     local count = 0              ' an int
-    local speed# = 2.5           ' a float, by its suffix
+    local speed# = 2.5           ' a fixed, by its suffix
     local name:string = "Bob"    ' a string, by annotation
     global score:int             ' global is optional
     const MAX_ENEMIES = 50
@@ -417,7 +417,7 @@ A global variable is seen everywhere: in every function and in every file. Any n
     const NAME = value [, NAME2 = value2 ...]
 A value that can't change. Its type comes from the value. Constants are seen in every file and every function.
     const SPEED = 2, TITLE$ = "Goober"
-    const GRAVITY:float = 0.25
+    const GRAVITY:fixed = 0.25
 Built-in constants: {true}, {false}, {pi}, plus the console's: {SCREEN_W}, {COL_BLACK|COL_...}, {BTN_A|BTN_...}, {KEY_A|KEY_...}.
 
 @ dim | dim
@@ -434,7 +434,7 @@ Makes an array, like `local name:type[size]`. At the top of a file it makes a gl
 - A function without a return type returns nothing: `return value` is an error. Write `function f:int()` for one that gives a value.
 - It covers the code after it, so put it first.
     superstrict
-    local speed:float = 1.5
+    local speed:fixed = 1.5
     function alive:int(e:t_enemy)
       return e.hp > 0
     endfunction
@@ -442,29 +442,31 @@ Makes an array, like `local name:type[size]`. At the top of a file it makes a gl
 @ types annotations suffixes : | Types
 A variable's type is given by a suffix or a `:type` annotation. Without either, it's an `int`.
 - `%` or `:int`: a 32-bit integer (the default)
-- `#` or `:float`: a 32-bit float. `:double` is 64-bit.
+- `#` or `:fixed`: a number with a fraction (32.32 fixed point, see {numbers})
 - `$` or `:string`: text (see {string|strings})
 - `:byte`, `:short`, `:long` and the sized ones (`:uint8` to `:sint64`): see {numbers}
 - `:t_name`: an object of one of your {type|types}
-- `:int[]`, `:float[,]`: an {arrays|array}
+- `:int[]`, `:fixed[,]`: an {arrays|array}
 - `:list<int>`, `:list<t_enemy>`: a {list}; `:int<>` is short for `:list<int>`
 - `:int(int, string)`: a {closures|function value}
     local hp% = 3              ' suffix
     local hp:int = 3           ' annotation: the same
     local e:t_enemy = new t_enemy
 
-@ numbers int float double byte short long uint8 sint8 uint16 sint16 uint32 sint32 uint64 sint64 literals | Numbers
+@ numbers int fixed float double byte short long uint8 sint8 uint16 sint16 uint32 sint32 uint64 sint64 literals | Numbers
 - `int`: signed 32-bit, the default type. `sint32` is the same.
-- `float`: 32-bit floating point. `double`: 64-bit.
+- `fixed`: a number with a fraction, in 32.32 fixed point: whole numbers from -2147483648 to 2147483647, in steps of 2^-32 (about 0.00000000023). The same on every machine. There is no `float` or `double`.
 - `byte` / `uint8`, `short` / `uint16`, `long` / `uint64`, `uint32`, `sint8`, `sint16`, `sint64`: fixed-width integers. Storing a value that doesn't fit wraps around.
 Literals: `255`, `3.14`, `1e6`, `$FF` (hex), `%1010` (binary). Numbers too big for an int are 64-bit.
     local b:byte = 250
     b :+ 10            ' wraps: b is now 4
-    local f:float = 7 / 2    ' 3: int / int stays an int
-    local g:float = 7 / 2.0  ' 3.5
-- Math uses the wider side: anything with a float gives a float, any double a double.
-- float to integer drops the fraction (toward zero).
-- Every type name converts too: `int(x)`, `float(x)`, `byte(x)` ... and {str}.
+    local f:fixed = 7 / 2    ' 3: int / int stays an int
+    local g:fixed = 7 / 2.0  ' 3.5
+- Math uses the wider side: anything with a fixed gives a fixed. A literal with a point (`2.0`) is a fixed.
+- fixed to integer drops the fraction (toward zero).
+- A fixed that grows past the range wraps round, like an int: `50000 * 50000` already does. {distance} and {in_circle} can't overflow.
+- `1.0 / 3 * 3` is 0.99999999977: it prints as `1.0` (6 decimals at most), but `= 1` is false.
+- Every type name converts too: `int(x)`, `fixed(x)`, `byte(x)` ... and {str}.
 See also {operators}, {abs}, {floor}.
 
 @ string | Strings
@@ -480,9 +482,9 @@ Functions: {len}, {left}, {right}, {mid}, {upper}, {lower}, {trim}, {instr}, {re
 
 @ operators and or not mod shl shr sar ^ + - * / \ = < > & | Operators
 Highest first:
-- `^`: power (always a float)
+- `^`: power (always a fixed)
 - `-x`, `+x`, `~x`: minus, plus, bitwise NOT
-- `*` `/` `\` `mod` `shl` `shr` `sar`: `int / int` stays an int (7 / 2 = 3). `\` always divides to a whole int, floats too (7.5 \ 2 = 3). Dividing by 0 gives the biggest number the type holds (the smallest for a negative, 0 for 0 / 0). `mod` is the remainder. `shl` / `shr` shift bits left / right, `sar` keeps the sign.
+- `*` `/` `\` `mod` `shl` `shr` `sar`: `int / int` stays an int (7 / 2 = 3). `\` always divides to a whole int, fixed too (7.5 \ 2 = 3). Dividing by 0 gives the biggest number the type holds (the smallest for a negative, 0 for 0 / 0). `mod` is the remainder. `shl` / `shr` shift bits left / right, `sar` keeps the sign.
 - `+` `-`: `+` joins strings too
 - `&`, `|`, `~`: bitwise AND, OR, XOR
 - `=` `<>` `<` `>` `<=` `>=`: 1 if true, 0 if false
@@ -595,7 +597,7 @@ Ends the cart at once, from anywhere (inside a function too), and goes back to w
       return value
     endfunction
 A function's return type goes after its name; its parameters are like {local} declarations, and may have default values. `return` leaves the function, giving back a value. A `return` with no value has to come last in its block, since anything after it that can be a value is taken as the value to return.
-    function hypot:float(a:float, b:float)
+    function hypot:fixed(a:fixed, b:fixed)
       return sqr(a * a + b * b)
     endfunction
 
@@ -659,7 +661,7 @@ Everything a file declares is shared with every file, unless it's declared {loca
     endtype
 A type is a record of fields: data only, no methods (write functions that take the object). Make one with {new}; reach its fields with a dot.
     type t_enemy
-      field x:float, y:float
+      field x:fixed, y:fixed
       field hp:int
       field name$
     endtype
@@ -696,7 +698,7 @@ There is no `del` or `free`: an object goes once nothing refers to it (see {gc_c
     if player.target = e then player.target = null endif
 An object kept in several places (a list, a target, another object's field) stays alive while any one of them still holds it. If you can't easily find them all, mark it dead with a field instead, and have every place skip or drop dead ones:
     type t_enemy
-      field x:float, y:float
+      field x:fixed, y:fixed
       field dead:int
     endtype
 
@@ -725,7 +727,7 @@ Items count from 1.
 - `count(list)`: how many items; `count(list, value)`: how many match
 - `is_empty(list)`: 1 if there are none
 - `clear(list)`: remove them all
-`first`, `last`, `remove_first` and `remove_last` give the list's own type (`first(enemies).hp`) and stop with an error on an empty list. A variable named `count` or `first` still works. Numbers and strings are compared by value, objects by identity. Putting the wrong type in is a compile error (an int into a float list is converted). Lists can't hold null or other lists. See {eachin}.
+`first`, `last`, `remove_first` and `remove_last` give the list's own type (`first(enemies).hp`) and stop with an error on an empty list. A variable named `count` or `first` still works. Numbers and strings are compared by value, objects by identity. Putting the wrong type in is a compile error (an int into a fixed list is converted). Lists can't hold null or other lists. See {eachin}.
 
 @ arrays [ ] | Arrays
     local scores:int[10]        ' scores[0] to scores[9]
@@ -741,8 +743,8 @@ Arrays count from 0 and are checked: an index outside them is an error. They hol
     local p:list<int> = <1, 2, 3, 4, 5>  ' a list
     local w:int<> = <1, 2, 3, 4, 5>      ' a list too
 `[ ... ]` makes a new one-dimensional {arrays|array} holding the values in order, and `< ... >` a new {list}. Each time one runs it makes a new one.
-- Where the type is known (a declaration, an assignment, an argument, a return value) the values are converted to it: `local f:float[] = [1, 2, 3]` holds floats.
-- Otherwise the first value decides: `["a", "b"]` is a `string[]`. A float after whole numbers is an error there: write the first as `1.0`.
+- Where the type is known (a declaration, an assignment, an argument, a return value) the values are converted to it: `local f:fixed[] = [1, 2, 3]` holds fixed values.
+- Otherwise the first value decides: `["a", "b"]` is a `string[]`. A fixed after whole numbers is an error there: write the first as `1.0`.
 - `[]` and `<>` are empty ones, where the type is known: `local e:int[] = []`.
 - The values can be any expressions. Inside `< >` put a comparison in brackets: `<(a > b), 2>`.
 - A literal can run over several lines, one row per line:
@@ -764,8 +766,8 @@ The number of characters in a string, or of items in an array (in its first dime
 
 @ str conversions | Conversions
     str(value)
-    int(value)  float(value)  double(value)  byte(value) ...
-`str` turns a number into text. Every number type's name converts to that type: `int("42")` is 42, `int(3.9)` is 3 (it drops the fraction), `float(7)` is 7.0.
+    int(value)  fixed(value)  byte(value) ...
+`str` turns a number into text. Every number type's name converts to that type: `int("42")` is 42, `int(3.9)` is 3 (it drops the fraction), `fixed(7)` is 7.0.
 
 Most of the time this happens on its own: assigning a number to a string variable or a string to a number one converts it, and `"score: " + 10` is text. See {numbers}, {string|strings}.
 
@@ -776,11 +778,11 @@ Most of the time this happens on its own: assigning a number to a string variabl
     if not done then ... endif
     circumference = 2 * pi * r
 
-@ defdata enddata restore read_int read_float read_string data_count data | Data blocks
+@ defdata enddata restore read_int read_fixed read_string data_count data | Data blocks
     defdata NAME
       item, item, ...
     enddata
-A table of values written into the code. `restore(NAME)` points at a block, and `read_int()`, `read_float()` and `read_string()` take the values out in order.
+A table of values written into the code. `restore(NAME)` points at a block, and `read_int()`, `read_fixed()` and `read_string()` take the values out in order.
     restore(LEVEL_1)
     local w:int = read_int(), h:int = read_int()
 
@@ -850,7 +852,7 @@ To count frames, use {frame_count}.
     rnd()  rnd(max)  rnd(min, max)
     rand(max)  rand(min, max)
     seed_rnd(seed)
-- `rnd` gives a float: 0 up to 1, 0 up to max, or min up to max.
+- `rnd` gives a fixed: 0 up to 1, 0 up to max, or min up to max.
 - `rand` gives a whole number: 1 to max, or min to max, both ends included.
 - `seed_rnd` starts the numbers from a seed, so the same seed gives the same numbers again.
     dice = rand(6)
@@ -884,12 +886,12 @@ For powers use `^`: `x ^ 2` (see {operators}).
 - `floor(x)`: down to a whole number
 - `ceil(x)`: up to a whole number
 - `round(x)`: to the nearest
-They give floats; assign to an int, or use `int()`, to make it one.
+They give fixed values; assign to an int, or use `int()`, to make it one.
     cell = int(floor(px / TILE_SIZE))
 
 @ distance | distance
     distance(x1, y1, x2, y2)
-How far apart two points are, as a float.
+How far apart two points are, as a fixed.
     if distance(px, py, cx, cy) < 8 then collect() endif
 For a yes/no test, {in_circle} skips the square root.
 

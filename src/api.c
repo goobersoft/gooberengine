@@ -199,7 +199,7 @@ static Value a_set_blend(VM *vm, int argc, Value *args) {
 
 /* spray draws from the same random numbers as rnd(), so seed_rnd() repeats it */
 static NativeFn rnd_fn;
-static double spray_rng(void) { return rnd_fn(gb_vm, 0, NULL).as.f; }
+static double spray_rng(void) { return fx_to_d(rnd_fn(gb_vm, 0, NULL).as.i64); }   /* rnd() is a 32.32 fixed-point value now */
 
 static Value a_spray(VM *vm, int argc, Value *args) {
     UNUSED;
