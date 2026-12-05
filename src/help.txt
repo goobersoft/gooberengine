@@ -457,7 +457,8 @@ A variable's type is given by a suffix or a `:type` annotation. Without either, 
 - `int`: signed 32-bit, the default type. `sint32` is the same.
 - `fixed`: a number with a fraction, in 32.32 fixed point: whole numbers from -2147483648 to 2147483647, in steps of 2^-32 (about 0.00000000023). The same on every machine. There is no `float` or `double`.
 - `byte` / `uint8`, `short` / `uint16`, `long` / `uint64`, `uint32`, `sint8`, `sint16`, `sint64`: fixed-width integers. Storing a value that doesn't fit wraps around.
-Literals: `255`, `3.14`, `1e6`, `$FF` (hex), `%1010` (binary). Numbers too big for an int are 64-bit.
+Literals: `255`, `3.14`, `1e6`, `$FF` (hex), `%1010` (binary). They mean their value: up to 2147483647 an int, bigger is 64-bit (`$FFFFFFFF` is 4294967295).
+- Literals (and untyped consts) work out in 64 bits among themselves: `1 shl 40` is 1099511627776, `65536 * 65536` is 4294967296. Next to a typed value a literal takes its type, so with `a:int`, `a * 1000000000` wraps; write `sint64(a) * 1000000000`.
     local b:byte = 250
     b :+ 10            ' wraps: b is now 4
     local f:fixed = 7 / 2    ' 3: int / int stays an int
