@@ -29,7 +29,9 @@ CC      ?= cc
 CFLAGS  ?= -O2 -g
 WARN    := -std=c11 -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Wno-unused-parameter -Wno-format-truncation
 CFLAGS  += $(WARN)
-CPPFLAGS += -I$(GB)/src -Isrc
+# GB_FIXED: GooberBASIC fractions are fixed (32.32 fixed point), the same bits on every
+# machine, instead of the float / double that goober on its own uses
+CPPFLAGS += -I$(GB)/src -Isrc -DGB_FIXED
 SDL_CFLAGS := $(shell pkg-config --cflags sdl2 2>/dev/null)
 SDL_LIBS   := $(shell pkg-config --libs sdl2 2>/dev/null)
 LDLIBS  += $(SDL_LIBS) -lm
