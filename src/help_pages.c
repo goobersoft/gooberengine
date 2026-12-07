@@ -128,7 +128,7 @@ const HelpPage help_pages[] = {
     "    EXPORT FONT [file]\n"
     "`EXPORT` zips the loaded cart into `carts/NAME.zip`, or into `file` (`.zip` is added; `file.tar.gz` writes a gzipped tar). Others can `LOAD` the zip. SAVE first: EXPORT packs the files on disk.\n"
     "\n"
-    "`EXPORT LINUX`, `WINDOWS`, `WEB` or `ALL` (several may be given) makes a standalone game, written to `exports/NAME/` unless a folder is given.\n"
+    "`EXPORT LINUX`, `PI`, `WINDOWS`, `WEB` or `ALL` (several may be given) makes a standalone game, written to `exports/NAME/` unless a folder is given. `PI` (or `ARM64`) is for a Raspberry Pi with 64-bit Raspberry Pi OS; `ALL` includes it only if its runtime was built.\n"
     "\n"
     "`EXPORT FONT` writes the cart's font, as the {font-editor|font editor} has it, as a picture: `carts/CART-FONT.png`, or `file` (`.png` is added). Its 70 glyphs are 16 to a row, white on a clear background.\n"
     "\n"

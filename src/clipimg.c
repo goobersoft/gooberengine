@@ -96,10 +96,14 @@ static uint8_t *x11_png(SDL_Window *own, size_t *n) {
     if (!x11_open()) return NULL;
     Window owner = X.GetSelectionOwner(X.d, X.clipboard);
     if (owner == None) return NULL;
+#ifdef SDL_VIDEO_DRIVER_X11     /* an SDL built without X11 has no x11 member: then our window isn't an X one */
     SDL_SysWMinfo wm;
     SDL_VERSION(&wm.version);
     /* our own window has only text (and SDL can't answer while we wait here) */
     if (own && SDL_GetWindowWMInfo(own, &wm) && wm.subsystem == SDL_SYSWM_X11 && wm.info.x11.window == owner) return NULL;
+#else
+    (void)own;
+#endif
     XEvent ev;
     while (X.CheckTypedWindowEvent(X.d, X.w, PropertyNotify, &ev)) {}   /* old news */
     X.ConvertSelection(X.d, X.clipboard, X.png, X.prop, X.w, CurrentTime);
