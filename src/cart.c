@@ -151,7 +151,7 @@ static void load_meta(void) {
         if (!eq) continue;
         *eq = 0;
         char *k = trim(s), *v = trim(eq + 1);
-        if (!strcasecmp(k, "title")) snprintf(cart.title, sizeof cart.title, "%s", v);
+        if (!strcasecmp(k, "title")) { if (*v) snprintf(cart.title, sizeof cart.title, "%s", v); }   /* empty: the folder's name */
         else if (!strcasecmp(k, "author")) snprintf(cart.author, sizeof cart.author, "%s", v);
         else if (!strcasecmp(k, "version")) snprintf(cart.version, sizeof cart.version, "%s", v);
         else if (!strcasecmp(k, "slots")) cart.slots_set = true;          /* "slots = none": every slot empty */
@@ -252,6 +252,66 @@ static bool write_slots(char *err, int errlen) {
     bool ok = fclose(out) == 0 && rename(tmp, path) == 0;
     if (!ok) { remove(tmp); snprintf(err, (size_t)errlen, "could not write %s", path); }
     return ok;
+}
+
+/* TITLE / AUTHOR / VERSION and the header screen: one of header.txt's fields.
+ * Its line is rewritten where it is (comments, other keys and the slots stay
+ * as they were); a header without that line gets it before the slots. An empty
+ * title means the folder's name, as for a cart whose header has none. */
+bool cart_header_set(const char *key, const char *value, char *err, int errlen) {
+    char *field;
+    size_t size;
+    if (!strcasecmp(key, "title")) field = cart.title, size = sizeof cart.title;
+    else if (!strcasecmp(key, "author")) field = cart.author, size = sizeof cart.author;
+    else if (!strcasecmp(key, "version")) field = cart.version, size = sizeof cart.version;
+    else { snprintf(err, (size_t)errlen, "no header field '%s'", key); return false; }
+    if (!cart.loaded) { snprintf(err, (size_t)errlen, "no cart loaded"); return false; }
+    char v[256];
+    snprintf(v, sizeof v, "%s", value);
+    char *val = trim(v);
+    if (strchr(val, '\n') || strchr(val, '\r')) { snprintf(err, (size_t)errlen, "the %s is one line", key); return false; }
+    if (strlen(val) >= size) { snprintf(err, (size_t)errlen, "a %s has at most %d characters", key, (int)size - 1); return false; }
+
+    char path[PATH_MAX + 64], tmp[PATH_MAX + 80];
+    snprintf(path, sizeof path, "%s/header.txt", cart.dir);
+    snprintf(tmp, sizeof tmp, "%s/.header.txt.tmp", cart.dir);
+    FILE *in = open_header(cart.dir), *out = fopen(tmp, "w");
+    if (!out) {
+        if (in) fclose(in);
+        snprintf(err, (size_t)errlen, "could not write %s", path);
+        return false;
+    }
+    bool done = false;
+    if (in) {
+        char line[512];
+        while (fgets(line, sizeof line, in)) {
+            if (!done && is_slot_line(line)) { fprintf(out, "%s =%s%s\n", key, *val ? " " : "", val); done = true; }
+            char copy[512];
+            snprintf(copy, sizeof copy, "%s", line);
+            char *s = trim(copy), *eq = strchr(s, '=');
+            if (*s != '#' && eq) {
+                *eq = 0;
+                if (!strcasecmp(trim(s), key)) {        /* the field's line (a second one goes: load_meta would read it last) */
+                    if (!done) fprintf(out, "%s =%s%s\n", key, *val ? " " : "", val);
+                    done = true;
+                    continue;
+                }
+            }
+            fputs(line, out);
+            if (!strchr(line, '\n')) fputc('\n', out);
+        }
+        fclose(in);
+        if (!done) fprintf(out, "%s =%s%s\n", key, *val ? " " : "", val);
+    } else {                                            /* no header yet: the whole of it */
+        snprintf(field, size, "%s", val);
+        fprintf(out, "title = %s\nauthor = %s\nversion = %s\n", cart.title, cart.author, cart.version);
+        put_slots(out);
+    }
+    bool ok = fclose(out) == 0 && rename(tmp, path) == 0;
+    if (!ok) { remove(tmp); snprintf(err, (size_t)errlen, "could not write %s", path); return false; }
+    if (field == cart.title && !*val) snprintf(cart.title, sizeof cart.title, "%s", cart.name);
+    else snprintf(field, size, "%s", val);
+    return true;
 }
 
 bool cart_slot_set(int kind, const char *name, int slot, char *err, int errlen) {

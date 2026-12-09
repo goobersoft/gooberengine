@@ -109,6 +109,16 @@ cmp -s $OE/sfx.g64 "$LC/oldsound/sfx/sfx.g64" && ok || bad "old sfx.txt converts
 cmp -s $OE/music.g64 "$LC/oldsound/music/music.g64" && ok || bad "old music.txt converts exactly" "$(diff $OE/music.g64 "$LC/oldsound/music/music.g64" | head)"
 [ -f "$LC/oldsound/sfx/sfx.txt.old" ] && [ ! -f "$LC/oldsound/sfx/sfx.txt" ] && ok || bad "old sfx.txt becomes sfx.txt.old" "$(ls -R "$LC/oldsound")"
 
+# ---- the header: TITLE / AUTHOR / VERSION and the header screen rewrite only their lines ----
+cp -r tests/carts/spin "$LC/hdr" && printf '# notes\ntitle = Spin Test\nslot tiles 0 = tileset\n' > "$LC/hdr/header.txt"
+out=$(GOOBERENGINE_CARTS=$LC $GE --headless --frames 10 --exec "load hdr" --exec "title cave game" --exec "version 2" --exec 'author ""' --exec info 2>&1)
+said "TITLE sets the title" 'title   cave game'
+printf '# notes\ntitle = cave game\nversion = 2\nauthor =\nslot tiles 0 = tileset\n' | cmp -s - "$LC/hdr/header.txt" && ok || bad "TITLE keeps the other lines, new ones before the slots" "$(cat "$LC/hdr/header.txt")"
+out=$(GOOBERENGINE_CARTS=$LC $GE --headless --frames 10 --exec "load hdr" --exec 'title ""' 2>&1);  said 'TITLE "" is the folder name' 'title: hdr'
+out=$(GOOBERENGINE_CARTS=$LC $GE --headless --frames 80 --exec "load hdr" --exec header --type 'abc{down}me{esc}info{enter}' 2>&1)
+said "the header screen writes as you type" 'title   abc'
+said "the header screen moves between fields" 'author  me'
+
 # ---- the code editor, driven by scripted keys in a scratch carts folder ----
 TC=$PWD/build/tcarts
 edit() {    # edit <name> <keys>: NEW cart "t", type the keys; leaves output in $out, code in $TC/t/main.gb
@@ -208,7 +218,7 @@ edit "help: back from the first place leaves" '{ctrl+end}{enter}cls{f1}{click:10
 edit "help: follow a link"    '{ctrl+end}{enter}cls{f1}{tab}{enter}'; said "help: follow a link" '[help] clip'
 edit "help: back"             '{ctrl+end}{enter}cls{f1}{tab}{enter}{alt+left}{alt+left}y{ctrl+s}'; has "help: back" 'clsy'
 edit "help: search"           '{ctrl+end}{enter}{f1}circle_f{enter}'; said "help: search" '[help] circle, circle_fill'
-out=$($GE --headless --frames 30 --type '{f1}' 2>&1);     said "help: F1 in the shell is the index" '[help] Index: 381 names'
+out=$($GE --headless --frames 30 --type '{f1}' 2>&1);     said "help: F1 in the shell is the index" '[help] Index: 385 names'
 out=$($GE --headless --frames 30 --type 'load{f1}' 2>&1); said "help: F1 in the shell narrows to the command" 'first LOAD (shell)'
 out=$($GE --headless --frames 30 --type 'load{f1}{enter}' 2>&1); said "help: F1 in the shell, Enter" '[help] LOAD'
 out=$($GE --headless --frames 30 --type '{f1}{esc}cls{enter}help{enter}' 2>&1); said "help: Esc from the index, back to the prompt" 'RUN [name]'

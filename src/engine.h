@@ -331,6 +331,7 @@ bool carts_cd(const char *arg, char *err, size_t errn);   /* CD: move between fo
 const char *carts_subdir(void);           /* where CD is, below the carts folder: "" at the top */
 int cart_check(const char *nameOrPath);   /* compile only; prints errors; returns exit code */
 bool cart_valid_name(const char *s);      /* letters, digits, - and _ */
+bool cart_header_set(const char *key, const char *value, char *err, int errlen);   /* "title", "author" or "version": header.txt's line, written now */
 /* the slots a cart fills by itself when it runs (kind: RES_*) */
 const char *cart_slot_name(int kind, int slot);       /* NULL: nothing goes there */
 int cart_slot_of(int kind, const char *name);         /* -1: not in a slot */
@@ -456,7 +457,7 @@ char *save_load(const char *key);                          /* malloc'd, NULL if 
 const char *save_store(const char *key, const char *value);   /* "" removes; returns an error or NULL */
 
 /* ---- shell.c ---- */
-enum { MODE_SHELL, MODE_EDITOR, MODE_TILES, MODE_MAP, MODE_SOUND, MODE_MUSIC, MODE_FONT, MODE_PALETTE, MODE_SETTINGS, MODE_BROWSE, MODE_HELP };
+enum { MODE_SHELL, MODE_EDITOR, MODE_TILES, MODE_MAP, MODE_SOUND, MODE_MUSIC, MODE_FONT, MODE_PALETTE, MODE_SETTINGS, MODE_BROWSE, MODE_HELP, MODE_HEADER };
 extern int ui_mode;
 void shell_init(void);
 void shell_print(const char *s, int color);
@@ -615,6 +616,8 @@ bool settings_save(char *err, int errlen);   /* write settings.txt, and use the 
 void settings_frame(void);                /* settings_screen.c: the settings screen (F10) */
 void settings_open(void);                 /* from wherever you are; settings_frame_close() goes back there */
 void settings_frame_close(void);
+void header_frame(void);                  /* header_screen.c: the cart's title, author and version (HEADER) */
+void header_open(void);                   /* from wherever you are; Esc goes back there */
 /* postfx.c: the post-processing effects, applied when the frame is shown (screenshots stay clean) */
 int postfx_scale(int k);                  /* at k screen pixels per console pixel: the size to render the
                                            * frame at (k or a divisor of it), or 0 if no effect is on */

@@ -36,6 +36,8 @@ bool tree_open = true;
 #define MAX_ROWS 200
 #define GAP 1                           /* the separator line between one section and the next */
 #define SETTINGS_Y (SCREEN_H - ROW)     /* the settings button: the tree's bottom row */
+#define HEADER_Y (SETTINGS_Y - ROW)     /* the header button (title, author, version) above it */
+#define LIST_END (HEADER_Y - 1)         /* the files end above the buttons and their line */
 
 enum { SEC_CODE = NRES };          /* sections: the resource kinds, then code */
 static const int sec_order[] = {SEC_CODE, RES_TILES, RES_MAP, RES_SFX, RES_MUSIC, RES_FONT, RES_PAL};
@@ -297,9 +299,9 @@ static int row_at(int y) {                 /* the row under screen y, or nrows *
     }
     return nrows;
 }
-static int rows_fit(int from) {            /* how many rows from `from` fit above the settings button */
+static int rows_fit(int from) {            /* how many rows from `from` fit above the buttons */
     int n = 0, h = 0;
-    while (from + n < nrows && h + row_h(from + n) <= SETTINGS_Y - TOP) h += row_h(from + n++);
+    while (from + n < nrows && h + row_h(from + n) <= LIST_END - TOP) h += row_h(from + n++);
     return n;
 }
 
@@ -308,7 +310,7 @@ static void tree_frame(void) {
     bool over = in.mouse_x >= 0 && in.mouse_x < TREE_W;
     if (over && in.wheel) scroll -= in.wheel * 2;
     int max_scroll = nrows, h = 0;             /* the last scroll that still fills the view */
-    while (max_scroll > 0 && h + row_h(max_scroll - 1) <= SETTINGS_Y - TOP) h += row_h(--max_scroll);
+    while (max_scroll > 0 && h + row_h(max_scroll - 1) <= LIST_END - TOP) h += row_h(--max_scroll);
     if (scroll > max_scroll) scroll = max_scroll;
     if (scroll < 0) scroll = 0;
     int shown = rows_fit(scroll);
@@ -335,7 +337,7 @@ static void tree_frame(void) {
         if (!on_row) act.mode = ACT_NONE;                       /* a click elsewhere cancels */
         memset(in.mouse_hit, 0, sizeof in.mouse_hit);
     }
-    if (over && in.mouse_hit[2] && in.mouse_y >= TOP && in.mouse_y < SETTINGS_Y) {
+    if (over && in.mouse_hit[2] && in.mouse_y >= TOP && in.mouse_y < LIST_END) {
         int i = row_at(in.mouse_y);
         if (i < nrows && !rows[i].header) {
             if (in.mouse_x >= GUTTER) slot_click(&rows[i], true);
@@ -347,6 +349,9 @@ static void tree_frame(void) {
         else if (in.mouse_y >= SETTINGS_Y) {
             if (ui_mode == MODE_SETTINGS) settings_frame_close();
             else settings_open();
+        } else if (in.mouse_y >= HEADER_Y) {
+            if (ui_mode != MODE_HEADER) header_open();
+        } else if (in.mouse_y >= LIST_END) {    /* the line above the buttons */
         } else {
             int i = row_at(in.mouse_y);
             if (in.mouse_y >= TOP && i < nrows) {
@@ -425,12 +430,17 @@ static void tree_frame(void) {
         else if (on_gutter) draw_char('+', TREE_W - 8, y, COL_YELLOW);
     }
     if (scroll > 0) draw_char('^', TREE_W - 8, TOP, COL_YELLOW);
-    if (scroll + shown < nrows) draw_char('v', TREE_W - 8, SETTINGS_Y - ROW, COL_YELLOW);
-    {   /* the settings button, bottom left */
-        bool on = ui_mode == MODE_SETTINGS, hover = over && in.mouse_y >= SETTINGS_Y;
-        draw_rect(0, SETTINGS_Y, TREE_W - 1, ROW, on ? UI_RGB(1, 2, 3) : hover ? UI_RGB(0, 1, 2) : UI_RGB(0, 0, 1), true);
-        draw_line(0, SETTINGS_Y - 1, TREE_W - 2, SETTINGS_Y - 1, UI_RGB(0, 1, 2));
-        draw_text("settings", 3, SETTINGS_Y, on ? COL_BLACK : hover ? COL_YELLOW : UI_RGB(2, 3, 3));
+    if (scroll + shown < nrows) draw_char('v', TREE_W - 8, LIST_END - ROW, COL_YELLOW);
+    {   /* the header and settings buttons, bottom left */
+        static const char *const words[2] = {"header", "settings"};
+        const int ys[2] = {HEADER_Y, SETTINGS_Y}, modes[2] = {MODE_HEADER, MODE_SETTINGS};
+        draw_rect(0, LIST_END, TREE_W - 1, SCREEN_H - LIST_END, UI_RGB(0, 0, 1), true);   /* the list's last row stops here */
+        draw_line(0, LIST_END, TREE_W - 2, LIST_END, UI_RGB(0, 1, 2));
+        for (int b = 0; b < 2; b++) {
+            bool on = ui_mode == modes[b], hover = over && in.mouse_y >= ys[b] && in.mouse_y < ys[b] + ROW;
+            draw_rect(0, ys[b], TREE_W - 1, ROW, on ? UI_RGB(1, 2, 3) : hover ? UI_RGB(0, 1, 2) : UI_RGB(0, 0, 1), true);
+            draw_text(words[b], 3, ys[b], on ? COL_BLACK : hover ? COL_YELLOW : UI_RGB(2, 3, 3));
+        }
     }
     draw_line(TREE_W - 1, 0, TREE_W - 1, SCREEN_H - 1, UI_RGB(0, 1, 2));
     if (act.mode == ACT_MENU) {
@@ -471,6 +481,7 @@ static void run_editor(void) {
         case MODE_FONT: font_frame(); break;
         case MODE_PALETTE: palette_frame(); break;
         case MODE_SETTINGS: settings_frame(); break;
+        case MODE_HEADER: header_frame(); break;
         default: break;
     }
 }

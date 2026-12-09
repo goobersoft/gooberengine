@@ -126,6 +126,8 @@ For the code editor, GooberBASIC also exports two read-only lookups: `lex_is_key
 | `IMPORT file [name]` | unpack a `.zip` (or `.tar.gz`, `.tgz`, `.tar`) into a new cart folder and load it. `LOAD file.zip` does the same, named after the file |
 | `IMPORT file.png [name]` | turn a picture into the loaded cart's tileset `tiles/name.g64` (named after the file if no name is given). See [Importing pictures](#importing-pictures) |
 | `INFO` | title, author, tiles used, folder |
+| `TITLE`, `AUTHOR`, `VERSION [text]` | show the cart's title (author, version), or set it: `header.txt` is written at once. `TITLE ""` goes back to the folder's name |
+| `HEADER` | edit the title, author and version on a screen (or the **header** button at the bottom of the file tree): each change is written as you type |
 | `THEME [name]` | the editors' colors: `blue` (the default), `green`, `orange` or `grey` (`white` works too). Remembered for next time. `THEME` alone shows the one in use |
 | `SETTINGS` | open the [settings](#settings) screen (F10): theme, volume, fullscreen, window size, indent, code font, right click, effects |
 | `HELP [word]` | list the commands; with a word, open its page in the [manual](#help) (`DOCS` alone opens the contents) |

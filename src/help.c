@@ -499,6 +499,7 @@ void help_open_context(void) {
         case MODE_FONT: page = "font-editor"; break;
         case MODE_PALETTE: page = "palette-editor"; break;
         case MODE_SETTINGS: page = "settings"; break;
+        case MODE_HEADER: page = ":header"; break;
         case MODE_BROWSE: page = ":browse"; break;
         default: break;
     }

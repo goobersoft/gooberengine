@@ -100,6 +100,8 @@ static void cmd_help(void) {
         {"DOWNLOAD", "save the cart to your computer as a .zip"},
 #endif
         {"INFO", "show the loaded cart's details"},
+        {"TITLE [text]", "show or set the title (AUTHOR, VERSION too)"},
+        {"HEADER", "edit the title, author and version on a screen"},
         {"THEME [name]", "editor colors: blue green orange grey"},
         {"SETTINGS", "theme, volume, fullscreen, window size (F10)"},
         {"FOLDER", "show where carts are read from"},
@@ -514,6 +516,24 @@ static void cmd_theme(const char *arg) {
     printf_line(ui_col(COL_SKY), "theme: %s", theme_names[t]);
 }
 
+/* TITLE, AUTHOR, VERSION: alone, the cart's; with text, set it in header.txt
+ * at once (TITLE "" goes back to the folder's name, AUTHOR "" clears it) */
+static void cmd_header_field(const char *key, const char *arg) {
+    if (!cart.loaded) { shell_print("no cart loaded", COL_RED); return; }
+    const char *now = !strcmp(key, "title") ? cart.title : !strcmp(key, "author") ? cart.author : cart.version;
+    if (!*arg) {
+        if (*now) printf_line(ui_col(COL_SKY), "%s: %s", key, now);
+        else printf_line(COL_GREY, "no %s: %s text sets it", key, key);
+        return;
+    }
+    if (!strcmp(arg, "\"\"")) arg = "";
+    char err[512];
+    if (!cart_header_set(key, arg, err, sizeof err)) { shell_print(err, COL_RED); return; }
+    if (*arg) printf_line(COL_GREEN, "%s: %s", key, arg);
+    else if (!strcmp(key, "title")) printf_line(COL_GREEN, "title: %s (the folder's name)", cart.title);
+    else printf_line(COL_GREEN, "%s cleared", key);
+}
+
 void shell_exec(const char *raw) {
     char line[1024];          /* longer than the prompt: --exec and BROWSE send whole paths */
     snprintf(line, sizeof line, "%s", raw);
@@ -684,6 +704,13 @@ void shell_exec(const char *raw) {
             printf_line(COL_WHITE, "%-7s %s", res_dir[k], n ? list : "-");
         }
         shell_print(cart.untitled ? "untitled: not saved (SAVE name to keep it)" : cart.dir, COL_GREY);
+    } else if (!strcasecmp(cmd, "title") || !strcasecmp(cmd, "author") || !strcasecmp(cmd, "version")) {
+        char key[8];
+        snprintf(key, sizeof key, "%s", cmd);
+        for (char *p = key; *p; p++) *p = (char)tolower((unsigned char)*p);
+        cmd_header_field(key, arg);
+    } else if (!strcasecmp(cmd, "header")) {
+        header_open();
     } else if (!strcasecmp(cmd, "quit") || !strcasecmp(cmd, "exit") || !strcasecmp(cmd, "shutdown")) {
         if (confirm_unsaved(again, true)) shell_quit = true;
     } else if (!strcasecmp(cmd, "tiles")) {
