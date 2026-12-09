@@ -1,5 +1,6 @@
-/* Framebuffer drawing. Everything draws palette indices into fb; the
- * platform layer turns them into real colors once per frame.
+/* Framebuffer drawing. Everything draws inks (Ink, engine.h) into fb_ink,
+ * and each one's nearest color into fb; the platform layer turns them into
+ * real colors once per frame.
  * All drawing goes through the camera offset and the clip rectangle.
  *
  * The dot limit: drawing is done in software, so a cart may only plot
@@ -17,13 +18,11 @@
  * Shades and palettes: a cart draws in shades 0-255, and tile pixels are
  * shades too (tilesets are monochrome). The palette in use (pal(p), one of the
  * 16 in the palette file in use) gives 4 of the 64 colors: shades 0, 85, 170
- * and 255 are those colors exactly. A shade in between is dithered from the
- * two colors either side of it, with a 10 x 10 ordered pattern: as many of
- * the pattern's 100 pixels take the lighter color as the shade is of the way
- * from the darker one to the lighter. The pattern is the size of a tile and
- * is laid on tiles by their own pixels (so a map's tiles join up and a sprite
- * keeps its pattern as it moves), and on shapes by where they are drawn,
- * camera included (so they don't crawl when it scrolls).
+ * and 255 are those colors exactly. A shade in between is an ink of the two
+ * colors either side of it, with as many 16ths of the lighter one as the
+ * shade is of the way from the darker one to the lighter. Drawing doesn't
+ * dither: post-processing (postfx.c) does, across the window's own pixels, so
+ * a pixel's mix is finer than a console pixel and nothing crawls as it moves.
  *
  * The editors draw their own chrome in the 64 colors directly (ds.shades
  * false), and tiles in edit_pal. */
@@ -33,6 +32,7 @@
 #include <string.h>
 
 uint8_t fb[SCREEN_H][SCREEN_W];
+Ink fb_ink[SCREEN_H][SCREEN_W];
 int16_t zbuf[SCREEN_H][SCREEN_W];
 DrawState ds;
 int dot_limit = DOT_LIMIT_DEFAULT, dots_used;
@@ -78,31 +78,15 @@ const uint8_t *pal_colors(int p) {
     return pl->c[p & (NPALS - 1)];
 }
 
-/* the dither pattern: a 2 x 2 ordered pattern of 5 x 5 lattices, so its first
- * pixels are spread out over all 10 x 10 and every one of 0-99 comes once */
-static uint8_t dither_at[DITHER][DITHER];
-static void dither_init(void) {
-    static const int b2[2][2] = {{0, 2}, {3, 1}};
-    static const int rank5[5] = {0, 3, 1, 4, 2};         /* 0 2 4 1 3: each class after the one farthest from it */
-    for (int y = 0; y < DITHER; y++)
-        for (int x = 0; x < DITHER; x++) {
-            int cx = x / 2, cy = y / 2;
-            int m5 = rank5[(cx + 2 * cy) % 5] * 5 + rank5[cy];
-            dither_at[y][x] = (uint8_t)(b2[y & 1][x & 1] * 25 + m5);
-        }
-}
-
-int shade_ink(int s, int dx, int dy) {
+Ink shade_ink(int s) {
     if (s < 0) s = 0;
     if (s > SHADE_MAX) s = SHADE_MAX;
     const uint8_t *p = pal_colors(ds.pal);
     int v = s * (PAL_COLORS - 1), lo = v / SHADE_MAX, f = v % SHADE_MAX;
-    if (!f) return p[lo];
-    int level = (f * DITHER * DITHER + SHADE_MAX / 2) / SHADE_MAX;     /* of the pattern's 100 pixels, how many are lighter */
-    dx %= DITHER; dy %= DITHER;
-    if (dx < 0) dx += DITHER;
-    if (dy < 0) dy += DITHER;
-    return dither_at[dy][dx] < level ? p[lo + 1] : p[lo];
+    int lv = (f * DITHER * DITHER + SHADE_MAX / 2) / SHADE_MAX;       /* of 16 sub-pixels, how many are lighter */
+    if (!lv) return INK(p[lo], p[lo], 0);
+    if (lv == DITHER * DITHER || p[lo] == p[lo + 1]) return INK(p[lo + 1], p[lo + 1], 0);
+    return INK(p[lo], p[lo + 1], lv);
 }
 
 /* row y of the depth buffer, x0 .. x1 - 1, back to the far plane */
@@ -117,9 +101,9 @@ static inline int pen_or(int c) {
     return c & 63;
 }
 
-/* what color c (from pen_or) puts at screen (x, y) */
-static inline uint8_t ink(int c, int x, int y) {
-    return ds.shades ? (uint8_t)shade_ink(c, x + ds.cam_x, y + ds.cam_y) : (uint8_t)c;
+/* the ink color c (from pen_or) draws */
+static inline Ink ink(int c) {
+    return ds.shades ? shade_ink(c) : INK(c, c, 0);
 }
 
 void draw_reset(void) {
@@ -129,8 +113,6 @@ void draw_reset(void) {
     ds.clip_y0 = 0;
     ds.clip_x1 = view_x + view_w;
     ds.clip_y1 = SCREEN_H;
-    static bool dither_ready;
-    if (!dither_ready) { dither_init(); dither_ready = true; }
     ds.pen = COL_WHITE;
     ds.shades = false;
     ds.pal = (uint8_t)(edit_pal & (NPALS - 1));
@@ -172,9 +154,10 @@ static void fast_fill(int x0, int y0, int x1, int y1, int col) {
     if (y0 < ds.clip_y0) y0 = ds.clip_y0;
     if (x1 > ds.clip_x1) x1 = ds.clip_x1;
     if (y1 > ds.clip_y1) y1 = ds.clip_y1;
+    Ink k = ink(col);
     for (int y = y0; y < y1 && x0 < x1; y++) {
-        if (ds.shades) for (int x = x0; x < x1; x++) fb[y][x] = ink(col, x, y);
-        else memset(&fb[y][x0], col, (size_t)(x1 - x0));
+        memset(&fb[y][x0], INK_NEAR(k), (size_t)(x1 - x0));
+        for (int x = x0; x < x1; x++) fb_ink[y][x] = k;
         zfill(y, x0, x1);
     }
 }
@@ -215,11 +198,20 @@ static inline uint8_t blend(uint8_t s, uint8_t d) {
     return out;
 }
 
-/* one screen-space pixel of final color c at depth z, already clipped */
-static inline void plot(int x, int y, uint8_t c, int16_t z) {
+/* one screen-space pixel of ink k at depth z, already clipped. A blend mode
+ * blends the two inks' first colors together and their second colors together;
+ * the mix is the one drawn, or what was there if what's drawn is one color. */
+static inline void plot(int x, int y, Ink k, int16_t z) {
     if (z > zbuf[y][x]) return;       /* something nearer is there */
     if (!dots(1)) return;
-    fb[y][x] = blend(c, fb[y][x]);
+    if (ds.blend != BLEND_NORMAL) {
+        Ink d = fb_ink[y][x];
+        int lo = blend(INK_LO(k), INK_LO(d)), hi = blend(INK_HI(k), INK_HI(d));
+        int lv = INK_LV(k) ? INK_LV(k) : INK_LV(d);
+        k = lo == hi || !lv ? INK(lo, lo, 0) : INK(lo, hi, lv);
+    }
+    fb[y][x] = INK_NEAR(k);
+    fb_ink[y][x] = k;
     zbuf[y][x] = z;
 }
 
@@ -229,12 +221,12 @@ static inline bool in_clip(int x, int y) {
 
 /* screen-space pixel of color c (from pen_or), clipped */
 static inline void put(int x, int y, int c) {
-    if (in_clip(x, y)) plot(x, y, ink(c, x, y), ds.depth);
+    if (in_clip(x, y)) plot(x, y, ink(c), ds.depth);
 }
 
-/* a tile pixel: shade s at screen (x, y), dithered by the pixel's place (u, v) in its tiles */
-static inline void put_tex(int x, int y, int s, int u, int v) {
-    if (in_clip(x, y)) plot(x, y, (uint8_t)shade_ink(s, u, v), ds.depth);
+/* a tile pixel: shade s at screen (x, y) */
+static inline void put_tex(int x, int y, int s) {
+    if (in_clip(x, y)) plot(x, y, shade_ink(s), ds.depth);
 }
 
 static void hspan(int x0, int x1, int y, int c) {
@@ -243,10 +235,18 @@ static void hspan(int x0, int x1, int y, int c) {
     if (x0 < ds.clip_x0) x0 = ds.clip_x0;
     if (x1 >= ds.clip_x1) x1 = ds.clip_x1 - 1;
     if (x0 > x1) return;
-    for (int x = x0; x <= x1; x++) plot(x, y, ink(c, x, y), ds.depth);
+    Ink k = ink(c);
+    for (int x = x0; x <= x1; x++) plot(x, y, k, ds.depth);
 }
 
 void draw_plot(int x, int y, int c) { put(x - ds.cam_x, y - ds.cam_y, pen_or(c)); }
+
+void draw_shade_rect(int x, int y, int w, int h, int s) {
+    bool was = ds.shades;
+    ds.shades = true;
+    draw_rect(x, y, w, h, s, true);
+    ds.shades = was;
+}
 
 int draw_pixel(int x, int y) {
     x -= ds.cam_x;
@@ -369,7 +369,7 @@ static void blit_tile(int n, int sx, int sy, int flags) {
         for (int i = 0; i < TILE; i++) {
             int tx = (flags & 1) ? TILE - 1 - i : i;
             TilePx c = t[ty * TILE + tx];
-            if (c != CLEAR) put_tex(sx + i, sy + j, c, tx, ty);
+            if (c != CLEAR) put_tex(sx + i, sy + j, c);
         }
     }
 }
@@ -416,7 +416,7 @@ void draw_sprite_ex(int n, int x, int y, int tw, int th, int dw, int dh, int fla
             int tile = row + u / TILE;
             if (tile < 0 || tile >= NTILES) continue;
             TilePx c = cur_tiles->t[tile][py + u % TILE];
-            if (c != CLEAR) put_tex(x + i, y + j, c, u, v);
+            if (c != CLEAR) put_tex(x + i, y + j, c);
         }
     }
 }
@@ -557,7 +557,7 @@ void draw_tex_quad(const int px[4], const int py[4], const int *z, int n, int w,
                 double r = floor(depth + 0.5);
                 dz = (int16_t)(r < INT16_MIN ? INT16_MIN : r > INT16_MAX ? INT16_MAX : r);
             }
-            plot(x, y, (uint8_t)shade_ink(c, tx, ty), dz);
+            plot(x, y, shade_ink(c), dz);
         }
     }
 }

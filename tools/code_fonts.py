@@ -19,9 +19,10 @@ One more is a .g64 font (res.c's format), made in the font editor:
     large   bold 5 x 6 letters in 6 x 10 cells, carts/font2/fonts/font-0.g64
 
 It also takes the editors' top-bar icons (ui_icons, drawn by ui_draw_tabs in
-shell.c): 10 x 10 each, from tile (14,4) to (25,4), in the order shell, code,
-tiles, map, sound, music, font (the tabs), then save, save all, run, then the
-"more" mark of cut-off bar text (ui_bar_text) and the file tree's button. Each pixel becomes a character: '.' clear,
+shell.c): 10 x 10 each, in the order shell, code, tiles, map, sound, music,
+font (tiles (14,4) to (20,4)), palette (tile (26,4)) -- the tabs -- then save,
+save all, run, the "more" mark of cut-off bar text (ui_bar_text) and the file
+tree's button (tiles (21,4) to (25,4)). Each pixel becomes a character: '.' clear,
 '+' the button (grey), '#' the picture (white), 'o' its shadow (black).
 """
 import os
@@ -64,14 +65,13 @@ def g64(path):
         rows[c - 32] = list(rows[c])
     return w, h, rows
 
-ICONS = (140, 40, 12)    # sheet x, y, count
+ICONS = [(x, 4) for x in range(14, 21)] + [(26, 4)] + [(x, 4) for x in range(21, 26)]   # sheet tiles, in ui_icons order
 ICON_CHARS = {(85, 85, 85, 255): "+", (255, 255, 255, 255): "#", (0, 0, 0, 255): "o"}
 
 
 def icons(im):
-    x0, y0, n = ICONS
-    return [["".join(ICON_CHARS.get(im.getpixel((x0 + i * 10 + x, y0 + y)), ".") for x in range(10))
-             for y in range(10)] for i in range(n)]
+    return [["".join(ICON_CHARS.get(im.getpixel((tx * 10 + x, ty * 10 + y)), ".") for x in range(10))
+             for y in range(10)] for tx, ty in ICONS]
 
 
 def glyphs(im, x0, y0, sw, sh, iw, ih, cw, ch, ox, oy):

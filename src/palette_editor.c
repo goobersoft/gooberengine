@@ -2,7 +2,7 @@
  *
  *   +------------------------------------+------------------+
  *   | 0  [ ][ ][ ][ ]  ramp 0 .. 255     | the 64 colors    |
- *   | 1  [ ][ ][ ][ ]  ramp              | (8 x 8)          |
+ *   | 1  [ ][ ][ ][ ]  ramp              | (2 x 4 by 8)     |
  *   | ...                                |                  |
  *   | 15 [ ][ ][ ][ ]  ramp              | the chosen color |
  *   +------------------------------------+------------------+
@@ -12,8 +12,8 @@
  * between are dithered from the two either side: each palette's ramp shows
  * all 256 shades as a cart would draw them.
  *
- * Click one of a palette's 4 colors to choose it, then a color in the 8 x 8
- * grid to put there (or move with the arrows and set it with Enter on the
+ * Click one of a palette's 4 colors to choose it, then a color in the grid
+ * (two columns of 4: red 0-1 left, 2-3 right, green down, blue across) to put there (or move with the arrows and set it with Enter on the
  * grid's highlighted color: Shift+arrows move that). The palette chosen is
  * also the one the tile and map editors show tiles in.
  *
@@ -38,6 +38,16 @@
 #define CELL 13                       /* the 64 colors' grid */
 #define GRID_N 8
 #define GRID_W (GRID_N * CELL)
+#define GRID_GAP 3                    /* between the grid's two columns of 4 */
+#define GRID_WX (GRID_W + GRID_GAP)
+
+/* Color c is r << 4 | g << 2 | b. The grid is two columns 4 colors wide:
+ * red 0 and 1 down the left, 2 and 3 down the right, each red a 4 x 4 block
+ * of green (down) by blue (across). Cell (x, y) is 0-7 each way. */
+static int cell_color(int x, int y) { return ((x / 4) * 2 + y / 4) << 4 | (y % 4) << 2 | x % 4; }
+static int color_cx(int c) { return ((c >> 4) / 2) * 4 + (c & 3); }
+static int color_cy(int c) { return ((c >> 4) % 2) * 4 + ((c >> 2) & 3); }
+static int cell_px(int x) { return x * CELL + (x >= 4 ? GRID_GAP : 0); }
 #define MAX_UNDO 64
 
 #define P (cur_pal)
@@ -67,7 +77,7 @@ static void status(int color, const char *fmt, ...) {
 }
 
 /* where the grid of 64 colors is: at the right, or under the list if the editor is narrow */
-static int grid_x(void) { return UI_W - GRID_W - 4; }
+static int grid_x(void) { return UI_W - GRID_WX - 4; }
 static int grid_y(void) { return LIST_Y; }
 static int ramp_w(void) {
     int w = grid_x() - 6 - RAMP_X;
@@ -153,7 +163,7 @@ static void key(const KeyEvent *ev) {
         }
     }
     if (shift) {                      /* the grid's highlighted color */
-        int x = E.pick % GRID_N, y = E.pick / GRID_N;
+        int x = color_cx(E.pick), y = color_cy(E.pick);
         switch (sc) {
             case SDL_SCANCODE_LEFT: x = (x + GRID_N - 1) % GRID_N; break;
             case SDL_SCANCODE_RIGHT: x = (x + 1) % GRID_N; break;
@@ -161,7 +171,7 @@ static void key(const KeyEvent *ev) {
             case SDL_SCANCODE_DOWN: y = (y + 1) % GRID_N; break;
             default: return;
         }
-        E.pick = y * GRID_N + x;
+        E.pick = cell_color(x, y);
         return;
     }
     switch (sc) {
@@ -199,8 +209,13 @@ static bool swatch_at(int *p, int *k) {
 
 static int grid_at(void) {            /* the color of the 64 under the mouse, -1 if none */
     int gx = grid_x(), gy = grid_y();
-    if (!inside(gx, gy, GRID_W, GRID_W)) return -1;
-    return ((in.mouse_y - gy) / CELL) * GRID_N + (in.mouse_x - gx) / CELL;
+    if (!inside(gx, gy, GRID_WX, GRID_W)) return -1;
+    int mx = in.mouse_x - gx;
+    if (mx >= 4 * CELL) {                          /* right of the gap, or in it */
+        if (mx < 4 * CELL + GRID_GAP) return -1;
+        mx -= GRID_GAP;
+    }
+    return cell_color(mx / CELL, (in.mouse_y - gy) / CELL);
 }
 
 static void mouse(void) {
@@ -243,7 +258,7 @@ static void draw(void) {
         ds.pal = (uint8_t)p;
         for (int i = 0; i < rw; i++) {
             int s = rw > 1 ? i * SHADE_MAX / (rw - 1) : 0;
-            for (int j = 0; j < SW_H; j++) draw_plot(RAMP_X + i, y + j, shade_ink(s, RAMP_X + i, y + j));
+            draw_shade_rect(RAMP_X + i, y, 1, SW_H, s);
         }
         if (inside(0, y, RAMP_X + rw, SW_H)) {
             int k = (in.mouse_x - SW_X) / (SW_W + 1);
@@ -261,17 +276,18 @@ static void draw(void) {
 
     /* the 64 colors */
     int gx = grid_x(), gy = grid_y();
-    draw_rect(gx - 2, gy - 2, GRID_W + 3, GRID_W + 3, UI_RGB(1, 1, 2), false);
+    for (int h = 0; h < 2; h++)
+        draw_rect(gx + cell_px(h * 4) - 2, gy - 2, 4 * CELL + 3, GRID_W + 3, UI_RGB(1, 1, 2), false);
     for (int c = 0; c < NCOLORS; c++) {
-        int x = gx + (c % GRID_N) * CELL, y = gy + (c / GRID_N) * CELL;
+        int x = gx + cell_px(color_cx(c)), y = gy + color_cy(c) * CELL;
         draw_rect(x, y, CELL - 1, CELL - 1, c, true);
         bool used = false;                         /* a dot: the chosen palette has it */
         for (int k = 0; k < PAL_COLORS; k++) used |= P->c[E.pal][k] == c;
         if (used) draw_rect(x + CELL / 2 - 2, y + CELL / 2 - 2, 3, 3, color_shade(c) > 120 ? COL_BLACK : COL_WHITE, true);
     }
     int cur = P->c[E.pal][E.idx];
-    draw_rect(gx + (cur % GRID_N) * CELL - 1, gy + (cur / GRID_N) * CELL - 1, CELL + 1, CELL + 1, COL_WHITE, false);
-    if (E.pick != cur) draw_rect(gx + (E.pick % GRID_N) * CELL - 1, gy + (E.pick / GRID_N) * CELL - 1, CELL + 1, CELL + 1, COL_YELLOW, false);
+    draw_rect(gx + cell_px(color_cx(cur)) - 1, gy + color_cy(cur) * CELL - 1, CELL + 1, CELL + 1, COL_WHITE, false);
+    if (E.pick != cur) draw_rect(gx + cell_px(color_cx(E.pick)) - 1, gy + color_cy(E.pick) * CELL - 1, CELL + 1, CELL + 1, COL_YELLOW, false);
     int hc = grid_at();
     if (hc >= 0) {
         color_name(hc, buf, sizeof buf);
@@ -283,7 +299,7 @@ static void draw(void) {
     int iy = gy + GRID_W + 4;
     snprintf(buf, sizeof buf, "pal %d shade %d", E.pal, E.idx * PAL_STEP);
     draw_text(buf, gx, iy, UI_RGB(2, 3, 3));
-    draw_rect(gx, iy + FONT_H + 1, GRID_W, 16, cur, true);
+    draw_rect(gx, iy + FONT_H + 1, GRID_WX, 16, cur, true);
     color_name(cur, buf, sizeof buf);
     draw_text(buf, gx, iy + FONT_H + 18, UI_RGB(1, 2, 3));
     static const char *const keys[] = {"arrows: choose", "shift+arrows, enter:", " pick a color", "^shift+</>: turn", "^C ^V del: copy"};

@@ -183,7 +183,7 @@ F10, `SETTINGS` in the shell, or the **settings** button at the bottom left of t
 
 ### Post-processing effects
 
-The **effects** line opens a second page of sliders that change how the screen is *shown*, never what is drawn: carts, `pixel()` and F12 screenshots still see the plain picture. Drag a slider, or use Up / Down and Left / Right (Shift moves by 1, Home / End jump to the ends). Esc goes back to the settings.
+The **effects** line opens a second page of sliders that change how the screen is *shown*, never what is drawn: carts and `pixel()` still see the plain picture. F12 screenshots are the finished picture, effects and all, at the window's scale. The same stage dithers [shades](#shades-and-palettes) that mix two colors, finer than a console pixel, whether effects are on or not (exported games too). Drag a slider, or use Up / Down and Left / Right (Shift moves by 1, Home / End jump to the ends). Esc goes back to the settings.
 
 | Effect | |
 |---|---|
@@ -192,9 +192,10 @@ The **effects** line opens a second page of sliders that change how the screen i
 | saturation | 0–100%: 100 is the console's own colors, 0 is grey |
 | scanlines | 0–100%: darkens the screen row under each row of console pixels (100 makes it black). There's no such row at 1×, so it needs 2× or more |
 | screen burn | 0–80%: a pixel that goes dark fades out over a few frames instead of snapping off, like phosphor |
+| bleed | 0–100%: each color smears to the right along its row, like a composite video signal, and dithered shades blend together. The trail is the same length (in console pixels) at every window size. `examples/bleed` shows it off: waterfalls of one-pixel columns that blend into see-through water |
 | reset | every effect off |
 
-Every change takes effect at once and is kept for next time in `settings.txt`, beside the save-data folder. That's `~/.local/share/gooberengine/settings.txt`, `%APPDATA%\GooberEngine\settings.txt` on Windows, the browser's storage on the web, or `$GOOBERENGINE_SETTINGS`. The file is `key = value` lines (`theme`, `volume`, `music_volume`, `sfx_volume`, `fullscreen`, `scale`, `indent`, `tile_right`, `code_font`, `fx_crt`, `fx_tint`, `fx_saturation`, `fx_scanlines`, `fx_burn`), and other lines in it are left alone. Exported games don't read it: the settings belong to the console, not to the games it makes.
+Every change takes effect at once and is kept for next time in `settings.txt`, beside the save-data folder. That's `~/.local/share/gooberengine/settings.txt`, `%APPDATA%\GooberEngine\settings.txt` on Windows, the browser's storage on the web, or `$GOOBERENGINE_SETTINGS`. The file is `key = value` lines (`theme`, `volume`, `music_volume`, `sfx_volume`, `fullscreen`, `scale`, `indent`, `tile_right`, `code_font`, `fx_crt`, `fx_tint`, `fx_saturation`, `fx_scanlines`, `fx_burn`, `fx_bleed`), and other lines in it are left alone. Exported games don't read it: the settings belong to the console, not to the games it makes.
 
 ## The file tree
 
@@ -278,7 +279,7 @@ The colors mark keywords, console and core commands, type names, constants, numb
 
 ## Tile editor
 
-`TILES` edits a tileset: 400 × 240 pixels, 960 tiles. Tiles are monochrome: each pixel is a **shade**, 0 (darkest) to 255 (lightest), or transparent. The editor shows them in one of the cart's [palettes](#shades-and-palettes) (`,` and `.` pick which), but that is only how they look: a cart can draw the same tiles in any palette. That's more than fits beside the file tree, so the editor works like a paint program:
+`TILES` edits a tileset: 400 × 240 pixels, 960 tiles. Tiles are monochrome: each pixel is a **shade**, 0 (darkest) to 255 (lightest), or transparent. The editor shows them in one of the cart's [palettes](#shades-and-palettes) (`,` and `.` pick which), but that is only how they look: a cart can draw the same tiles in any palette. As a rule, draw tiles in the palette's 4 colors (0, 85, 170, 255: `SHADE_0` to `SHADE_3`). In-between shades work, but they're meant for effects, and they don't blend exactly with other in-between shades (see Blending under [Shades and palettes](#shades-and-palettes)). That's more than fits beside the file tree, so the editor works like a paint program:
 
 - **The tileset** is where you paint. Middle-drag (or Space + drag) pans it, and the wheel zooms it (1× to 16×, starting at 6×) around the mouse.
 - **The selection:** a yellow box marks the tile being edited, or a 2×2 or 4×4 block of tiles with **Z**, for sprites bigger than one tile. Only the selection can be painted: a stroke, line, rectangle or fill stops at its edge, so the tiles around it are safe. Click outside it to select another tile; tile 0 is selected when the editor opens and when it opens another tileset. The lines between tiles aren't drawn across it, so a block reads as one picture; at 6× and above a faint pixel grid shows inside it instead.
@@ -464,13 +465,13 @@ Sound banks from before instruments held 16 drawn waves; waves 8–15 of those a
 
 ```
  0  [#][#][#][#]  ramp: the 256 shades           the 64 colors
- 1  [#][#][#][#]  ...                            (8 x 8)
+ 1  [#][#][#][#]  ...                            (2 columns of 4)
  ...
 15  [#][#][#][#]
 ```
 
 - **A palette's 4 colors** are shades 0, 85, 170 and 255; the ramp beside them shows all 256 shades as a cart draws them, dithered between the colors.
-- **Mouse:** click one of a palette's colors to choose it, then a color in the 8 × 8 grid to put it there. A right click on the grid only picks the color (for Enter).
+- **Mouse:** click one of a palette's colors to choose it, then a color in the grid to put it there. The grid is two columns 4 wide: red 0 and 1 down the left, 2 and 3 down the right, each a 4 × 4 block of green (down) by blue (across). A right click on the grid only picks the color (for Enter).
 - **Shared with the tile and map editors:** the palette chosen here is the one they show tiles in.
 - **Animation is by palette, not by color:** a cart can't change palette colors while it runs. To make lava flow or a waterfall run, give it a few palettes with the same 4 colors, each turned one step (Ctrl+Shift+← / →), and draw it in each in turn: see [Shades and palettes](#shades-and-palettes).
 
@@ -574,7 +575,7 @@ A140c365                   C-5 on wave 1 and C-3 on wave 3 fading out
 
 These are added on top of the GooberBASIC core: `print`, math, strings, lists, `rnd`, `millisecs` and the rest.
 Arguments in `[brackets]` are optional.
-A color `c` is a **shade** 0–255, drawn in the palette `pal()` picked (see [Shades and palettes](#shades-and-palettes)). If you leave it out, the pen shade is used (255 when a cart starts).
+A color `c` is a **shade** 0–255, drawn in the palette `pal()` picked (see [Shades and palettes](#shades-and-palettes)). If you leave it out, the pen is used (color 3, shade 255, when a cart starts).
 All drawing goes through `camera` and `clip`.
 
 ### Screen
@@ -582,7 +583,7 @@ All drawing goes through `camera` and `clip`.
 | Command | |
 |---|---|
 | `cls([c])` | clear the screen, or the clip rectangle if one is set (default shade 0) |
-| `pen(c)` / `color(c)` | set the default shade (`color` is another name for `pen`) |
+| `pen(c)` / `color(c)` | set the pen to `c`, a real number 0–3 along the palette's 4 colors (`1.5` is halfway between colors 1 and 2): the shade `c * 85`, used when a command's color is left out (`color` is another name for `pen`) |
 | `plot(x, y [, c])` / `pixel(x, y)` | write / read one pixel. `pixel` gives the color there (0–63, one of the console's colors; compare it with `pal_color`), not a shade |
 | `line(x1, y1, x2, y2 [, c])` | draw a line |
 | `rect(x, y, w, h [, c])` / `rect_fill(...)` | outline / filled rectangle |
@@ -609,16 +610,16 @@ Every pixel has a depth (−32768 to 32767). **Lower numbers are nearer.** A pix
 | Command | |
 |---|---|
 | `set_depth([z])` | draw at depth `z` from now on. `set_depth()` is 0 |
-| `set_blend([b])` | how drawn colors mix with the screen, per red / green / blue channel (0–3), after the palette and dither: `BLEND_NORMAL` replaces, `BLEND_ADD` adds (up to 3), `BLEND_SUB` subtracts from the screen (down to 0), `BLEND_MAX` / `BLEND_MIN` keep the higher / lower, `BLEND_XOR` XORs. `set_blend()` is `BLEND_NORMAL`. `cls()` ignores it |
+| `set_blend([b])` | how drawn colors mix with the screen, per red / green / blue channel (0–3), after the palette: `BLEND_NORMAL` replaces, `BLEND_ADD` adds (up to 3), `BLEND_SUB` subtracts from the screen (down to 0), `BLEND_MAX` / `BLEND_MIN` keep the higher / lower, `BLEND_XOR` XORs. `set_blend()` is `BLEND_NORMAL`. `cls()` ignores it |
 
 ### Shades and palettes
 
-Everything a cart draws is a **shade**, 0 (darkest) to 255 (lightest), and tiles are made of shades too. A **palette** is 4 of the 64 colors, and says what the shades look like: shades 0, 85, 170 and 255 (`SHADE_0` … `SHADE_3`) are its 4 colors. A shade in between is **dithered** between the two colors either side, with a 10 × 10 ordered pattern: the closer the shade is to the lighter color, the more of the pattern's 100 pixels take it. So 256 shades make smooth ramps and gradients out of 4 colors.
+Everything a cart draws is a **shade**, 0 (darkest) to 255 (lightest), and tiles are made of shades too. A **palette** is 4 of the 64 colors, and says what the shades look like: shades 0, 85, 170 and 255 (`SHADE_0` … `SHADE_3`) are its 4 colors. A shade in between **mixes** the two colors either side, in 16ths: the closer the shade is to the lighter color, the more of it. So 256 shades make smooth ramps and gradients out of 4 colors.
 
-- **The dither pattern** is tied to the world (screen position plus camera) for shapes, so neighbouring shapes in one shade line up and a scrolling background doesn't shimmer; for tiles it is tied to the tile's own pixels, so a sprite looks the same wherever it is drawn.
+- **Dithering is sub-pixel.** Drawing only records each pixel's two colors and mix; the window [dithers](#post-processing-effects) them as the frame is shown, with a 4 × 4 ordered pattern of its own screen pixels. At a 4× window every console pixel holds the whole pattern, so a shade looks the same wherever it is drawn: shapes line up, and sprites and scrolling backgrounds don't shimmer. Larger windows draw at 4× and scale up; at 1× the pattern is one screen pixel per console pixel. A frame with no mixed shades isn't dithered at all, so it costs nothing.
 - **16 palettes** come from the cart's palette file, `palettes/pal-0.g64` (see the [palette editor](#palette-editor)). `pal(p)` picks one for everything drawn after it; a cart starts in palette 0. Drawing the same tiles in another palette recolors them: a red and a blue enemy from one sprite, a hit flash, day and night.
 - **Palette cycling:** a cart doesn't change palette colors while it runs. Colors are animated by drawing in another palette: give the lava four palettes with the same 4 colors, each turned one step, and draw it in palette `4 + (frame_count() / 8) mod 4`. Only what is drawn in it changes. See [carts/examples/cycle](carts/examples/cycle/main.gb).
-- **Blending** (`set_blend`) works on the colors, after the palette and dither. `pixel()` reads the color too: compare it with `pal_color(p, i)`.
+- **Blending** (`set_blend`) works on the colors, after the palette: a mixed shade blends each of its two colors with the one under it and keeps its mix. Anything drawn on, or in, one of the palette's 4 colors blends exactly. A mixed shade drawn over a mixed shade is only close: the mix underneath is lost. That's why tiles are best drawn in the 4 colors, with in-between shades kept for effects. `pixel()` reads a color too, the one nearer the shade (F12 screenshots show the dither): compare it with `pal_color(p, i)`.
 - **Palette files in slots:** a cart can have more than one palette file and switch with `load_palette` / `swap_palette` (see [Slots](#slots)): a whole new set of 16 for a night level. Without a palette file a cart uses the default palettes.
 
 | Command | |
@@ -632,7 +633,7 @@ Constants: `SHADE_0` (0), `SHADE_1` (85), `SHADE_2` (170), `SHADE_3` (255), `PAL
 cls(SHADE_0)
 pal(1) : sprite(12, ex, ey)          ' the red enemy
 pal(8) : sprite(12, fx, fy)          ' the same tile, blue
-pal(0) : rect_fill(0, 200, 400, 40, 128)   ' dithered: half grey 1, half grey 2
+pal(0) : rect_fill(0, 200, 400, 40, 128)   ' dithered: half grey 1, half grey 2 (pixel() reads grey 2)
 ```
 
 ### The font
@@ -931,7 +932,8 @@ GooberEngine finds the runtimes in `$GOOBERENGINE_RUNTIMES`, then in `runtimes/`
 | `src/engine.h` | machine constants and the shared state |
 | `src/compat.h` | the few file calls that differ on Windows and in the browser |
 | `src/platform.c` | window, timing, input, sound device, screenshots (PNG) |
-| `src/video.c` | framebuffer drawing: shapes, text, tiles, map, the dot limit; the default palettes, shades and the dither |
+| `src/video.c` | framebuffer drawing: shapes, text, tiles, map, the dot limit; the default palettes, and shades as two-color mixes |
+| `src/postfx.c` | the frame on its way to the window: the sub-pixel dither and the post-processing effects |
 | `src/font.c` | the system font (drawn in the font editor: `carts/default/fonts/font.g64`, `carts/default-font.png`) |
 | `src/code_fonts.c` | the code editor's tiny, small, large and huge fonts, made from `media/mono-1.png` and `carts/font2/fonts/font-0.g64` by `tools/code_fonts.py` |
 | `src/cart.c` | folder cart loading, the sfx / music text formats and the old file formats, compile + run on the GooberBASIC VM |

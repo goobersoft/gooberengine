@@ -229,6 +229,31 @@ bool save_screenshot(const char *path) {
     return fclose(f) == 0 && ok;
 }
 
+/* F12: the finished picture, as the window shows it (effects and dithering
+ * included) at the window's scale, without the black bars around it */
+bool save_window_shot(const char *path) {
+    int k = platform_pixel_scale(), s = postfx_scale(k), r = s ? s : 1, f = k / r;
+    int rw = SCREEN_W * r, rh = SCREEN_H * r, w = rw * f, h = rh * f;
+    uint32_t *src = malloc(sizeof *src * (size_t)rw * rh);
+    uint8_t *rgba = malloc((size_t)w * h * 4);
+    bool ok = false;
+    if (src && rgba) {
+        if (s) postfx_redraw(src, rw * 4, s);
+        else
+            for (int y = 0; y < SCREEN_H; y++)
+                for (int x = 0; x < SCREEN_W; x++) src[y * SCREEN_W + x] = palette[fb[y][x] & 63];
+        for (int y = 0; y < h; y++)                 /* the renderer's last step: whole-number scaling */
+            for (int x = 0; x < w; x++) {
+                uint32_t c = src[(size_t)(y / f) * rw + x / f];
+                uint8_t *o = rgba + ((size_t)y * w + x) * 4;
+                o[0] = (uint8_t)(c >> 16); o[1] = (uint8_t)(c >> 8); o[2] = (uint8_t)c; o[3] = 255;
+            }
+        ok = png_write_rgba(path, w, h, rgba);
+    }
+    free(src); free(rgba);
+    return ok;
+}
+
 void platform_title(const char *title) { if (win) SDL_SetWindowTitle(win, title); }
 
 
@@ -491,10 +516,10 @@ static void pump(void) {
                     char path[64];
 #ifdef __EMSCRIPTEN__
                     snprintf(path, sizeof path, "/tmp/screenshot-%ld.png", frame_count);
-                    if (save_screenshot(path)) web_offer_download(path);
+                    if (save_window_shot(path)) web_offer_download(path);
 #else
                     snprintf(path, sizeof path, "screenshot-%ld.png", frame_count);
-                    if (save_screenshot(path)) fprintf(stderr, "saved %s\n", path);
+                    if (save_window_shot(path)) fprintf(stderr, "saved %s\n", path);
 #endif
                 }
                 break;

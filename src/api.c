@@ -9,7 +9,8 @@
  *
  * Color arguments are shades 0-255, drawn in the palette pal() picked: 0, 85,
  * 170 and 255 are its 4 colors, and the shades between are dithered. Where a
- * color is optional, leaving it out uses the pen (see pen()). */
+ * color is optional, leaving it out uses the pen (see pen(), which takes a real
+ * 0-3 along the palette's 4 colors, not a shade). */
 #include "engine.h"
 #include "vm.h"
 #include <SDL2/SDL.h>
@@ -51,7 +52,16 @@ static int need_shade(VM *vm, const char *what, int s) {
     if (s < 0 || s > SHADE_MAX) vm_error(vm, "%s: a shade is 0-%d, got %d", what, SHADE_MAX, s);
     return s;
 }
-static Value a_pen(VM *vm, int argc, Value *args) { UNUSED; ds.pen = (uint8_t)need_shade(vm, "pen", ARG_I(0)); RET_VOID; }
+#define ARG_R(n) (r_to_d(args[n].as.RF))
+/* pen(c): c is a real 0-3 along the palette's 4 colors (1.5 is halfway between
+ * colors 1 and 2); the pen keeps it as the nearest shade, c * 85 */
+static Value a_pen(VM *vm, int argc, Value *args) {
+    UNUSED;
+    double c = ARG_R(0);
+    if (!(c >= 0 && c <= PAL_COLORS - 1)) vm_error(vm, "pen: a color is 0-%d, got %g", PAL_COLORS - 1, c);
+    ds.pen = (uint8_t)(c * PAL_STEP + 0.5);
+    RET_VOID;
+}
 static Value a_plot(VM *vm, int argc, Value *args) { UNUSED; draw_plot(ARG_I(0), ARG_I(1), OPT_I(2, -1)); RET_VOID; }
 static Value a_pixel(VM *vm, int argc, Value *args) { UNUSED; return v_int(draw_pixel(ARG_I(0), ARG_I(1))); }
 static Value a_line(VM *vm, int argc, Value *args) {
@@ -510,8 +520,8 @@ static Value a_cart_title(VM *vm, int argc, Value *args) { UNUSED; return v_str(
 
 NativeDef gb_gfx_natives[] = {
     {"cls", 'v', "|i", a_cls},
-    {"pen", 'v', "i", a_pen},
-    {"color", 'v', "i", a_pen},     /* an alias of pen */
+    {"pen", 'v', "f", a_pen},
+    {"color", 'v', "f", a_pen},     /* an alias of pen */
     {"plot", 'v', "ii|i", a_plot},
     {"pixel", 'i', "ii", a_pixel},
     {"line", 'v', "iiii|i", a_line},

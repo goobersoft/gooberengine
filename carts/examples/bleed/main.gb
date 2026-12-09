@@ -1,0 +1,181 @@
+' bleed - waterfalls made of single-pixel columns, for the bleed effect.
+' A: waterfalls on / off.  B: pause.  Up / Down: how fast the water falls.
+'
+' TURN BLEED ON FIRST: press Esc to stop the cart, then F10 (or type
+' SETTINGS), pick "effects", and slide "bleed" up (try 50 to 70%). Esc twice
+' and run the cart again. A window size of 2x or more shows it best.
+'
+' Bleed smears every color a little to the right along its row, the way a
+' composite video signal did on an old TV. Pixel artists leaned on that:
+' a waterfall drawn as one-pixel columns with see-through gaps between them
+' looked like a sheet of half-clear water on the TV, with the scenery
+' showing through it, without any real transparency.
+'
+' Here each fall is drawn the same way: a column of water, then a column
+' that isn't drawn at all, so the sky and the glowing wisp behind really do
+' show through. Without bleed you see hard stripes. With it, the stripes melt
+' into a tinted veil, and the wisp glows through the water as it passes.
+'
+'   left fall     every 2nd column water   (the classic look)
+'   middle fall   every 3rd column water   (thinner, more see-through)
+'   right fall    every 2nd column, in shades between the water's colors:
+'                 the window dithers them, and bleed blends the dither too
+'
+' The balloon's stripes are one pixel wide as well: red and white columns
+' that bleed into pink. Screenshots (F12) and pixel() never see the bleed:
+' it happens only on the way to the window.
+'
+' The default palettes are used (no palettes file):
+'   7 water   13 lava (the wisp)   14 night (the sky)   15 earth (the cliff)
+'   1 red (the balloon)   0 greys (the words)
+strict
+
+const CLIFF_Y = 22                  ' the falls pour from under this lip
+const POOL_Y = 206                  ' and land in the pool here
+const PERIOD = 26                   ' a streak of foam every 26 pixels down a column
+
+global show_falls:int = true
+global paused:int
+global speed:fixed = 2
+global t:fixed                      ' how far the water has fallen
+global w:fixed                      ' the wisp's clock
+global phase:int[SCREEN_W]          ' each column's own offset, so the streaks don't line up
+global star_x:int[40], star_y:int[40]
+
+for local x:int = 0 to SCREEN_W - 1
+  phase[x] = rand(0, PERIOD - 1)
+next
+for local i:int = 0 to len(star_x) - 1
+  star_x[i] = rand(0, SCREEN_W - 1)
+  star_y[i] = rand(CLIFF_Y + 4, POOL_Y - 20)
+next
+
+' the night sky: a gradient of in-between shades (dithered in the window)
+function sky()
+  pal(14)
+  cls(SHADE_0)
+  for local y:int = CLIFF_Y to POOL_Y - 1 step 4
+    rect_fill_fast(0, y, SCREEN_W, 4, (y - CLIFF_Y) * 150 / (POOL_Y - CLIFF_Y))
+  next
+  for local i:int = 0 to len(star_x) - 1
+    plot(star_x[i], star_y[i], SHADE_3)
+  next
+endfunction
+
+' the glowing wisp, looping a figure eight behind the falls
+function wisp()
+  local x:fixed = SCREEN_W / 2 + cos(w) * 165
+  local y:fixed = 112 + sin(w * 2) * 48
+  pal(13)
+  circle_fill(x, y, 15, SHADE_1)
+  circle_fill(x, y, 10, SHADE_2)
+  circle_fill(x, y, 5, SHADE_3)
+  ' a short tail of sparks behind it
+  for local k:int = 1 to 5
+    local a:fixed = w - k * 6
+    circle_fill(SCREEN_W / 2 + cos(a) * 165, 112 + sin(a * 2) * 48, 5 - k, SHADE_2)
+  next
+endfunction
+
+' a balloon of one-pixel red and white stripes, drifting right
+function balloon()
+  local bx:int = int(w * 0.7) mod (SCREEN_W + 60) - 30
+  local by:int = 64 + int(sin(w * 3) * 6)
+  pal(1)
+  for local dx:int = -12 to 12
+    local h:int = int(sqrt(144 - dx * dx) * 1.2)
+    local c:int = SHADE_2
+    if dx mod 2 = 0 then c = SHADE_3 endif
+    line(bx + dx, by - h, bx + dx, by + h, c)
+  next
+  pal(15)
+  line(bx - 4, by + 14, bx - 2, by + 20, SHADE_2)
+  line(bx + 4, by + 14, bx + 2, by + 20, SHADE_2)
+  rect_fill(bx - 3, by + 20, 7, 5, SHADE_1)
+endfunction
+
+' one column of falling water: streaks of foam sliding down it.
+' lo and hi are the shades between foam: the right fall uses in-between ones.
+function column(x:int, lo:int, hi:int)
+  local off:int = (phase[x] + int(t)) mod PERIOD
+  local y:int = CLIFF_Y - PERIOD + off      ' grows with t: the streaks slide down
+  while y < POOL_Y
+    line(x, max(y, CLIFF_Y), x, min(y + 2, POOL_Y - 1), SHADE_3)          ' foam
+    line(x, max(y + 3, CLIFF_Y), x, min(y + 11, POOL_Y - 1), hi)          ' bright water
+    line(x, max(y + 12, CLIFF_Y), x, min(y + PERIOD - 1, POOL_Y - 1), lo) ' deep water
+    y :+ PERIOD
+  wend
+endfunction
+
+' a fall from x0 to x1: water in every `every`th column, nothing in the rest
+function fall(x0:int, x1:int, every:int, lo:int, hi:int)
+  pal(7)
+  for local x:int = x0 to x1
+    if (x - x0) mod every = 0 then column(x, lo, hi) endif
+  next
+  ' the foam where it lands, every column (the splash is solid)
+  spray(x0 - 3, POOL_Y - 4, x1 - x0 + 7, 8, (x1 - x0) / 2, SHADE_3)
+endfunction
+
+function cliff()
+  pal(15)
+  rect_fill(0, 10, SCREEN_W, CLIFF_Y - 10, SHADE_1)
+  for local x:int = 0 to SCREEN_W - 1 step 6
+    rect_fill(x, CLIFF_Y - 2, 4, 2 + (x / 6) mod 3, SHADE_2)   ' a ragged lip
+  next
+  ' the water on top of the cliff, running to each fall
+  pal(7)
+  rect_fill(36, 14, 98, 6, SHADE_2)
+  rect_fill(156, 14, 98, 6, SHADE_2)
+  rect_fill(276, 14, 98, 6, SHADE_2)
+endfunction
+
+function pool()
+  pal(7)
+  rect_fill(0, POOL_Y, SCREEN_W, SCREEN_H - POOL_Y, SHADE_1)
+  ' ripples: short one-pixel dashes, so they bleed into streaks
+  for local y:int = POOL_Y + 3 to SCREEN_H - 14 step 4
+    for local x:int = 0 to SCREEN_W - 1 step 16
+      local rx:int = (x + int(t * 0.5) + y * 7) mod SCREEN_W
+      line(rx, y, rx + 3, y, SHADE_2)
+    next
+  next
+endfunction
+
+function labels()
+  pal(0)
+  rect_fill_fast(0, 0, SCREEN_W, 10, SHADE_0)
+  text("bleed: Esc, F10, effects, bleed 50-70%", 4, 1, SHADE_3)
+  rect_fill_fast(0, SCREEN_H - 11, SCREEN_W, 11, SHADE_0)
+  text("A falls  B pause  Up/Down speed", 4, SCREEN_H - 10, SHADE_2)
+  ' under each fall, centred
+  text("1 in 2", 85 - text_width("1 in 2") / 2, POOL_Y + 10, SHADE_3)
+  text("1 in 3", 205 - text_width("1 in 3") / 2, POOL_Y + 10, SHADE_3)
+  text("shades", 325 - text_width("shades") / 2, POOL_Y + 10, SHADE_3)
+endfunction
+
+dot_limit(250000)                   ' the sky alone is a full screen of dots
+
+repeat
+  if btn_hit(BTN_A) then show_falls = not show_falls endif
+  if btn_hit(BTN_B) then paused = not paused endif
+  if btn(BTN_UP) then speed = min(6, speed + 0.1) endif
+  if btn(BTN_DOWN) then speed = max(0.2, speed - 0.1) endif
+  if not paused
+    t :+ speed
+    w :+ 0.8
+  endif
+
+  sky()
+  wisp()
+  balloon()
+  if show_falls
+    fall(40, 130, 2, SHADE_1, SHADE_2)
+    fall(160, 250, 3, SHADE_1, SHADE_2)
+    fall(280, 370, 2, 120, 200)
+  endif
+  cliff()
+  pool()
+  labels()
+  flip()
+forever

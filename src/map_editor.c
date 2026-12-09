@@ -539,15 +539,15 @@ static void draw_cell_tile(int t, int sx, int sy, int size) {
         case 20:
             for (int j = 0; j < TILE; j++)
                 for (int i = 0; i < TILE; i++)
-                    if (px[j * TILE + i] != CLEAR) draw_rect(sx + i * 2, sy + j * 2, 2, 2, shade_ink(px[j * TILE + i], i, j), true);
+                    if (px[j * TILE + i] != CLEAR) draw_shade_rect(sx + i * 2, sy + j * 2, 2, 2, px[j * TILE + i]);
             break;
         case 5:
             for (int j = 0; j < 5; j++)
                 for (int i = 0; i < 5; i++)
-                    if (px[j * 2 * TILE + i * 2] != CLEAR) draw_plot(sx + i, sy + j, shade_ink(px[j * 2 * TILE + i * 2], i * 2, j * 2));
+                    if (px[j * 2 * TILE + i * 2] != CLEAR) draw_shade_rect(sx + i, sy + j, 1, 1, px[j * 2 * TILE + i * 2]);
             break;
         default:
-            if (rep[t] >= 0) draw_rect(sx, sy, size, size, shade_ink(rep[t], 0, 0), true);
+            if (rep[t] >= 0) draw_shade_rect(sx, sy, size, size, rep[t]);
     }
 }
 

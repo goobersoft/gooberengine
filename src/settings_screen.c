@@ -27,6 +27,7 @@
  *   saturation   [################] 100%
  *   scanlines    [######----------]  35%
  *   screen burn  [####------------]  20%
+ *   bleed        [#####-----------]  30%
  *   reset        all effects off */
 #include "engine.h"
 #include <SDL2/SDL_scancode.h>
@@ -57,11 +58,11 @@ static const char *const hints[NSET] = {
     "the code editor's font (Ctrl + wheel there too)",
     "the shell's and editors' letters (not games')",
     "the tile editor's right button: pick a color up, or draw with color B",
-    "CRT bend, tint, saturation, scanlines, burn",
+    "CRT bend, tint, saturation, scanlines, burn, bleed",
 };
 
 /* the effects page */
-enum { F_CRT, F_TINT, F_SAT, F_SCAN, F_BURN, F_RESET, NFXROWS };
+enum { F_CRT, F_TINT, F_SAT, F_SCAN, F_BURN, F_BLEED, F_RESET, NFXROWS };
 #define NSLIDERS F_RESET
 #define SLIDER_W 160
 static const struct { const char *label, *unit, *hint; int max, step; bool wrap; } fx[NSLIDERS] = {
@@ -70,6 +71,7 @@ static const struct { const char *label, *unit, *hint; int max, step; bool wrap;
     {"saturation", "%", "0 is grey, 100 the console's own colors", 100, 5, false},
     {"scanlines", "%", "darkens the gap between rows (not at 1x)", 100, 5, false},
     {"screen burn", "%", "lit pixels fade out instead of snapping off", FX_BURN_MAX, 5, false},
+    {"bleed", "%", "colors smear to the right, like a composite signal", 100, 5, false},
 };
 static const char *const reset_hint = "turn every effect off";
 
@@ -80,6 +82,7 @@ static int *fx_val(int r) {
         case F_SAT: return &settings.fx_saturation;
         case F_SCAN: return &settings.fx_scanlines;
         case F_BURN: return &settings.fx_burn;
+        case F_BLEED: return &settings.fx_bleed;
         default: return NULL;
     }
 }
@@ -204,7 +207,7 @@ static bool fx_set(int r, int n) {
 }
 
 static void fx_reset_all(void) {
-    settings.fx_crt = settings.fx_tint = settings.fx_scanlines = settings.fx_burn = 0;
+    settings.fx_crt = settings.fx_tint = settings.fx_scanlines = settings.fx_burn = settings.fx_bleed = 0;
     settings.fx_saturation = 100;
     postfx_reset();
     save();

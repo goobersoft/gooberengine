@@ -845,11 +845,8 @@ static void mouse(void) {
 
 #define checker draw_checker        /* transparent: pink checks, 5 screen pixels */
 
-/* a box of shade c, dithered as it would be drawn there, in the palette shown */
-static void shade_box(int x, int y, int w, int h, int c) {
-    for (int j = 0; j < h; j++)
-        for (int i = 0; i < w; i++) draw_plot(x + i, y + j, shade_ink(c, x + i, y + j));
-}
+/* a box of shade c in the palette shown, dithered as a cart's would be */
+static void shade_box(int x, int y, int w, int h, int c) { draw_shade_rect(x, y, w, h, c); }
 
 static void swatch(int x, int y, int w, int h, int c) {
     if (c == CLEAR) checker(x, y, w, h);
@@ -880,9 +877,7 @@ static void draw_background(int *hx, int *hy) {
             TilePx c = TS->t[(py / TILE) * SHEET_COLS + px / TILE][(py % TILE) * TILE + px % TILE];
             int sx = T.ox + px * z, sy = T.oy + py * z;
             if (c == CLEAR) { checker(sx, sy, z, z); continue; }
-            int ink = shade_ink(c, px, py);          /* dithered by the pixel's place in its tile, as a cart draws it */
-            if (z == 1) draw_plot(sx, sy, ink);
-            else draw_rect(sx, sy, z, z, ink, true);
+            draw_shade_rect(sx, sy, z, z, c);
         }
     int scol = T.sel % SHEET_COLS, srow = T.sel / SHEET_COLS, nw = bpw(), nh = bph(), btw = nw * z, bth = nh * z;
     int bx0 = T.ox + scol * TILE * z, by0 = T.oy + srow * TILE * z;
@@ -952,7 +947,7 @@ static void draw_preview(void) {
         for (int x = 0; x < nw; x++) {
             int c = bget(x, y);
             if (c == CLEAR) checker(cx + x * s, cy + y * s, s, s);
-            else draw_rect(cx + x * s, cy + y * s, s, s, shade_ink(c, x, y), true);
+            else draw_shade_rect(cx + x * s, cy + y * s, s, s, c);
         }
     if (T.top == W_TILE && in_win(W_TILE) && !in_min_box(W_TILE)) T.hint = "preview: paint on the tileset, in the yellow box";
     /* the resize grip */

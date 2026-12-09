@@ -5,7 +5,7 @@
  *   colors  64 fixed colors, 6-bit RGB (2 bits each of red, green, blue)
  *   palettes a palette file holds 16 palettes of 4 of those colors; pal(p) picks one
  *   shades   drawing is in shades 0-255: 0, 85, 170, 255 are a palette's 4 colors,
- *            the shades between are dithered from the two colors either side
+ *            the shades between mix the two colors either side, dithered when shown
  *   tiles    a tileset is a 400 x 240 sheet: 960 tiles of 10 x 10 pixels, 40 per row,
  *            each pixel a shade or transparent (tilesets are monochrome)
  *   maps     1-10 screens (40 x 24 cells) each way, one tile number per cell
@@ -58,7 +58,7 @@ const char *ge_version(void);      /* version.c: the compile date, YYYY-MM-DD */
 #define NPALS 16              /* a palette file: 16 palettes ... */
 #define PAL_COLORS 4          /* ... of 4 colors each: shades 0, 85, 170 and 255 */
 #define PAL_STEP (SHADE_MAX / (PAL_COLORS - 1))   /* 85: the shades that are a palette's own colors */
-#define DITHER 10             /* the dither pattern repeats every 10 x 10 pixels, like a tile */
+#define DITHER 4              /* shades are dithered in a 4 x 4 pattern of the window's own pixels: 17 steps between two colors */
 #define FPS 60
 
 /* the pad: a d-pad, three buttons A B C, and Start */
@@ -194,10 +194,21 @@ typedef struct {
 extern Cart cart;
 
 /* ---- video.c: framebuffer and drawing ---- */
-extern uint8_t fb[SCREEN_H][SCREEN_W];
+/* An ink is what a pixel holds: two of the 64 colors and how much of the
+ * second, in 16ths (level 0: the first alone). Shades between a palette's
+ * colors are inks of the two either side; post-processing dithers them across
+ * the window's pixels, so the mix is finer than a console pixel. */
+typedef uint16_t Ink;
+#define INK(lo, hi, lv) ((Ink)((lo) | (hi) << 6 | (lv) << 12))
+#define INK_LO(k) ((k) & 63)
+#define INK_HI(k) ((k) >> 6 & 63)
+#define INK_LV(k) ((k) >> 12)
+#define INK_NEAR(k) ((uint8_t)(INK_LV(k) * 2 >= DITHER * DITHER ? INK_HI(k) : INK_LO(k)))   /* the one color nearest it */
+extern uint8_t fb[SCREEN_H][SCREEN_W];    /* each pixel's nearest color: what pixel() and --shot see */
+extern Ink fb_ink[SCREEN_H][SCREEN_W];    /* each pixel's ink: what the window shows */
 extern const uint32_t palette[NCOLORS];   /* 0xRRGGBB: a pixel of fb is one of these 64 colors */
 int color_shade(int c);              /* how bright color c is, as a shade 0-255 (old colored tiles become these) */
-int shade_ink(int s, int dx, int dy);   /* the color shade s comes out as in palette ds.pal, at dither position dx, dy */
+Ink shade_ink(int s);                /* the ink shade s comes out as in palette ds.pal */
 const uint8_t *pal_colors(int p);    /* palette p's 4 colors, from cur_pal (or the default palettes) */
 extern int edit_pal;                 /* the palette the editors show tiles in (the palette editor's choice) */
 
@@ -232,6 +243,7 @@ int draw_pixel(int x, int y);
 void draw_line(int x0, int y0, int x1, int y1, int c);
 void draw_rect(int x, int y, int w, int h, int c, bool fill);
 void draw_rect_fill_fast(int x, int y, int w, int h, int c);
+void draw_shade_rect(int x, int y, int w, int h, int s);   /* a filled box of shade s in palette ds.pal, for the editors */
 void draw_checker(int x, int y, int w, int h);   /* editors' transparent backdrop */
 void draw_circle(int cx, int cy, int r, int c, bool fill);
 int draw_char(int ch, int x, int y, int c);
@@ -312,6 +324,7 @@ void cart_poll_stop(void);        /* api.c: the VM's loop hook, stops the cart o
 int platform_frame_load(void);    /* % of this frame's time used so far */
 void input_consume(void);         /* forget this frame's key presses (after a cart returns) */
 bool save_screenshot(const char *path);
+bool save_window_shot(const char *path);   /* what the window shows: effects, dither, scale */
 void platform_title(const char *title);
 void platform_set_fullscreen(bool on);
 bool platform_fullscreen(void);
@@ -593,6 +606,7 @@ typedef struct {
     int fx_saturation;                      /* 0-100: 0 is grey, 100 the console's own colors */
     int fx_scanlines;                       /* 0-100: 100 makes every scanline gap black (not at 1x) */
     int fx_burn;                            /* 0-FX_BURN_MAX: how slowly lit pixels fade out */
+    int fx_bleed;                           /* 0-100: how far each color smears to the right */
 } Settings;
 #define FX_BURN_MAX 80
 enum { INDENT_SMART, INDENT_AUTO, INDENT_NONE, NINDENTS };
@@ -618,10 +632,11 @@ void settings_open(void);                 /* from wherever you are; settings_fra
 void settings_frame_close(void);
 void header_frame(void);                  /* header_screen.c: the cart's title, author and version (HEADER) */
 void header_open(void);                   /* from wherever you are; Esc goes back there */
-/* postfx.c: the post-processing effects, applied when the frame is shown (screenshots stay clean) */
+/* postfx.c: the post-processing effects, applied when the frame is shown (and in F12 screenshots) */
 int postfx_scale(int k);                  /* at k screen pixels per console pixel: the size to render the
                                            * frame at (k or a divisor of it), or 0 if no effect is on */
 void postfx_render(uint32_t *out, int pitch, int s);   /* the frame at s x the screen, ARGB, pitch in bytes */
+void postfx_redraw(uint32_t *out, int pitch, int s);   /* the last frame again, without a new burn step */
 void postfx_map_mouse(int *x, int *y);    /* the console pixel under a pointer on the bent screen */
 void postfx_reset(void);                  /* forget the burn-in (a new picture) */
 int platform_pixel_scale(void);           /* screen pixels per console pixel right now */

@@ -1,17 +1,26 @@
 /* Post-processing: what happens to a finished frame on its way to the window.
- * Nothing here changes fb, so screenshots, carts and tests see the real
- * picture; only the window shows the effects (settings.fx_*).
+ * Nothing here changes fb, so carts, tests and --shot see the real picture
+ * (each pixel's nearest color); the window and F12 screenshots show the
+ * effects (settings.fx_*) and the dithering.
  *
  * The frame goes through two stages:
  *   1. color, at the console's own size: each of the 64 palette colors is
  *      tinted (a hue rotation) and desaturated once, into a lookup table; then
  *      screen burn lets each lit pixel fade out instead of going dark at once.
- *   2. shape, at s screen pixels per console pixel: the CRT bend and the
- *      scanlines. Both depend only on s and the settings, so every screen
- *      pixel's source pixel and shade are worked out once into a map, and a
- *      frame is just one lookup per screen pixel.
+ *      A pixel's ink (fb_ink) has two colors, and both go through this.
+ *   2. shape, at s screen pixels per console pixel: the dither, the CRT bend
+ *      and the scanlines. Each screen pixel shows one of its console pixel's
+ *      two colors, by a 4 x 4 ordered pattern laid over the screen pixels: so
+ *      at 4x a pixel holds the whole pattern, and a shade looks the same
+ *      wherever it is drawn. The bend and scanlines depend only on s and the
+ *      settings, so every screen pixel's source pixel and shade are worked out
+ *      once into a map, and a frame is one lookup per screen pixel. Last
+ *      comes the bleed: along each screen row, every pixel keeps some of the
+ *      color before it, so a bright pixel trails off to the right the way a
+ *      composite video signal smears (and dithered shades blend into one).
  * The renderer then scales the result to the window (by a whole number, when
- * s is a divisor of the window's scale). */
+ * s is a divisor of the window's scale). A frame with no mixed inks and no
+ * effects skips all this. */
 #include "engine.h"
 #include <math.h>
 #include <stdlib.h>
@@ -45,33 +54,59 @@ static void build_lut(void) {
     }
 }
 
-/* the frame in color, after tint, saturation and burn */
-static uint32_t rgb[SCREEN_H * SCREEN_W];
+/* the frame in color, after tint, saturation and burn: each pixel's two
+ * colors (rgb[0] its first, rgb[1] its second) and how many 16ths show the second */
+static uint32_t rgb[2][SCREEN_H * SCREEN_W];
+static uint8_t level[SCREEN_H * SCREEN_W];
 static bool burn_valid;
 
 void postfx_reset(void) { burn_valid = false; }
 
+/* phosphor: a channel lights up at once but fades by `keep`/256 each frame,
+ * so a pixel that went dark leaves a fading trail */
+static inline uint32_t burn_in(uint32_t now, uint32_t was, uint32_t keep) {
+    uint32_t out = 0;
+    for (int sh = 0; sh <= 16; sh += 8) {
+        uint32_t n = (now >> sh) & 255, w = (((was >> sh) & 255) * keep) >> 8;
+        out |= (n > w ? n : w) << sh;
+    }
+    return out;
+}
+
 static void color_stage(void) {
     build_lut();
     int burn = settings.fx_burn;
-    if (burn <= 0 || !burn_valid) {
-        for (int y = 0; y < SCREEN_H; y++)
-            for (int x = 0; x < SCREEN_W; x++) rgb[y * SCREEN_W + x] = lut[fb[y][x] & 63];
-        burn_valid = burn > 0;
-        return;
-    }
-    /* phosphor: a channel lights up at once but fades by `keep`/256 each frame,
-     * so a pixel that went dark leaves a fading trail */
+    bool fade = burn > 0 && burn_valid;
     uint32_t keep = (uint32_t)(burn * 256 / 100);
     for (int y = 0; y < SCREEN_H; y++)
         for (int x = 0; x < SCREEN_W; x++) {
-            uint32_t now = lut[fb[y][x] & 63], *p = &rgb[y * SCREEN_W + x], was = *p, out = 0;
-            for (int sh = 0; sh <= 16; sh += 8) {
-                uint32_t n = (now >> sh) & 255, w = (((was >> sh) & 255) * keep) >> 8;
-                out |= (n > w ? n : w) << sh;
-            }
-            *p = out;
+            int i = y * SCREEN_W + x;
+            Ink k = fb_ink[y][x];
+            uint32_t a = lut[INK_LO(k)], b = lut[INK_HI(k)];
+            level[i] = (uint8_t)INK_LV(k);
+            if (fade) { a = burn_in(a, rgb[0][i], keep); b = burn_in(b, rgb[1][i], keep); }
+            rgb[0][i] = a;
+            rgb[1][i] = b;
         }
+    burn_valid = burn > 0;
+}
+
+/* the dither: a 4 x 4 ordered (Bayer) pattern over the screen pixels; a pixel
+ * shows its second color where the pattern is below its level */
+static const uint8_t bayer[DITHER][DITHER] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+
+static inline uint32_t dithered(int i, int ox, int oy) {
+    return rgb[bayer[oy & (DITHER - 1)][ox & (DITHER - 1)] < level[i]][i];
+}
+
+/* does any pixel of this frame mix two colors? */
+static bool frame_mixed(void) {
+    const Ink *k = &fb_ink[0][0];
+    Ink any = 0;
+    for (int i = 0; i < SCREEN_W * SCREEN_H; i++) any |= k[i];
+    if (!(any >> 12)) return false;
+    for (int i = 0; i < SCREEN_W * SCREEN_H; i++) if (k[i] >> 12) return true;
+    return false;
 }
 
 /* ---------------------------------------------------------------- shape */
@@ -120,11 +155,40 @@ static bool build_map(int s) {
     return true;
 }
 
+/* the bleed: how much of the color to its left a screen pixel keeps, in
+ * 256ths. At 100% a console pixel keeps 80% of the one before it; at s screen
+ * pixels per console pixel each one keeps a^(1/s), so the trail is as long in
+ * console pixels at every window size. */
+static int bleed_s = -1, bleed_v = -1;
+static uint32_t bleed_keep;
+
+static uint32_t bleed_weight(int s) {
+    if (s != bleed_s || settings.fx_bleed != bleed_v) {
+        bleed_s = s;
+        bleed_v = settings.fx_bleed;
+        double a = bleed_v / 100.0 * 0.8;
+        bleed_keep = a <= 0 ? 0 : (uint32_t)(pow(a, 1.0 / s) * 256 + 0.5);
+        if (bleed_keep > 255) bleed_keep = 255;
+    }
+    return bleed_keep;
+}
+
+/* one step of the bleed: c, keeping `keep`/256 of the color before it (was) */
+static inline uint32_t bleed_in(uint32_t c, uint32_t was, uint32_t keep) {
+    uint32_t out = 0;
+    for (int sh = 0; sh <= 16; sh += 8) {
+        uint32_t n = (c >> sh) & 255, w = (was >> sh) & 255;
+        out |= ((n * (256 - keep) + w * keep) >> 8) << sh;
+    }
+    return out;
+}
+
 int postfx_scale(int k) {
-    bool shape = settings.fx_crt > 0 || (settings.fx_scanlines > 0 && k >= 2);
-    bool color = settings.fx_tint != 0 || settings.fx_saturation != 100 || settings.fx_burn > 0;
-    if (!color) burn_valid = false;
-    if (!shape) return color ? 1 : 0;
+    bool mixed = frame_mixed();
+    bool shape = settings.fx_crt > 0 || ((settings.fx_scanlines > 0 || mixed) && k >= 2);
+    bool color = settings.fx_tint != 0 || settings.fx_saturation != 100 || settings.fx_burn > 0 || settings.fx_bleed > 0;
+    if (settings.fx_tint == 0 && settings.fx_saturation == 100 && settings.fx_burn == 0) burn_valid = false;
+    if (!shape) return color || mixed ? 1 : 0;
     if (k <= 4) return k < 1 ? 1 : k;
     /* big windows: a divisor of k keeps the renderer's last step a whole number
      * and saves work (8x is drawn at 4x, then doubled); a prime is drawn as it is */
@@ -134,10 +198,22 @@ int postfx_scale(int k) {
 
 void postfx_render(uint32_t *out, int pitch, int s) {
     color_stage();
+    postfx_redraw(out, pitch, s);
+}
+
+/* the shape stage again, from the colors the last postfx_render worked out:
+ * the frame on screen, drawn once more (for a screenshot) without moving the
+ * burn on a frame */
+void postfx_redraw(uint32_t *out, int pitch, int s) {
+    uint32_t keep = bleed_weight(s);
     if (s == 1 && !settings.fx_crt) {           /* color only: no map needed */
         for (int y = 0; y < SCREEN_H; y++) {
-            uint32_t *row = (uint32_t *)((uint8_t *)out + (size_t)y * pitch);
-            for (int x = 0; x < SCREEN_W; x++) row[x] = 0xFF000000u | rgb[y * SCREEN_W + x];
+            uint32_t *row = (uint32_t *)((uint8_t *)out + (size_t)y * pitch), was = 0;
+            for (int x = 0; x < SCREEN_W; x++) {
+                uint32_t c = dithered(y * SCREEN_W + x, x, y);
+                if (keep) c = was = bleed_in(c, was, keep);
+                row[x] = 0xFF000000u | c;
+            }
         }
         return;
     }
@@ -147,8 +223,10 @@ void postfx_render(uint32_t *out, int pitch, int s) {
         uint32_t *row = (uint32_t *)((uint8_t *)out + (size_t)oy * pitch);
         const int32_t *m = map + (size_t)oy * w;
         const uint8_t *sh = shade + (size_t)oy * w;
+        uint32_t was = 0;
         for (int ox = 0; ox < w; ox++) {
-            uint32_t c = m[ox] < 0 ? 0 : rgb[m[ox]], f = sh[ox];
+            uint32_t c = m[ox] < 0 ? 0 : dithered(m[ox], ox, oy), f = sh[ox];
+            if (keep) c = was = bleed_in(c, was, keep);    /* the signal smears before the scanline gap darkens it */
             if (f != 255)
                 c = (((c >> 16 & 255) * f / 255) << 16) | (((c >> 8 & 255) * f / 255) << 8) | ((c & 255) * f / 255);
             row[ox] = 0xFF000000u | c;

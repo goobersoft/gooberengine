@@ -280,12 +280,15 @@ out=$($GE --headless --frames 30 --exec settings --type '{up}{right}{right}{righ
 sethas "effects: crt kept" 'fx_crt = 10'
 out=$($GE --headless --frames 30 --exec settings --type '{up}{right}{down}{left}' 2>&1); said "effects: tint wraps" '[settings] tint: 345 deg'
 out=$($GE --headless --frames 30 --exec settings --type '{up}{right}{down}{down}{shift+left}' 2>&1); said "effects: fine step" '[settings] saturation: 99%'
-out=$($GE --headless --frames 30 --exec settings --type '{up}{right}{up}{up}{end}' 2>&1); said "effects: burn tops out" '[settings] screen burn: 80%'
+out=$($GE --headless --frames 30 --exec settings --type '{up}{right}{up}{up}{up}{end}' 2>&1); said "effects: burn tops out" '[settings] screen burn: 80%'
 out=$($GE --headless --frames 30 --exec settings --type '{up}{right}{up}{enter}' 2>&1); said "effects: reset" '[settings] effects: all off'
+out=$($GE --headless --frames 30 --exec settings --type '{up}{right}{up}{up}{right}{right}' 2>&1); said "effects: bleed by steps" '[settings] bleed: 10%'
+sethas "effects: bleed kept" 'fx_bleed = 10'
 sethas "effects: reset kept" 'fx_saturation = 100'
-printf 'fx_burn = 200\nfx_tint = 400\n' > "$ST"
-out=$($GE --headless --frames 30 --exec settings --type '{up}{right}{up}{up}{left}' 2>&1); said "effects: burn clamped on load" '[settings] screen burn: 75%'
+printf 'fx_burn = 200\nfx_tint = 400\nfx_bleed = 900\n' > "$ST"
+out=$($GE --headless --frames 30 --exec settings --type '{up}{right}{up}{up}{up}{left}' 2>&1); said "effects: burn clamped on load" '[settings] screen burn: 75%'
 out=$($GE --headless --frames 30 --exec settings --type '{up}{right}{down}{shift+right}' 2>&1); said "effects: tint wrapped on load" '[settings] tint: 41 deg'
+out=$($GE --headless --frames 30 --exec settings --type '{up}{right}{up}{up}{left}' 2>&1); said "effects: bleed clamped on load" '[settings] bleed: 95%'
 rm -f "$ST"
 if command -v python3 > /dev/null; then      # the levels reach the sound
     printf 'volume = 0\n' > "$ST"; $GE --headless --frames 70 --wav build/quiet.wav tests/carts/tone > /dev/null 2>&1
@@ -460,13 +463,13 @@ out=$(GOOBERENGINE_CARTS=$TC $GE --headless --frames 100 --exec "load s" --type 
 out=$(GOOBERENGINE_CARTS=$TC $GE --headless --frames 100 --exec "load s" --type 'tiles{enter}{rclick:30,66}{click:30,76}{backspace}{backspace}{backspace}{backspace}{backspace}{backspace}{backspace}{backspace}tilecave{enter}' 2>&1)
 said "tree rename: a name in use" 'tiles/tilecave.g64 already exists'
 
-# slots: the number left of a file (x < 8) is the slot it loads into when the game runs.
+# slots: the number right of a file (x >= GUTTER, 62) is the slot it loads into when the game runs.
 # A click puts it in the lowest free slot or takes it out; a right-click moves it to the next
 # one, swapping with the file there. header.txt keeps them (a slot changing says nothing: the column shows it).
 slotted() { grep -qxF -- "$2" "$TC/s/header.txt" 2>/dev/null && ok || bad "$1: header.txt has no line '$2'" "$out$(cat "$TC/s/header.txt" 2>&1)"; }
 rm -rf "$TC" && mkdir -p "$TC" && cp -r tests/carts/slots "$TC/s" && printf 'x = 1\n' > "$TC/s/extra.gb"
 out=$(GOOBERENGINE_CARTS=$TC $GE --headless --frames 200 --exec "load s" \
-      --type 'edit{enter}{click:3,35}{click:3,66}{rclick:3,66}{click:3,56}{click:3,97}{rclick:3,87}{click:3,25}' 2>&1)
+      --type 'edit{enter}{click:66,35}{click:66,66}{rclick:66,66}{click:66,56}{click:66,97}{rclick:66,87}{click:66,25}' 2>&1)
 grep -qF 'slot code' "$TC/s/header.txt" && bad "slot: code has no slots (a click on extra's gutter does nothing)" "$(cat "$TC/s/header.txt")" || ok
 slotted "slot: a right-click moves on" 'slot tiles 2 = tiles-1'
 grep -qF 'tileset' "$TC/s/header.txt" && bad "slot: tileset is out" "$(cat "$TC/s/header.txt")" || ok
@@ -475,7 +478,7 @@ slotted "slot: ...with the one there" 'slot maps 0 = map-1'
 printf '%s' "$out" | grep -q '\[tree\].*main' && bad "slot: a click on code's gutter says nothing" "$out" || ok
 grep -qxF 'title = s' "$TC/s/header.txt" && ok || bad "slot: a header.txt is made with a title" "$(cat "$TC/s/header.txt")"
 printf 'title = keep me\n# a comment\nslot tiles 4 = tiles-1\n' > "$TC/s/header.txt"
-out=$(GOOBERENGINE_CARTS=$TC $GE --headless --frames 100 --exec "load s" --type 'tiles{enter}{click:3,56}' 2>&1)
+out=$(GOOBERENGINE_CARTS=$TC $GE --headless --frames 100 --exec "load s" --type 'tiles{enter}{click:66,56}' 2>&1)
 grep -qF 'tiles-1' "$TC/s/header.txt" && bad "slot: slotted files come first (the click took tiles-1 out)" "$(cat "$TC/s/header.txt")" || ok
 slotted "slot: every slot empty"          'slots = none'
 slotted "slot: header.txt keeps its lines"  '# a comment'
@@ -661,10 +664,11 @@ edit "font run"       '{click:147,5}{f9}a{del}{ctrl+r}';                        
 
 # ---- polish: pal, save data, BROWSE, EXPORT / IMPORT ----
 out=$($GE --headless --frames 5 --shot build/pal.png tests/carts/pal 2>&1); said "pal" 'pal 0 1 0 13 1111 48 58 63 48'
-said "pal: a shade between two colors dithers" 'dither 51 0'
-if command -v python3 > /dev/null; then      # shade 128 in palette 0: grey 1 and 2, dithered (screenshots too)
-    got="$(python3 -I tests/png_pixels.py build/pal.png 100 0 1) $(python3 -I tests/png_pixels.py build/pal.png 101 0 1)"
-    [ "$got" = "aaaaaa aaaaaa 555555 aaaaaa" ] && ok || bad "a dithered shade on screen" "$got"
+said "pal: a shade between two colors reads as the nearer" 'dither 100 100 0'
+out=$($GE --headless --frames 5 tests/carts/pen 2>&1); said "pen takes a real 0-3" 'pen 1111'; said "pen past 3 is an error" 'pen: a color is 0-3, got 3.5'
+if command -v python3 > /dev/null; then      # shades 128 and 100 in palette 0, between grey 1 and 2: a screenshot has the nearer
+    got="$(python3 -I tests/png_pixels.py build/pal.png 100 0 1) $(python3 -I tests/png_pixels.py build/pal.png 121 0 1)"
+    [ "$got" = "aaaaaa aaaaaa 555555 555555" ] && ok || bad "a mixed shade in a screenshot" "$got"
 fi
 # ---- depth, blending, spray, textured quads ----
 out=$($GE --headless --frames 5 tests/carts/depth 2>&1)
