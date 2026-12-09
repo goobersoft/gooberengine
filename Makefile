@@ -10,15 +10,30 @@
 #                       runtimes/player-linux-x86_64        (SDL2 linked in)
 #                       runtimes/player-windows-x86_64.exe  (mingw-w64, SDL2 linked in)
 #                       runtimes/web/{index.html,player.js,player.wasm}  (Emscripten)
+#   make player       only the Linux player for this machine: on a Raspberry Pi
+#                     (64-bit Raspberry Pi OS) that is runtimes/player-linux-arm64
+#   make arm64        the Raspberry Pi player and release zip, cross-built on an x86_64
+#                     PC in a Debian 12 container (needs Docker; see tools/docker/arm64)
 #   make web          the whole engine for the browser, in build/web (web-build is the same)
+#
+# ARCH is the Linux architecture the player and the Linux release are for: this
+# machine's unless given. With CROSS=aarch64-linux-gnu- and ARCH=arm64 they are
+# cross-compiled (make arm64 does that inside its container).
 GB      ?= ../gooberbasic
+ARCH    ?= $(patsubst aarch64,arm64,$(shell uname -m))
+CROSS   ?=
+LINUX_CC = $(if $(CROSS),$(CROSS)gcc,$(CC))
+# what the Linux release zip waits for before copying runtimes/ in
+RUNTIMES_DEP ?= runtimes
 CC      ?= cc
 CFLAGS  ?= -O2 -g
 WARN    := -std=c11 -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Wno-unused-parameter -Wno-format-truncation
 CFLAGS  += $(WARN)
-CPPFLAGS += -I$(GB)/src -Isrc
-SDL_CFLAGS := $(shell pkg-config --cflags sdl2)
-SDL_LIBS   := $(shell pkg-config --libs sdl2)
+# GB_FIXED: GooberBASIC fractions are fixed (32.32 fixed point), the same bits on every
+# machine, instead of the float / double that goober on its own uses
+CPPFLAGS += -I$(GB)/src -Isrc -DGB_FIXED
+SDL_CFLAGS := $(shell pkg-config --cflags sdl2 2>/dev/null)
+SDL_LIBS   := $(shell pkg-config --libs sdl2 2>/dev/null)
 LDLIBS  += $(SDL_LIBS) -lm
 
 GB_SRC := lexer.c compiler.c vm.c objects.c builtins.c net.c
@@ -72,7 +87,7 @@ vscode:
 # whichever the player's machine has; on Windows everything is in the .exe.
 SDL_ZIP   ?= third_party/SDL2-2.32.10.zip
 SDL_SRC   := build/sdl-src/SDL-release-2.32.10
-SDL_LINUX := build/sdl-linux/install
+SDL_LINUX := build/sdl-linux-$(ARCH)/install
 SDL_WIN   := build/sdl-win64/install
 SDL_CMAKE := -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST=OFF -DSDL_STATIC_PIC=ON \
              -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON
@@ -84,11 +99,15 @@ $(SDL_SRC)/CMakeLists.txt: $(SDL_ZIP)
 	cd build/sdl-src && unzip -q ../../$(SDL_ZIP)
 	touch $@
 
+# cross-compiling: CMake is told the target (pkg-config's search path is the caller's job)
+SDL_CROSS := $(if $(CROSS),-DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=$(patsubst arm64,aarch64,$(ARCH)) \
+             -DCMAKE_C_COMPILER=$(CROSS)gcc -DCMAKE_CXX_COMPILER=$(CROSS)g++)
+
 $(SDL_LINUX)/lib/libSDL2.a: $(SDL_SRC)/CMakeLists.txt
-	cmake -S $(SDL_SRC) -B build/sdl-linux/obj $(SDL_CMAKE) -DSDL_LIBSAMPLERATE=OFF \
-	      -DCMAKE_INSTALL_PREFIX=$(abspath $(SDL_LINUX)) > build/sdl-linux.log
-	cmake --build build/sdl-linux/obj -j$(JOBS) >> build/sdl-linux.log
-	cmake --install build/sdl-linux/obj >> build/sdl-linux.log
+	cmake -S $(SDL_SRC) -B build/sdl-linux-$(ARCH)/obj $(SDL_CMAKE) $(SDL_CROSS) -DSDL_LIBSAMPLERATE=OFF \
+	      -DCMAKE_INSTALL_PREFIX=$(abspath $(SDL_LINUX)) > build/sdl-linux-$(ARCH).log
+	cmake --build build/sdl-linux-$(ARCH)/obj -j$(JOBS) >> build/sdl-linux-$(ARCH).log
+	cmake --install build/sdl-linux-$(ARCH)/obj >> build/sdl-linux-$(ARCH).log
 
 $(SDL_WIN)/lib/libSDL2.a: $(SDL_SRC)/CMakeLists.txt
 	@command -v $(MINGW)-gcc >/dev/null || { echo "need mingw-w64: sudo apt install mingw-w64"; exit 1; }
@@ -101,9 +120,9 @@ $(SDL_WIN)/lib/libSDL2.a: $(SDL_SRC)/CMakeLists.txt
 ALL_SRC := $(GE_SRC) $(GB_SRC:%=$(GB)/src/%)
 PLAYER_FLAGS := -O2 $(WARN) -DGE_PLAYER $(CPPFLAGS)
 
-runtimes/player-linux-x86_64: $(ALL_SRC) $(HDRS) $(SDL_LINUX)/lib/libSDL2.a
+runtimes/player-linux-$(ARCH): $(ALL_SRC) $(HDRS) $(SDL_LINUX)/lib/libSDL2.a
 	mkdir -p runtimes
-	$(CC) $(PLAYER_FLAGS) -I$(SDL_LINUX)/include -D_REENTRANT -o $@ $(ALL_SRC) \
+	$(LINUX_CC) $(PLAYER_FLAGS) -I$(SDL_LINUX)/include -D_REENTRANT -o $@ $(ALL_SRC) \
 	      $(SDL_LINUX)/lib/libSDL2.a -lm -ldl -lpthread -lrt -static-libgcc -s
 
 runtimes/player-windows-x86_64.exe: $(ALL_SRC) $(HDRS) $(SDL_WIN)/lib/libSDL2.a
@@ -131,7 +150,26 @@ runtimes/web/player.js: $(ALL_SRC) $(HDRS) web/player.html
 	$(EMCC) $(WEB_FLAGS) -DGE_PLAYER -o $@ $(ALL_SRC)
 	cp web/player.html runtimes/web/index.html
 
-runtimes: runtimes/player-linux-x86_64 runtimes/player-windows-x86_64.exe runtimes/web/player.js
+runtimes: runtimes/player-linux-$(ARCH) runtimes/player-windows-x86_64.exe runtimes/web/player.js
+
+player: runtimes/player-linux-$(ARCH)
+
+# ---------------------------------------------------------------------------
+# The Raspberry Pi (64-bit Raspberry Pi OS, or any arm64 Linux) from an x86_64 PC:
+# a Debian 12 container with Debian's arm64 cross compiler, so no emulation and
+# full speed. Raspberry Pi OS Bookworm is Debian 12, so the result needs only the
+# Pi's own glibc (2.36). Writes runtimes/player-linux-arm64 and
+# dist/gooberengine-linux-arm64.zip. The container gets its own build/ (build/docker-arm64),
+# so it never reuses objects or an SDL2 built outside it against another glibc.
+DOCKER    ?= docker
+ARM64_IMG := gooberengine-arm64-build
+arm64:
+	@command -v $(DOCKER) >/dev/null || { echo "need Docker (sudo apt install docker.io), or build on the Pi: make player"; exit 1; }
+	$(DOCKER) build -q -t $(ARM64_IMG) tools/docker/arm64
+	mkdir -p build/docker-arm64
+	$(DOCKER) run --rm -u $$(id -u):$$(id -g) -v $(abspath .):/ge -v $(abspath build/docker-arm64):/ge/build \
+	      -v $(abspath $(GB)):/gb -w /ge $(ARM64_IMG) \
+	      make ARCH=arm64 CROSS=aarch64-linux-gnu- GB=/gb JOBS=$(JOBS) runtimes/player-linux-arm64 dist-linux
 
 CARTS := $(shell find carts -type f -not -name '*.unsaved' -not -name '*.saving' 2>/dev/null)
 
@@ -154,10 +192,11 @@ web-build: web
 # ---------------------------------------------------------------------------
 # Release zips (for itch.io and the like), in dist/:
 #   gooberengine-linux-x86_64.zip    the engine, SDL2 linked in, + carts/ + runtimes/
+#   gooberengine-linux-arm64.zip     the same for the Raspberry Pi (make arm64, or make dist-linux on a Pi)
 #   gooberengine-windows-x86_64.zip  the same for Windows
 #   gooberengine-web.zip             the browser engine: index.html at the top, as itch wants
 # The desktop engines find carts/ and runtimes/ beside themselves (cart.c, export.c).
-DIST_LINUX := build/dist/linux/gooberengine
+DIST_LINUX := build/dist/linux-$(ARCH)/gooberengine
 DIST_WIN   := build/dist/windows/gooberengine
 # Only these folders of carts/ ship; anything else in carts/ (your own games, test carts)
 # stays out of the release. Add a folder here to ship it: make dist DIST_SHIP="examples hello mygame"
@@ -166,7 +205,7 @@ DIST_CARTS := $(filter-out %.unsaved %.saving %.old,$(filter $(DIST_SHIP:%=carts
 
 $(DIST_LINUX)/gooberengine: $(ALL_SRC) $(HDRS) $(SDL_LINUX)/lib/libSDL2.a
 	mkdir -p $(@D)
-	$(CC) -O2 $(WARN) $(CPPFLAGS) -I$(SDL_LINUX)/include -D_REENTRANT -o $@ $(ALL_SRC) \
+	$(LINUX_CC) -O2 $(WARN) $(CPPFLAGS) -I$(SDL_LINUX)/include -D_REENTRANT -o $@ $(ALL_SRC) \
 	      $(SDL_LINUX)/lib/libSDL2.a -lm -ldl -lpthread -lrt -static-libgcc -s
 
 $(DIST_WIN)/gooberengine.exe: $(ALL_SRC) $(HDRS) $(SDL_WIN)/lib/libSDL2.a
@@ -192,7 +231,7 @@ define dist_zip
 	rm -f $(2) && cd $(dir $(1)) && zip -qr9 $(abspath $(2)) $(notdir $(1))
 endef
 
-dist/gooberengine-linux-x86_64.zip: $(DIST_LINUX)/gooberengine runtimes build/dist/carts.stamp README.md
+dist/gooberengine-linux-$(ARCH).zip: $(DIST_LINUX)/gooberengine $(RUNTIMES_DEP) build/dist/carts.stamp README.md
 	$(call dist_zip,$(DIST_LINUX),$@)
 
 dist/gooberengine-windows-x86_64.zip: $(DIST_WIN)/gooberengine.exe runtimes build/dist/carts.stamp README.md
@@ -210,8 +249,13 @@ dist/gooberengine-web.zip: build/dist/web/index.html runtimes
 	mkdir -p dist && rm -f $@
 	cd build/dist/web && zip -q9 $(abspath $@) index.html index.js index.wasm index.data runtimes.zip
 
-dist: dist/gooberengine-linux-x86_64.zip dist/gooberengine-windows-x86_64.zip dist/gooberengine-web.zip
+dist: dist/gooberengine-linux-$(ARCH).zip dist/gooberengine-windows-x86_64.zip dist/gooberengine-web.zip
 	@ls -l dist
+
+# only the Linux release for ARCH (what make arm64 runs in its container): it ships
+# whatever runtimes/ already holds, building only this ARCH's player, not the others
+dist-linux:
+	$(MAKE) dist/gooberengine-linux-$(ARCH).zip RUNTIMES_DEP=runtimes/player-linux-$(ARCH)
 
 clean:
 	rm -rf build gooberengine
@@ -220,4 +264,4 @@ clean:
 distclean: clean
 	rm -rf runtimes exports dist
 
-.PHONY: all test clean distclean vscode runtimes web web-build dist
+.PHONY: all test clean distclean vscode runtimes player arm64 web web-build dist dist-linux

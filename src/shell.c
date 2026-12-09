@@ -91,7 +91,7 @@ static void cmd_help(void) {
         {"SAVE [name]", "save everything (an untitled cart is saved as untitled)"},
         {"BROWSE", "pick a cart from a list"},
         {"EXPORT [file]", "zip the cart: carts/<name>.zip, or file"},
-        {"EXPORT target", "make a standalone game: LINUX WINDOWS WEB ALL"},
+        {"EXPORT target", "make a standalone game: LINUX PI WINDOWS WEB ALL"},
         {"EXPORT FONT [file]", "the cart's font as a picture: carts/<name>-<font>.png"},
         {"IMPORT file", "unpack a .zip (or .tar.gz) into the carts folder"},
         {"IMPORT file.png", "turn a picture into a tileset (or drop one)"},
@@ -569,8 +569,8 @@ void shell_exec(const char *raw) {
     } else if (!strcasecmp(cmd, "export") || !strcasecmp(cmd, "download")) {
         char err[512], out[4096], first[16] = "";
         sscanf(arg, "%15s", first);
-        bool game = !strcasecmp(first, "linux") || !strcasecmp(first, "windows") ||
-                    !strcasecmp(first, "web") || !strcasecmp(first, "all");
+        bool game = !strcasecmp(first, "linux") || !strcasecmp(first, "pi") || !strcasecmp(first, "arm64") ||
+                    !strcasecmp(first, "windows") || !strcasecmp(first, "web") || !strcasecmp(first, "all");
         if (!cart.loaded) shell_print("no cart loaded", COL_RED);
         else if (!strcasecmp(first, "font")) {           /* EXPORT FONT [file.png]: the font editor's font, as it is now */
             const char *file = arg + 4;

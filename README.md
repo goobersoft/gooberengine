@@ -52,9 +52,31 @@ make test
 | `make` | `./gooberengine` for this machine | the above |
 | `make test` | runs the test suite (`GE_TEST_WINE=1 make test` adds the Windows game under wine) | the above |
 | `make runtimes` | the player runtimes that `EXPORT` packs games into, in `runtimes/` | `cmake`, `unzip`, `mingw-w64`, Emscripten |
+| `make player` | only the Linux player for this machine (`runtimes/player-linux-x86_64`, or `-arm64` on a Raspberry Pi) | `cmake`, `unzip` |
+| `make arm64` | the Raspberry Pi player and `dist/gooberengine-linux-arm64.zip`, cross-compiled from an x86_64 PC | Docker |
 | `make web` | the whole engine for the browser, in `build/web` (`make web-build` is the same) | Emscripten |
 
 Emscripten comes from [emsdk](https://emscripten.org/docs/getting_started/downloads.html). The Makefile uses the copy in `tools/emsdk` (set it up once with `tools/emsdk/emsdk install latest && tools/emsdk/emsdk activate latest`); pass `EMSDK=/path/to/emsdk` for another place. Windows builds use the `mingw-w64` cross compiler (`sudo apt install mingw-w64`). SDL2 for the runtimes is built from `third_party/SDL2-2.32.10.zip` the first time, which takes a minute or two.
+
+### Raspberry Pi
+
+GooberEngine runs on a Raspberry Pi 3, 4 or 5 with **64-bit** Raspberry Pi OS (Bookworm or newer), or any other arm64 Linux. 32-bit Raspberry Pi OS is not supported. There are two ways to build for it.
+
+**On the Pi itself.** Install the same packages as on a PC, then build as usual:
+
+```bash
+sudo apt install build-essential pkg-config libsdl2-dev cmake unzip zip
+```
+
+```bash
+make
+```
+
+`make player` builds `runtimes/player-linux-arm64` there, so `EXPORT PI` works. Copy the rest of `runtimes/` over from a PC that ran `make runtimes` to export to Windows and the web too. `make dist-linux` makes `dist/gooberengine-linux-arm64.zip`.
+
+**From an x86_64 PC, with Docker.** `make arm64` builds a Debian 12 container (`tools/docker/arm64/Dockerfile`, once) and cross-compiles with Debian's arm64 compiler inside it. Nothing is emulated, so it's about as quick as the x86_64 build. It writes `runtimes/player-linux-arm64`, and `dist/gooberengine-linux-arm64.zip` with whatever else is in `runtimes/`. Run `make runtimes` first for a release zip that can export to every target. Raspberry Pi OS Bookworm is Debian 12, so what this builds needs only glibc 2.36, which the Pi has. Building with the PC's own cross compiler (`make player ARCH=arm64 CROSS=aarch64-linux-gnu-`) also works, but the result needs the PC's newer glibc, which a stock Pi doesn't have.
+
+On the Pi, SDL draws with OpenGL ES through the desktop (X11 or Wayland), or straight to the screen through KMS/DRM on Raspberry Pi OS Lite with no desktop.
 
 `make vscode` regenerates GooberBASIC's VS Code grammar (in `../gooberbasic/editors/vscode`) with the console API added. Commands like `rect_fill` and `music`, and constants like `BTN_A` and `SHADE_2`, are then highlighted in `.gb` files. This rewrites the shared extension's grammar, so engine names light up in plain GooberBASIC programs too. Running GooberBASIC's own `make vscode` puts the plain grammar back.
 
@@ -776,18 +798,19 @@ A cart is shared as one `.zip`. `EXPORT` zips the loaded cart folder, as compres
 `make web` builds the whole engine (shell, editors and all) with Emscripten into `build/web`. It doesn't serve it: the files work from any static web server, for instance `python3 -m http.server 8000 --bind 127.0.0.1 -d build/web`. `make web` zips `runtimes/` into `runtimes.zip` beside them, so `EXPORT` works in the browser too.
 
 - **Your carts stay in the browser.** They live in its IndexedDB storage, saved every couple of seconds and when you leave the page. The example carts are copied in on the first visit; a new example in a later build appears, and your own carts are never overwritten.
-- **Moving carts in and out:** drop a cart `.zip` on the page, use the **open cart** button, or type `UPLOAD`. `DOWNLOAD` (or `EXPORT`) saves the loaded cart to your computer. `EXPORT LINUX / WINDOWS / WEB` downloads a finished game; the web one comes as a `.zip`.
+- **Moving carts in and out:** drop a cart `.zip` on the page, use the **open cart** button, or type `UPLOAD`. `DOWNLOAD` (or `EXPORT`) saves the loaded cart to your computer. `EXPORT LINUX / PI / WINDOWS / WEB` downloads a finished game; the web one comes as a `.zip`.
 - **Sound** starts on your first click or key press: browsers keep pages quiet until then.
 - **Game controllers** work once you press a button on the pad (the browser only shows pads after that). They're mapped the same as on the desktop.
 - `QUIT` stops the engine; reload the page to start again. Browser shortcuts like Ctrl+W and Ctrl+T still go to the browser.
 
 ## Exporting games
 
-`EXPORT LINUX`, `EXPORT WINDOWS`, `EXPORT WEB` or `EXPORT ALL` in the shell (or `gooberengine --export all mycart` on the command line) turns the loaded cart into a game that runs without GooberEngine. It boots straight into the cart: no shell, no editors, and Esc doesn't stop it. When a cart ends, it starts again. If it stops with an error, the error stays on screen.
+`EXPORT LINUX`, `EXPORT PI`, `EXPORT WINDOWS`, `EXPORT WEB` or `EXPORT ALL` in the shell (or `gooberengine --export all mycart` on the command line) turns the loaded cart into a game that runs without GooberEngine. It boots straight into the cart: no shell, no editors, and Esc doesn't stop it. When a cart ends, it starts again. If it stops with an error, the error stays on screen.
 
 | Target | You get | Runs on |
 |---|---|---|
 | `LINUX` | `exports/<name>/<name>-linux-x86_64`, one file | 64-bit Linux with glibc 2.38 or newer (Ubuntu 24.04, Debian 13, Fedora 39, Mint 22, current Arch). Nothing to install: SDL is inside, and it uses whichever of X11, Wayland, PulseAudio, PipeWire or ALSA the machine has |
+| `PI` (or `ARM64`) | `exports/<name>/<name>-linux-arm64`, one file | a Raspberry Pi 3, 4 or 5 with 64-bit Raspberry Pi OS Bookworm or newer, and other arm64 Linux with glibc 2.36 or newer. SDL is inside, as for `LINUX`, and it also draws without a desktop (KMS/DRM). `ALL` includes it only when `runtimes/player-linux-arm64` has been built |
 | `WINDOWS` | `exports/<name>/<name>-windows.exe`, one file | 64-bit Windows 10 and 11. Only Windows' own DLLs are used |
 | `WEB` | `exports/<name>/<name>-web/` (`index.html`, `player.js`, `player.wasm`) and the same three files as `<name>-web.zip` | any modern browser, from any static host (itch.io, GitHub Pages, your own server). Not from a `file://` page: browsers won't load the `.wasm` that way |
 
@@ -800,7 +823,7 @@ A cart is shared as one `.zip`. `EXPORT` zips the loaded cart folder, as compres
 
 **Things to know:**
 
-- Linux browsers' downloads lose the "executable" mark: `chmod +x mygame-linux-x86_64` once.
+- Linux browsers' downloads lose the "executable" mark: `chmod +x mygame-linux-x86_64` (or `-arm64`) once.
 - The Windows `.exe` isn't code-signed, so Windows SmartScreen asks "run anyway?" the first time.
 - A player run with `--headless --frames N --shot file.png` draws N frames without a window, which is what the tests use. `--cart file.zip` plays a cart `.zip` with a bare runtime.
 
@@ -809,6 +832,7 @@ A cart is shared as one `.zip`. `EXPORT` zips the loaded cart folder, as compres
 | Runtime | Built with |
 |---|---|
 | `player-linux-x86_64` | the system compiler, with SDL2 built from source as a static library whose back ends are loaded at run time. Only glibc is linked dynamically. Because it's built against this machine's glibc, it needs glibc 2.38 or newer; building it on an older distribution reaches older systems |
+| `player-linux-arm64` | not by `make runtimes` on a PC: `make arm64` (Docker) or `make player` on a Pi. Built like the x86_64 one, against Debian 12's glibc. See [Raspberry Pi](#raspberry-pi) |
 | `player-windows-x86_64.exe` | `x86_64-w64-mingw32-gcc`, with SDL2 cross-compiled and linked in statically |
 | `web/player.js`, `player.wasm`, `index.html` | Emscripten's SDL2 port, with `-sASYNCIFY` so the frame loop can hand control back to the browser |
 

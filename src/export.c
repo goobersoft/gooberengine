@@ -157,18 +157,43 @@ static const char *runtimes_dir(void) {
     return dir;
 }
 
-static bool load_runtime(const char *rel, char **data, size_t *len, ExportLog log) {
-    char path[PATH_MAX + 64];
-    snprintf(path, sizeof path, "%s/%s", runtimes_dir(), rel);
-    if (read_file(path, data, len)) return true;
 #ifdef __EMSCRIPTEN__
-    /* the web engine fetches runtimes.zip from its own server the first time a runtime is needed */
+/* the web engine fetches runtimes.zip from its own server the first time a runtime is needed */
+static const char *runtimes_zip(ExportLog log) {
     static const char *zip = "/runtimes.zip";
     struct stat st;
     if (stat(zip, &st) != 0 || st.st_size == 0) {
         log("fetching the player runtimes...", false);
         emscripten_wget("runtimes.zip", zip);
     }
+    return zip;
+}
+#endif
+
+/* is this runtime there? (ALL exports to the optional ones only when they were built) */
+static bool have_runtime(const char *rel, ExportLog log) {
+    char path[PATH_MAX + 64];
+    snprintf(path, sizeof path, "%s/%s", runtimes_dir(), rel);
+    struct stat st;
+    if (stat(path, &st) == 0) return true;
+#ifdef __EMSCRIPTEN__
+    char err[256];
+    size_t len;
+    uint8_t *data = archive_member(runtimes_zip(log), rel, &len, err, sizeof err);
+    bool found = data != NULL;
+    free(data);
+    return found;
+#else
+    return false;
+#endif
+}
+
+static bool load_runtime(const char *rel, char **data, size_t *len, ExportLog log) {
+    char path[PATH_MAX + 64];
+    snprintf(path, sizeof path, "%s/%s", runtimes_dir(), rel);
+    if (read_file(path, data, len)) return true;
+#ifdef __EMSCRIPTEN__
+    const char *zip = runtimes_zip(log);
     char err[PATH_MAX + 160];
     *data = (char *)archive_member(zip, rel, len, err, sizeof err);
     if (*data) return true;
@@ -353,20 +378,24 @@ static bool export_web(const char *out_dir, const char *pack, size_t len, Export
 
 bool game_export(const char *targets, const char *outdir, ExportLog log) {
     if (!cart.loaded) { log("no cart loaded", true); return false; }
-    bool linux_ = false, windows = false, web = false;
+    bool linux_ = false, pi = false, windows = false, web = false;
     char words[512], out[PATH_MAX];
     snprintf(words, sizeof words, "%s", targets ? targets : "");
     out[0] = 0;
     if (outdir) snprintf(out, sizeof out, "%s", outdir);
     for (char *w = strtok(words, " \t"); w; w = strtok(NULL, " \t")) {
         if (!strcasecmp(w, "linux")) linux_ = true;
+        else if (!strcasecmp(w, "pi") || !strcasecmp(w, "arm64")) pi = true;   /* 64-bit arm Linux */
         else if (!strcasecmp(w, "windows")) windows = true;
         else if (!strcasecmp(w, "web")) web = true;
-        else if (!strcasecmp(w, "all")) linux_ = windows = web = true;
+        else if (!strcasecmp(w, "all")) {       /* PI too, if its runtime was built */
+            linux_ = windows = web = true;
+            pi = pi || have_runtime("player-linux-arm64", log);
+        }
         else if (!out[0]) snprintf(out, sizeof out, "%s", w);      /* a folder to write to */
-        else { log("EXPORT takes LINUX, WINDOWS, WEB or ALL, then a folder (optional)", true); return false; }
+        else { log("EXPORT takes LINUX, PI, WINDOWS, WEB or ALL, then a folder (optional)", true); return false; }
     }
-    if (!linux_ && !windows && !web) { log("export to what? LINUX, WINDOWS, WEB or ALL", true); return false; }
+    if (!linux_ && !pi && !windows && !web) { log("export to what? LINUX, PI, WINDOWS, WEB or ALL", true); return false; }
     if (!out[0]) {
 #ifdef __EMSCRIPTEN__
         snprintf(out, sizeof out, "/tmp/exports/%s", cart.name);
@@ -384,6 +413,10 @@ bool game_export(const char *targets, const char *outdir, ExportLog log) {
     if (linux_) {
         snprintf(path, sizeof path, "%s/%s-linux-x86_64", out, cart.name);
         ok = export_native("player-linux-x86_64", path, pack, len, log) && ok;
+    }
+    if (pi) {
+        snprintf(path, sizeof path, "%s/%s-linux-arm64", out, cart.name);
+        ok = export_native("player-linux-arm64", path, pack, len, log) && ok;
     }
     if (windows) {
         snprintf(path, sizeof path, "%s/%s-windows.exe", out, cart.name);
@@ -495,7 +528,7 @@ int player_main(int argc, char **argv) {
         archive_cart_name(base, name, sizeof name);
     } else if (!read_own_pack(name, &pack, &len)) {
         player_fail("This is the GooberEngine player runtime with no game packed in it.\n"
-                    "Export a cart from GooberEngine (EXPORT LINUX / WINDOWS / WEB) to make a game.");
+                    "Export a cart from GooberEngine (EXPORT LINUX / PI / WINDOWS / WEB) to make a game.");
         return 1;
     }
     if (!valid_cart_name(name)) snprintf(name, sizeof name, "game");
