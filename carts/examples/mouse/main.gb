@@ -13,6 +13,11 @@
 ' movement is jumpy, though (a hand doesn't move evenly), so while the ball
 ' is held its speed follows the pointer's with some smoothing, and letting
 ' go keeps that.
+'
+' This cart's palettes (palettes/pal-0.g64): 0 greys, 1 the room (navy,
+' floor, shadow, red), 2 the words (navy, yellow, grey, white), and 3-8 the
+' ball's six colors: shade 2 its color, shade 3 its shine. Middle-clicking
+' just draws the ball in the next palette.
 strict
 
 const GRAVITY:fixed = 0.25
@@ -24,11 +29,8 @@ global vx:fixed = 2, vy:fixed
 global radius:int = 14
 global held:int                    ' 1 while the left button holds the ball
 global grab_x:fixed, grab_y:fixed  ' where on the ball it was grabbed
-global color:int
+global color:int                   ' the ball is drawn in palette 3 + color
 global middle_was:int              ' the middle button last frame
-global colors:int[6]
-colors[0] = COL_ORANGE : colors[1] = COL_CYAN : colors[2] = COL_LIME
-colors[3] = COL_PINK : colors[4] = COL_YELLOW : colors[5] = COL_PURPLE
 
 ' keep the ball inside the play area, bouncing off whatever it touches
 function bounce_walls()
@@ -87,27 +89,33 @@ repeat
   bounce_walls()
 
   ' ---- draw ----
-  cls(rgb(0, 0, 1))
-  rect_fill(0, FLOOR_Y, SCREEN_W, SCREEN_H - FLOOR_Y, rgb(0, 1, 1))
-  if mouse_btn(1) and not held then line(mx, my, int(bx), int(by), COL_DARK_GREY) endif
+  pal(1)
+  cls(SHADE_0)
+  rect_fill(0, FLOOR_Y, SCREEN_W, SCREEN_H - FLOOR_Y, SHADE_1)
+  pal(0)
+  if mouse_btn(1) and not held then line(mx, my, int(bx), int(by), SHADE_1) endif
 
-  rect_fill(int(bx) - radius + 3, FLOOR_Y, radius * 2, 3, rgb(0, 0, 0))   ' shadow on the floor
-  circle_fill(int(bx), int(by), radius, colors[color])
-  circle_fill(int(bx - radius / 3), int(by - radius / 3), max(1, radius / 4), COL_WHITE)
-  if held or over then circle(int(bx), int(by), radius + 2, COL_WHITE) endif
+  pal(1)
+  rect_fill(int(bx) - radius + 3, FLOOR_Y, radius * 2, 3, SHADE_2)   ' shadow on the floor
+  pal(3 + color)
+  circle_fill(int(bx), int(by), radius, SHADE_2)
+  circle_fill(int(bx - radius / 3), int(by - radius / 3), max(1, radius / 4), SHADE_3)
+  if held or over then circle(int(bx), int(by), radius + 2, SHADE_3) endif
   ' the ball's speed, ten frames ahead
-  line(int(bx), int(by), int(bx + vx * 10), int(by + vy * 10), COL_RED)
+  pal(1)
+  line(int(bx), int(by), int(bx + vx * 10), int(by + vy * 10), SHADE_3)
 
   ' the pointer, with this frame's movement as a tail
-  line(mx - dx, my - dy, mx, my, COL_YELLOW)
-  line(mx - 4, my, mx + 4, my, COL_WHITE)
-  line(mx, my - 4, mx, my + 4, COL_WHITE)
+  pal(2)
+  line(mx - dx, my - dy, mx, my, SHADE_1)
+  line(mx - 4, my, mx + 4, my, SHADE_3)
+  line(mx, my - 4, mx, my + 4, SHADE_3)
 
   ' what the mouse commands are saying this frame
-  rect_fill(0, 0, SCREEN_W, 12, COL_NAVY)
+  rect_fill(0, 0, SCREEN_W, 12, SHADE_0)
   local b:string = str(mouse_btn(0)) + str(mouse_btn(1)) + str(mouse_btn(2))
-  text("x " + str(mx) + " y " + str(my) + "  dx " + str(dx) + " dy " + str(dy) + "  btn " + b + "  size " + str(radius), 4, 1, COL_YELLOW)
-  text("Left throw  Right pull  Middle color  Wheel size", 4, SCREEN_H - 11, COL_GREY)
+  text("x " + str(mx) + " y " + str(my) + "  dx " + str(dx) + " dy " + str(dy) + "  btn " + b + "  size " + str(radius), 4, 1, SHADE_1)
+  text("Left throw  Right pull  Middle color  Wheel size", 4, SCREEN_H - 11, SHADE_2)
 
   flip()
 forever

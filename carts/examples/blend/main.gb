@@ -2,8 +2,9 @@
 ' A: pause.  B: change the circles' colors.  Up / Down: circle size.
 '
 ' set_blend(mode) says how everything drawn after it combines with what is
-' already on screen. Each color has three channels, red, green and blue,
-' each 0 to 3 (rgb(r, g, b)), and the blend works on each channel apart:
+' already on screen. Each of the 64 colors has three channels, red, green
+' and blue, each 0 to 3 (rgb(r, g, b)), and the blend works on each channel
+' apart, on the colors the shades come out as:
 '
 '   BLEND_NORMAL  the pen color replaces the screen     (the usual)
 '   BLEND_ADD     screen + pen, stopping at 3            (lights: brighter)
@@ -16,6 +17,13 @@
 ' grey, white) so you can see what each mode does to dark and to light.
 ' Three circles orbit over them: where they overlap, each one blends
 ' with the one under it too.
+'
+' This cart's palettes (palettes/pal-0.g64):
+'   0  greys: the bands and the words
+'   1  the circles: red, green, blue      (shades 0, 1, 2)
+'   2  the same at a third of the strength
+'   3  orange, sky, pink
+'   4  the labels: black, yellow, dark grey, navy
 strict
 
 const PW = 132, PH = 104            ' one panel
@@ -24,65 +32,58 @@ const TOP = 14                      ' below the title bar
 global paused:int
 global t:fixed
 global radius:int = 24
-global set:int                      ' which colors the circles are
+global set:int                      ' which colors the circles are: palette 1 + set
 global names:string[6]
 names[0] = "BLEND_NORMAL" : names[1] = "BLEND_ADD" : names[2] = "BLEND_SUB"
 names[3] = "BLEND_MAX" : names[4] = "BLEND_MIN" : names[5] = "BLEND_XOR"
-global cols:int[3]
-
-' the three circles' colors: full red/green/blue, then half-strength, then mixed
-function pick_colors()
-  if set = 0
-    cols[0] = rgb(3, 0, 0) : cols[1] = rgb(0, 3, 0) : cols[2] = rgb(0, 0, 3)
-  elseif set = 1
-    cols[0] = rgb(1, 0, 0) : cols[1] = rgb(0, 1, 0) : cols[2] = rgb(0, 0, 1)
-  else
-    cols[0] = COL_ORANGE : cols[1] = COL_SKY : cols[2] = COL_PINK
-  endif
-endfunction
 
 function panel(mode:int, px:int, py:int)
   clip(px, py, PW, PH)              ' keep this panel's circles inside it
 
   ' the background, drawn normally: four grey bands
   set_blend(BLEND_NORMAL)
+  pal(0)
   for local i:int = 0 to 3
-    rect_fill(px + i * PW / 4, py, PW / 4 + 1, PH, rgb(i, i, i))
+    rect_fill(px + i * PW / 4, py, PW / 4 + 1, PH, i * SHADE_1)
   next
 
   ' the three circles, in this panel's mode
   set_blend(mode)
+  pal(1 + set)
   local cx:int = px + PW / 2, cy:int = py + PH / 2 + 6
   for local k:int = 0 to 2
     local a:fixed = t + k * 120
-    circle_fill(cx + cos(a) * 22, cy + sin(a) * 18, radius, cols[k])
+    circle_fill(cx + cos(a) * 22, cy + sin(a) * 18, radius, k * SHADE_1)
   next
 
   ' the label, back to normal so it reads the same everywhere
   set_blend(BLEND_NORMAL)
-  rect_fill(px, py, text_width(names[mode]) + 6, 11, COL_BLACK)
-  text(names[mode], px + 3, py + 1, COL_YELLOW)
-  rect(px, py, PW, PH, COL_DARK_GREY)
+  pal(4)
+  rect_fill(px, py, text_width(names[mode]) + 6, 11, SHADE_0)
+  text(names[mode], px + 3, py + 1, SHADE_1)
+  rect(px, py, PW, PH, SHADE_2)
   clip()
 endfunction
 
 dot_limit(300000)                   ' six full panels plus the circles: about 210,000 dots
-pick_colors()
 
 repeat
   if btn_hit(BTN_A) then paused = not paused endif
-  if btn_hit(BTN_B) then set = (set + 1) mod 3 : pick_colors() endif
+  if btn_hit(BTN_B) then set = (set + 1) mod 3 endif
   if btn(BTN_UP) then radius = min(40, radius + 1) endif
   if btn(BTN_DOWN) then radius = max(6, radius - 1) endif
   if not paused then t :+ 1.5 endif
 
-  cls(COL_NAVY)
-  text("set_blend(mode): how a color combines with the screen", 4, 2, COL_WHITE)
+  pal(4)
+  cls(SHADE_3)
+  pal(0)
+  text("set_blend(mode): how a color combines with the screen", 4, 2, SHADE_3)
 
   for local m:int = 0 to 5
     panel(m, 2 + (m mod 3) * (PW + 1), TOP + int(m / 3) * (PH + 2))
   next
 
-  text("A pause  B colors  Up/Down size", 4, SCREEN_H - 11, COL_GREY)
+  pal(0)
+  text("A pause  B colors  Up/Down size", 4, SCREEN_H - 11, SHADE_2)
   flip()
 forever

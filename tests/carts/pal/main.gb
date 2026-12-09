@@ -1,8 +1,29 @@
-' pal(a, b) swaps colors for drawing; pal() puts them back
-cls(COL_BLACK)
-pal(COL_RED, COL_BLUE)
-plot(1, 1, COL_RED)
-rect_fill(2, 2, 2, 2, COL_RED)
-pal()
-plot(5, 5, COL_RED)
-print("pal " + str(pixel(1, 1)) + " " + str(pixel(3, 3)) + " " + str(pixel(5, 5)))
+' pal(p) picks the palette shades draw with, and gives back the one before; pal() only
+' gives the one in use. pal_color(p, i) is a palette's color i. (print() draws on the
+' screen, so every pixel is read before the first print)
+cls(SHADE_0)
+a = pal(1)
+plot(1, 1, SHADE_2)
+rect_fill(2, 2, 2, 2, SHADE_3)
+b = pal(0)
+plot(5, 5, SHADE_3)
+c = palette(13)
+plot(6, 6, SHADE_1)
+d = pal()
+local k:string = str(pixel(1, 1) = pal_color(1, 2)) + str(pixel(3, 3) = pal_color(1, 3)) + str(pixel(5, 5) = pal_color(0, 3)) + str(pixel(6, 6) = pal_color(13, 1))
+local px:string = str(pixel(1, 1)) + " " + str(pixel(3, 3)) + " " + str(pixel(5, 5)) + " " + str(pixel(6, 6))
+' a shade between two of a palette's colors is dithered between them: half of each
+pal(0)
+cls(SHADE_0)
+rect_fill(0, 100, 10, 10, 128)
+n = 0
+for y = 100 to 109
+    for x = 0 to 9
+        if pixel(x, y) = pal_color(0, 2) then n = n + 1 endif
+    next
+next
+print("pal " + str(a) + " " + str(b) + " " + str(c) + " " + str(d) + " " + k + " " + px)
+print("dither " + str(n) + " " + str(pixel(20, 20)))
+while true
+    flip()
+wend

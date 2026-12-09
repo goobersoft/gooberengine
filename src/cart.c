@@ -298,7 +298,7 @@ bool res_parse_legacy_tiles(const char *path, Tileset *ts, char *err, int errlen
     int key[256];
     for (int i = 0; i < 256; i++) key[i] = -1;
     for (int i = 0; ge_pixel_chars[i]; i++) key[(unsigned char)ge_pixel_chars[i]] = i;
-    key['.'] = CLEAR;
+    key['.'] = CLEAR;            /* the old colors come in as their brightness: tilesets are shades now */
     char line[512];
     int lineno = 0, cur = -1, row = 0;
     bool ok = true;
@@ -314,7 +314,7 @@ bool res_parse_legacy_tiles(const char *path, Tileset *ts, char *err, int errlen
                     ok = false;
                     break;
                 }
-                ts->t[cur][row * TILE + i] = (uint8_t)c;
+                ts->t[cur][row * TILE + i] = (TilePx)(c == CLEAR ? CLEAR : color_shade(c));
             }
             if (++row == TILE) cur = -1;
             continue;
@@ -644,13 +644,26 @@ static bool write_starter(const char *dir, const char *name, bool untitled, char
             "  if btn(BTN_UP) then y :- 2 endif\n"
             "  if btn(BTN_DOWN) then y :+ 2 endif\n"
             "\n"
-            "  cls(COL_NAVY)\n"
-            "  text(\"hello from %s\", 8, 8, COL_WHITE)\n"
-            "  circle_fill(x, y, 8, COL_YELLOW)\n"
+            "  pal(8)                          ' the blues\n"
+            "  cls(SHADE_1)\n"
+            "  text(\"hello from %s\", 8, 8, SHADE_3)\n"
+            "  pal(3)                          ' the yellows\n"
+            "  circle_fill(x, y, 8, SHADE_2)\n"
             "  flip()\n"
             "forever\n",
             name, name);
     fclose(f);
+    /* the palettes it draws in: the default ones, ready to change in the palette editor */
+    snprintf(path, sizeof path, "%s/%s", dir, res_dir[RES_PAL]);
+    mkdir(path, 0755);
+    snprintf(path, sizeof path, "%s/%s/%s%s", dir, res_dir[RES_PAL], res_default[RES_PAL], res_ext[RES_PAL]);
+    if ((f = fopen(path, "w"))) {
+        for (int i = 0; i < NPALS; i++) {
+            for (int k = 0; k < PAL_COLORS; k++) fputc(ge_pixel_chars[default_palette.c[i][k]], f);
+            fputc('\n', f);
+        }
+        fclose(f);
+    }
     return true;
 }
 
@@ -674,7 +687,7 @@ bool cart_create(const char *name, char *err, int errlen) {
 
 static char scratch[PATH_MAX];
 
-static void remove_dir(const char *dir) {      /* the scratch folder holds plain files only */
+static void remove_tree(const char *dir, int depth) {   /* a cart folder and its resource subfolders */
     DIR *d = opendir(dir);
     if (!d) return;
     struct dirent *e;
@@ -682,11 +695,14 @@ static void remove_dir(const char *dir) {      /* the scratch folder holds plain
         if (e->d_name[0] == '.' && (!e->d_name[1] || (e->d_name[1] == '.' && !e->d_name[2]))) continue;
         char p[PATH_MAX + 260];
         snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
-        remove(p);
+        if (depth > 0 && is_dir(p)) remove_tree(p, depth - 1);
+        else remove(p);
     }
     closedir(d);
     rmdir(dir);
 }
+
+static void remove_dir(const char *dir) { remove_tree(dir, 1); }   /* the scratch folder: files, and palettes/ */
 
 void cart_discard_scratch(void) {
     if (!scratch[0]) return;
@@ -723,27 +739,29 @@ static bool copy_file(const char *from, const char *to) {
     return ok;
 }
 
+static bool copy_folder(const char *from, const char *to) {     /* its plain files */
+    if (mkdir(to, 0755) != 0 && !is_dir(to)) return false;
+    DIR *d = opendir(from);
+    if (!d) return false;
+    bool ok = true;
+    struct dirent *e;
+    while (ok && (e = readdir(d))) {
+        char a[PATH_MAX + 260], b[PATH_MAX + 340];
+        snprintf(a, sizeof a, "%s/%s", from, e->d_name);
+        if (e->d_name[0] == '.' || !is_file(a)) continue;
+        snprintf(b, sizeof b, "%s/%s", to, e->d_name);
+        ok = copy_file(a, b);
+    }
+    closedir(d);
+    return ok;
+}
+
 /* SAVE name on the untitled cart: give it a folder in the carts folder. The
  * caller then saves the edits into it (the scratch copy may be behind). */
 bool cart_exists(const char *name) {
     char dir[PATH_MAX + 80];
     snprintf(dir, sizeof dir, "%s/%s", carts_root(), name);
     return cart_valid_name(name) && is_dir(dir);
-}
-
-static void remove_tree(const char *dir, int depth) {   /* a cart folder and its resource subfolders */
-    DIR *d = opendir(dir);
-    if (!d) return;
-    struct dirent *e;
-    while ((e = readdir(d))) {
-        if (e->d_name[0] == '.' && (!e->d_name[1] || (e->d_name[1] == '.' && !e->d_name[2]))) continue;
-        char p[PATH_MAX + 260];
-        snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
-        if (depth > 0 && is_dir(p)) remove_tree(p, depth - 1);
-        else remove(p);
-    }
-    closedir(d);
-    rmdir(dir);
 }
 
 bool cart_save_as(const char *name, bool overwrite, char *err, int errlen) {
@@ -765,7 +783,17 @@ bool cart_save_as(const char *name, bool overwrite, char *err, int errlen) {
     while (d && (e = readdir(d))) {
         char from[PATH_MAX + 260], to[PATH_MAX + 340];
         snprintf(from, sizeof from, "%s/%s", cart.dir, e->d_name);
-        if (e->d_name[0] == '.' || !is_file(from)) continue;
+        if (e->d_name[0] == '.') continue;
+        if (is_dir(from)) {                     /* a resource folder (the starter's palettes/): its files */
+            snprintf(to, sizeof to, "%s/%s", dir, e->d_name);
+            if (!copy_folder(from, to)) {
+                closedir(d);
+                snprintf(err, (size_t)errlen, "could not write %s", to);
+                return false;
+            }
+            continue;
+        }
+        if (!is_file(from)) continue;
         if (!strcmp(e->d_name, "header.txt") || !strcmp(e->d_name, "cart.txt")) continue;   /* written fresh below, with the new title */
         snprintf(to, sizeof to, "%s/%s", dir, e->d_name);
         if (!copy_file(from, to)) {
@@ -843,7 +871,9 @@ int cart_run(void) {
     view_x = 0;
     view_w = SCREEN_W;
     draw_reset();
-    screen_pal_reset();
+    ds.shades = true;           /* a cart draws in shades, in palette 0 */
+    ds.pal = 0;
+    ds.pen = SHADE_MAX;
     draw_cls(0);
     print_home();
     cart_flipped = cart_stopped = false;
@@ -860,7 +890,6 @@ int cart_run(void) {
     gb_poll_hook = NULL;
     in_cart = false;
     ds.count_dots = false;
-    screen_pal_bake();          /* the last frame stays as it looked, and the shell draws in plain colors */
     audio_lock();
     synth_stop(-1);             /* a cart's sounds end with it */
     synth_music_stop();

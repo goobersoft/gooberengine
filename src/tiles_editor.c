@@ -15,13 +15,17 @@
  *     paints with that tile, or stamps the whole block.
  *   - the preview window shows the selection by itself, at a size that fits.
  *     Drag it by its title bar; drag its bottom-right corner to resize it.
- *   - the tools, actions and the 64 colors (4 to a row) are in another,
- *     narrow window, which can also be dragged around.
+ *   - the tools, actions and 64 shades (4 to a row) are in another,
+ *     narrow window, which can also be dragged around. Tilesets are
+ *     monochrome: a pixel is a shade 0-255, shown in one of the cart's
+ *     palettes (the row under A and B picks which; so do , and .). Shades
+ *     0, 85, 170 and 255 are the palette's 4 colors, the ones between are
+ *     dithered from the two either side.
  *   - the box at the right of either window's title bar minimizes it to just
  *     the title bar, and opens it again.
  *
  * Transparent pixels show as a pink checkerboard (colors 50 and 34). The
- * left button draws with color A. The right button picks the color under
+ * left button draws with shade A. The right button picks the shade under
  * the mouse up into A (an eyedropper), or, with the "right click" setting on
  * "color B", draws with color B (transparent at first, so it erases). A
  * middle click (without dragging) picks a color up too. Edits go straight into the open tileset, so Ctrl+R runs
@@ -45,7 +49,7 @@
 #define MAX_UNDO 64
 #define TOOLS_W 42                 /* room for the title and its minimize box */
 #define TOOLS_IN 5                 /* the contents' left margin: centred */
-#define TOOLS_H 197
+#define TOOLS_H 208
 #define GRIP 6
 
 enum { T_PENCIL, T_FILL, T_LINE, T_RECT, T_OVAL, T_PICK, NTOOLS };
@@ -71,7 +75,7 @@ static struct {
     int tool, prev_tool;
     bool alt[NTOOLS];        /* a right click on the button swaps: rect / oval filled, fill every pixel of the
                               * color rather than just the touching ones. Ctrl does the other for one use */
-    int col_a, col_b;        /* 0..63 or CLEAR */
+    int col_a, col_b;        /* shades 0..255, or CLEAR */
     bool grid;
     int zoom, ox, oy;        /* the background: zoom index, where the sheet's top-left is */
     Win win[NWIN];
@@ -88,7 +92,7 @@ static struct {
     Tileset *base;           /* the tileset when a line/rect drag started */
     Tileset *undo[MAX_UNDO], *redo[MAX_UNDO];
     int nundo, nredo;
-    uint8_t clip[SHEET_W * SHEET_H];   /* clip_w x clip_h tiles of pixels, row by row */
+    TilePx clip[SHEET_W * SHEET_H];    /* clip_w x clip_h tiles of pixels, row by row */
     int clip_w, clip_h;      /* 0 = empty */
     char status[128];
     int status_color;
@@ -114,7 +118,7 @@ static void init(void) {
     T.ready = true;
     T.sel = 0;
     T.bw = T.bh = 1;
-    T.col_a = COL_WHITE;
+    T.col_a = SHADE_MAX;
     T.col_b = CLEAR;
     T.grid = true;
     T.zoom = START_ZOOM;
@@ -183,7 +187,7 @@ void tiles_select(int tile, int w, int h) {
     clamp_sel();
 }
 
-static uint8_t *bpix(int x, int y) {
+static TilePx *bpix(int x, int y) {
     int t = T.sel + (y / TILE) * SHEET_COLS + x / TILE;
     return &TS->t[t][(y % TILE) * TILE + x % TILE];
 }
@@ -195,7 +199,7 @@ static int bget(int x, int y) {
 
 static void bset(int x, int y, int c) {
     if (x < 0 || y < 0 || x >= bpw() || y >= bph()) return;
-    *bpix(x, y) = (uint8_t)c;
+    *bpix(x, y) = (TilePx)c;
 }
 
 static void bline(int x0, int y0, int x1, int y1, int c) {
@@ -280,8 +284,8 @@ static void bfill(int x, int y, int c, bool all) {
 /* whole-block transforms: read the block out, write it back moved */
 static void transform(int kind, int dx, int dy) {
     int w = bpw(), h = bph();          /* turning ('t') needs w == h: act() checks */
-    static uint8_t tmp[SHEET_H][SHEET_W];
-    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) tmp[y][x] = (uint8_t)bget(x, y);
+    static TilePx tmp[SHEET_H][SHEET_W];
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) tmp[y][x] = (TilePx)bget(x, y);
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) {
             int sx = x, sy = y;
@@ -385,7 +389,7 @@ static void save(void) {
 
 static void copy_block(bool cut) {
     int w = bpw(), h = bph();
-    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) T.clip[y * w + x] = (uint8_t)bget(x, y);
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) T.clip[y * w + x] = (TilePx)bget(x, y);
     T.clip_w = T.bw;
     T.clip_h = T.bh;
     char what[64];                       /* so a picture another program copied before this isn't what Ctrl+V pastes */
@@ -399,7 +403,7 @@ static void copy_block(bool cut) {
 }
 
 /* a picture another program (Aseprite, ...) copied goes in pixel for pixel with its top-left at the
- * selection's, its colors matched to the palette, and the tiles it covers become the selection */
+ * selection's, each pixel as its brightness, and the tiles it covers become the selection */
 static bool paste_picture(void) {
     size_t n;
     uint8_t *png = clipboard_get_png(&n);
@@ -415,9 +419,9 @@ static bool paste_picture(void) {
     for (int y = 0; y < h && y0 + y < SHEET_H; y++)
         for (int x = 0; x < w && x0 + x < SHEET_W; x++) {
             bool exact;
-            int c = png_color(px + ((size_t)y * w + x) * 4, &exact), sx = x0 + x, sy = y0 + y;
+            int c = png_shade(px + ((size_t)y * w + x) * 4, &exact), sx = x0 + x, sy = y0 + y;
             if (!exact) inexact++;
-            TS->t[(sy / TILE) * SHEET_COLS + sx / TILE][(sy % TILE) * TILE + sx % TILE] = (uint8_t)c;
+            TS->t[(sy / TILE) * SHEET_COLS + sx / TILE][(sy % TILE) * TILE + sx % TILE] = (TilePx)c;
         }
     free(px);
     T.bw = (w + TILE - 1) / TILE;
@@ -426,7 +430,7 @@ static bool paste_picture(void) {
     if (T.bh > SHEET_ROWS - row) T.bh = SHEET_ROWS - row;
     clamp_sel();
     bool cut = x0 + w > SHEET_W || y0 + h > SHEET_H;
-    if (inexact) status(COL_YELLOW, "pasted a %dx%d picture%s: %d pixel%s matched to the nearest color", w, h,
+    if (inexact) status(COL_YELLOW, "pasted a %dx%d picture%s: %d colored pixel%s made grey (by brightness)", w, h,
                         cut ? " (cut at the sheet's edge)" : "", inexact, inexact == 1 ? "" : "s");
     else status(COL_GREY, "pasted a %dx%d picture%s", w, h, cut ? " (cut at the sheet's edge)" : "");
     return true;
@@ -528,6 +532,18 @@ static void key(const KeyEvent *ev) {
         case SDL_SCANCODE_I: set_tool(T_PICK); return;
         case SDL_SCANCODE_G: T.grid = !T.grid; return;
         case SDL_SCANCODE_X: { int t = T.col_a; T.col_a = T.col_b; T.col_b = t; return; }
+        case SDL_SCANCODE_1: case SDL_SCANCODE_2: case SDL_SCANCODE_3: case SDL_SCANCODE_4:
+            T.col_a = (sc - SDL_SCANCODE_1) * PAL_STEP;          /* the palette's own colors: shades 0 85 170 255 */
+            return;
+        case SDL_SCANCODE_LEFTBRACKET: case SDL_SCANCODE_RIGHTBRACKET: {   /* shade A a step darker / lighter (Shift: 17) */
+            int d = (sc == SDL_SCANCODE_LEFTBRACKET ? -1 : 1) * (shift ? 17 : 1);
+            int a = T.col_a == CLEAR ? (d < 0 ? SHADE_MAX : 0) : T.col_a + d;
+            T.col_a = a < 0 ? 0 : a > SHADE_MAX ? SHADE_MAX : a;
+            status(COL_GREY, "shade A: %d", T.col_a);
+            return;
+        }
+        case SDL_SCANCODE_COMMA: edit_pal = (edit_pal + NPALS - 1) % NPALS; status(COL_GREY, "showing palette %d", edit_pal); return;
+        case SDL_SCANCODE_PERIOD: edit_pal = (edit_pal + 1) % NPALS; status(COL_GREY, "showing palette %d", edit_pal); return;
         case SDL_SCANCODE_H: act(A_FLIPX); return;
         case SDL_SCANCODE_V: act(A_FLIPY); return;
         case SDL_SCANCODE_T: act(A_TURN); return;
@@ -574,8 +590,8 @@ static void preview_origin(int *cx, int *cy) {
 }
 
 /* the tools window's parts, top to bottom: tool buttons and action buttons
- * (3 to a row: 2 rows of tools, 1 of actions), the palette (4 colors to a row), the transparent
- * swatch, then A and B with their indices */
+ * (3 to a row: 2 rows of tools, 1 of actions), 64 shades (4 to a row), the transparent
+ * swatch, A and B with their shades, then the palette they're shown in */
 #define BTN_COLS 3
 #define BTN_STEP 11
 static int btn_at(int i, int row0, int *x, int *y) {
@@ -587,10 +603,15 @@ static int tool_btn(int i, int *x, int *y) { return btn_at(i, 0, x, y); }
 static int act_btn(int i, int *x, int *y) { return btn_at(i, 2, x, y); }
 #define PAL_CELL 8
 #define PAL_COLS 4
-#define PAL_ROWS (NCOLORS / PAL_COLS)
+#define NCELLS 64                  /* shades k * 255 / 63: 0, 85, 170 and 255 among them */
+static int cell_shade(int k) { return k * SHADE_MAX / (NCELLS - 1); }
+static int shade_cell(int s) { return (s * (NCELLS - 1) + SHADE_MAX / 2) / SHADE_MAX; }
+#define PAL_ROWS (NCELLS / PAL_COLS)
 #define PAL_W (PAL_COLS * PAL_CELL)
 #define PAL_H (PAL_ROWS * PAL_CELL)
 static void pal_origin(int *x, int *y) { *x = T.win[W_TOOLS].x + TOOLS_IN; *y = T.win[W_TOOLS].y + TITLE_H + 3 + 3 * BTN_STEP; }
+
+static int pal_row_y(void) { int x, y; pal_origin(&x, &y); return y + PAL_H + 2 + 11 + 21; }
 
 static int floor_div(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
 
@@ -727,11 +748,13 @@ static void tools_press(int btn) {
     for (int i = 0; i < NACTS; i++) { w = act_btn(i, &x, &y); if (inside(x, y, w, 10)) { act(i); return; } }
     pal_origin(&x, &y);
     if (inside(x, y, PAL_W, PAL_H)) {
-        int c = ((in.mouse_y - y) / PAL_CELL) * PAL_COLS + (in.mouse_x - x) / PAL_CELL;
+        int c = cell_shade(((in.mouse_y - y) / PAL_CELL) * PAL_COLS + (in.mouse_x - x) / PAL_CELL);
         if (btn == 2) T.col_b = c; else T.col_a = c;
         return;
     }
-    if (inside(x, y + PAL_H + 2, PAL_W, 10)) { if (btn == 2) T.col_b = CLEAR; else T.col_a = CLEAR; }
+    if (inside(x, y + PAL_H + 2, PAL_W, 10)) { if (btn == 2) T.col_b = CLEAR; else T.col_a = CLEAR; return; }
+    if (inside(x, pal_row_y(), PAL_W, 10))               /* the palette shown: left the next, right the one before */
+        edit_pal = (edit_pal + (btn == 2 ? NPALS - 1 : 1)) % NPALS;
 }
 
 /* ---------------------------------------------------------------- mouse */
@@ -822,14 +845,21 @@ static void mouse(void) {
 
 #define checker draw_checker        /* transparent: pink checks, 5 screen pixels */
 
+/* a box of shade c, dithered as it would be drawn there, in the palette shown */
+static void shade_box(int x, int y, int w, int h, int c) {
+    for (int j = 0; j < h; j++)
+        for (int i = 0; i < w; i++) draw_plot(x + i, y + j, shade_ink(c, x + i, y + j));
+}
+
 static void swatch(int x, int y, int w, int h, int c) {
     if (c == CLEAR) checker(x, y, w, h);
-    else draw_rect(x, y, w, h, c, true);
+    else shade_box(x, y, w, h, c);
 }
 
 static void color_name(int c, char *buf, size_t n) {
     if (c == CLEAR) snprintf(buf, n, "clear");
-    else snprintf(buf, n, "%d (r%d g%d b%d)", c, c >> 4, (c >> 2) & 3, c & 3);
+    else if (c % PAL_STEP == 0) snprintf(buf, n, "shade %d (color %d)", c, c / PAL_STEP);
+    else snprintf(buf, n, "shade %d (%d%% from color %d to %d)", c, (c % PAL_STEP) * 100 / PAL_STEP, c / PAL_STEP, c / PAL_STEP + 1);
 }
 
 /* hx, hy: the selection's pixel under the mouse, or -1 */
@@ -847,11 +877,12 @@ static void draw_background(int *hx, int *hy) {
     if (y1 > SHEET_H) y1 = SHEET_H;
     for (int py = y0; py < y1; py++)
         for (int px = x0; px < x1; px++) {
-            uint8_t c = TS->t[(py / TILE) * SHEET_COLS + px / TILE][(py % TILE) * TILE + px % TILE];
+            TilePx c = TS->t[(py / TILE) * SHEET_COLS + px / TILE][(py % TILE) * TILE + px % TILE];
             int sx = T.ox + px * z, sy = T.oy + py * z;
-            if (c == CLEAR) checker(sx, sy, z, z);
-            else if (z == 1) draw_plot(sx, sy, c);
-            else draw_rect(sx, sy, z, z, c, true);
+            if (c == CLEAR) { checker(sx, sy, z, z); continue; }
+            int ink = shade_ink(c, px, py);          /* dithered by the pixel's place in its tile, as a cart draws it */
+            if (z == 1) draw_plot(sx, sy, ink);
+            else draw_rect(sx, sy, z, z, ink, true);
         }
     int scol = T.sel % SHEET_COLS, srow = T.sel / SHEET_COLS, nw = bpw(), nh = bph(), btw = nw * z, bth = nh * z;
     int bx0 = T.ox + scol * TILE * z, by0 = T.oy + srow * TILE * z;
@@ -921,7 +952,7 @@ static void draw_preview(void) {
         for (int x = 0; x < nw; x++) {
             int c = bget(x, y);
             if (c == CLEAR) checker(cx + x * s, cy + y * s, s, s);
-            else draw_rect(cx + x * s, cy + y * s, s, s, c, true);
+            else draw_rect(cx + x * s, cy + y * s, s, s, shade_ink(c, x, y), true);
         }
     if (T.top == W_TILE && in_win(W_TILE) && !in_min_box(W_TILE)) T.hint = "preview: paint on the tileset, in the yellow box";
     /* the resize grip */
@@ -962,8 +993,12 @@ static void draw_tools_window(void) {
     }
     int px, py;
     pal_origin(&px, &py);
-    for (int i = 0; i < NCOLORS; i++)
-        draw_rect(px + (i % PAL_COLS) * PAL_CELL, py + (i / PAL_COLS) * PAL_CELL, PAL_CELL - 1, PAL_CELL - 1, i, true);
+    for (int i = 0; i < NCELLS; i++) {
+        int x0 = px + (i % PAL_COLS) * PAL_CELL, y0 = py + (i / PAL_COLS) * PAL_CELL, sh = cell_shade(i);
+        shade_box(x0, y0, PAL_CELL - 1, PAL_CELL - 1, sh);
+        if (sh % PAL_STEP == 0)                  /* the palette's own 4 colors: a dot in the corner */
+            draw_plot(x0 + PAL_CELL - 3, y0 + 1, sh >= 2 * PAL_STEP ? COL_BLACK : COL_WHITE);
+    }
     int cy = py + PAL_H + 2;
     swatch(px, cy, PAL_W - 1, 9, CLEAR);
     draw_rect(px - 1, cy - 1, PAL_W + 1, 11, UI_RGB(1, 1, 2), false);
@@ -971,8 +1006,9 @@ static void draw_tools_window(void) {
     /* A and B: outlines on the palette, and swatches */
     for (int k = 0; k < 2; k++) {
         int c = k ? T.col_b : T.col_a;
-        int ox = c == CLEAR ? px - 1 : px + (c % PAL_COLS) * PAL_CELL - 1;
-        int oy = c == CLEAR ? cy - 1 : py + (c / PAL_COLS) * PAL_CELL - 1;
+        int k_ = c == CLEAR ? 0 : shade_cell(c);
+        int ox = c == CLEAR ? px - 1 : px + (k_ % PAL_COLS) * PAL_CELL - 1;
+        int oy = c == CLEAR ? cy - 1 : py + (k_ / PAL_COLS) * PAL_CELL - 1;
         draw_rect(ox, oy, c == CLEAR ? PAL_W + 1 : PAL_CELL + 1, c == CLEAR ? 11 : PAL_CELL + 1, k ? COL_GREY : COL_WHITE, false);
     }
     int ay = cy + 11;
@@ -988,7 +1024,20 @@ static void draw_tools_window(void) {
         int bx = px + (k ? 18 : 0);
         draw_text(num, bx + (15 - text_width(num)) / 2, ay + 10, k ? COL_GREY : COL_WHITE);
     }
-    if (live && inside(px, py, PAL_W, PAL_H)) T.hint = "left: color A  right: color B";
+    /* the palette the shades are shown in: its number and its 4 colors */
+    int ry = pal_row_y();
+    char pn[8];
+    snprintf(pn, sizeof pn, "%d", edit_pal);
+    draw_text(pn, px, ry, UI_RGB(2, 3, 3));
+    const uint8_t *pc = pal_colors(edit_pal);
+    for (int k = 0; k < PAL_COLORS; k++) draw_rect(px + 12 + k * 5, ry + 1, 5, 8, pc[k], true);
+    if (live && inside(px, ry, PAL_W, 10)) T.hint = "palette shown (, .): left next  right back  (PALETTE edits them)";
+    if (live && inside(px, py, PAL_W, PAL_H)) {
+        static char hint[80];
+        int sh = cell_shade(((in.mouse_y - py) / PAL_CELL) * PAL_COLS + (in.mouse_x - px) / PAL_CELL);
+        snprintf(hint, sizeof hint, "shade %d  left: A  right: B  1-4, [ ]: A", sh);
+        T.hint = hint;
+    }
 }
 
 static void draw(void) {

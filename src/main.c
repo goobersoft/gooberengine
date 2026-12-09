@@ -95,7 +95,7 @@ int main(int argc, char **argv) {
         shell_exec(cmd);
     }
     while (!in.quit && !shell_quit) {
-        if (ui_mode == MODE_EDITOR || ui_mode == MODE_TILES || ui_mode == MODE_MAP || ui_mode == MODE_SOUND || ui_mode == MODE_MUSIC || ui_mode == MODE_FONT || ui_mode == MODE_SETTINGS)
+        if (ui_mode == MODE_EDITOR || ui_mode == MODE_TILES || ui_mode == MODE_MAP || ui_mode == MODE_SOUND || ui_mode == MODE_MUSIC || ui_mode == MODE_FONT || ui_mode == MODE_PALETTE || ui_mode == MODE_SETTINGS)
             ui_editor_frame();
         else if (ui_mode == MODE_BROWSE) browse_frame();
         else if (ui_mode == MODE_HELP) help_frame();

@@ -38,9 +38,9 @@ bool tree_open = true;
 #define SETTINGS_Y (SCREEN_H - ROW)     /* the settings button: the tree's bottom row */
 
 enum { SEC_CODE = NRES };          /* sections: the resource kinds, then code */
-static const int sec_order[] = {SEC_CODE, RES_TILES, RES_MAP, RES_SFX, RES_MUSIC, RES_FONT};
-static const char *const sec_title[] = {"tilesets", "maps", "sfx", "music", "fonts", "code"};
-static const int sec_mode[] = {MODE_TILES, MODE_MAP, MODE_SOUND, MODE_MUSIC, MODE_FONT, MODE_EDITOR};
+static const int sec_order[] = {SEC_CODE, RES_TILES, RES_MAP, RES_SFX, RES_MUSIC, RES_FONT, RES_PAL};
+static const char *const sec_title[] = {"tilesets", "maps", "sfx", "music", "fonts", "palettes", "code"};
+static const int sec_mode[] = {MODE_TILES, MODE_MAP, MODE_SOUND, MODE_MUSIC, MODE_FONT, MODE_PALETTE, MODE_EDITOR};
 
 typedef struct { int sec; char name[64]; bool header; bool dirty; int slot; } Row;   /* dirty: a header's section has an unsaved file; slot -1: none */
 #define GUTTER (TREE_W - 10)       /* the slot number's column, right of a file's name, under the headers' + */
@@ -160,6 +160,7 @@ static void open_row(const Row *r) {
         else if (r->sec == RES_MAP) map_doc_changed();
         else if (r->sec == RES_SFX) sound_doc_changed();
         else if (r->sec == RES_FONT) font_doc_changed();
+        else if (r->sec == RES_PAL) palette_doc_changed();
         else music_doc_changed();
     }
     ui_switch(sec_mode[r->sec]);
@@ -167,7 +168,7 @@ static void open_row(const Row *r) {
 
 /* + on a section: a new file with the next free name (tile-1, map-2 ...), after the default tile-0 ... */
 static void new_file(int sec) {
-    static const char *const stem[] = {"tile", "map", "sfx", "mus", "font", "code"};
+    static const char *const stem[] = {"tile", "map", "sfx", "mus", "font", "pal", "code"};
     for (int i = 1; i < 100; i++) {
         char name[64], path[PATH_MAX + 80];
         if (sec == SEC_CODE) {
@@ -468,6 +469,7 @@ static void run_editor(void) {
         case MODE_SOUND: sound_frame(); break;
         case MODE_MUSIC: music_frame(); break;
         case MODE_FONT: font_frame(); break;
+        case MODE_PALETTE: palette_frame(); break;
         case MODE_SETTINGS: settings_frame(); break;
         default: break;
     }

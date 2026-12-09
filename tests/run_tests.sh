@@ -24,9 +24,9 @@ expect "runtime error"  tests/carts/runtime_error "main.gb:4: runtime error:"
 expect "call trace"     tests/carts/runtime_error "called from boom"
 expect "shell survives" "--exec help tests/carts/compile_error" "RUN [name]"
 expect "draw once"      tests/carts/draw_once "map 7 -1"
-expect "tile pixels"    tests/carts/draw_once "tile 48 -1"
+expect "tile pixels"    tests/carts/draw_once "tile 170 -1"
 expect "pixel read"     tests/carts/draw_once "pixel 1"
-expect "map_pixel"      tests/carts/draw_once "map pixels 48 3 -1 -1 -1"
+expect "map_pixel"      tests/carts/draw_once "map pixels 170 85 -1 -1 -1"
 expect "sprite_ex scales and flips" tests/carts/sprite_ex "sprite_ex 1111"
 expect "esc stops a loop with no flip" "--type '{esc}' tests/carts/spin" "spin stopped"
 expect "esc leaves the shell running" "--type '{esc}help{enter}' tests/carts/spin" "RUN [name]"   # --frames quits instead
@@ -71,29 +71,31 @@ rm -f "$GOOBERENGINE_SETTINGS"
 
 
 # ---- slots, the dot limit, the old file formats ----
-expect "slot 0"         tests/carts/slots "a 10 7 40x24"
+expect "slot 0"         tests/carts/slots "a 119 7 40x24"
 expect "load a slot"    tests/carts/slots "b -1 0"
-expect "swap a slot"    tests/carts/slots "c 5 -1 1"
+expect "swap a slot"    tests/carts/slots "c 60 -1 1"
 expect "map slot size"  tests/carts/slots "d 937 -1 80x24"
 expect "free a slot"    tests/carts/slots "e -1 0"
 expect "tile 0 is a tile" tests/carts/slots "f 0 -1"
+expect "palette slots"  tests/carts/slots "g 21 6 2"
+expect "palette slot 0" tests/carts/slots "h 21"
 expect "empty slot"     tests/carts/slots "swap_map: slot 7 is empty"
 expect "dot limit"      tests/carts/dots "limit 100000"
 expect "cls is free"    tests/carts/dots "cls 0"
-expect "over the limit" tests/carts/dots "full 100000 5 2"
+expect "over the limit" tests/carts/dots "full 100000 63 42"
 expect "flip resets"    tests/carts/dots "flip 0"
 expect "clip counts"    tests/carts/dots "clip 100"
-expect "cls ignores limit" tests/carts/dots "cls free 0 4"
-expect "dot_limit(n)"   tests/carts/dots "small 5 6 4"
-expect "rect_fill_fast" tests/carts/dots "fast 0 4 7 7 4"
+expect "cls ignores limit" tests/carts/dots "cls free 0 21"
+expect "dot_limit(n)"   tests/carts/dots "small 5 63 21"
+expect "rect_fill_fast" tests/carts/dots "fast 0 21 42 42 21"
 expect "dot_limit range" tests/carts/dots "dot_limit: -1 out of range 0-1000000"
-expect "bad .g64"       tests/carts/badg64 "tileset.g64: a 10 x 10 tileset has 100 pixels, this one has 3"
+expect "bad .g64"       tests/carts/badg64 "tileset.g64: a 10 x 10 tileset has 100 pixels (100 characters), this one has 3 characters"
 LC=$PWD/build/lcarts; rm -rf "$LC" && mkdir -p "$LC" && cp -r tests/carts/legacy "$LC/"
 out=$(GOOBERENGINE_CARTS=$LC $GE --headless --frames 10 legacy 2>&1); said() { printf '%s' "$out" | grep -qF -- "$2" && ok || bad "$1: wanted '$2'" "$out"; }
-said "old formats read" 't 48 m -1 5 160x96'
+said "old formats read" 't 76 m -1 5 160x96'
 out=$(GOOBERENGINE_CARTS=$LC $GE --headless --frames 10 --exec "load legacy" --exec save --exec run 2>&1)
 said "old formats saved" 'saved tiles/tileset.g64, maps/map.g64, sfx/sfx.g64, music/music.g64'
-said "converted cart runs the same" 't 48 m -1 5 160x96'
+said "converted cart runs the same" 't 76 m -1 5 160x96'
 [ -f "$LC/legacy/tiles.txt.old" ] && [ ! -f "$LC/legacy/tiles.txt" ] && [ -f "$LC/legacy/maps/map.g64" ] && ok || bad "old files become *.old" "$(ls -R "$LC/legacy")"
 [ "$(head -1 "$LC/legacy/maps/map.g64")" = 33 ] && ok || bad "an old map is 4 x 4 screens" "$(head -1 "$LC/legacy/maps/map.g64")"
 # sound and music that are still text in their folders (sfx/sfx.txt ...): oldsound has seedling's, as they were
@@ -136,7 +138,7 @@ edit "undo"         '{ctrl+end}{enter}abc{ctrl+z}{ctrl+s}';             hasnt "u
 edit "redo"         '{ctrl+end}{enter}abc{ctrl+z}{ctrl+y}{ctrl+s}';     has "redo" 'abc'
 edit "copy line"    '{ctrl+home}{ctrl+c}{ctrl+end}{enter}{ctrl+v}{ctrl+s}'
 n=$(grep -c "^' t - a new" "$TC/t/main.gb"); [ "$n" = 2 ] && ok || bad "copy line: wanted 2 copies, got $n"
-edit "find"         '{ctrl+f}COL_YELLOW{enter}COL_RED{ctrl+s}';         has "find" '  circle_fill(x, y, 8, col_red)'
+edit "find"         '{ctrl+f}SHADE_2{enter}SHADE_1{ctrl+s}';            has "find" '  circle_fill(x, y, 8, shade_1)'
 # the console keeps case out: what is typed into it becomes lowercase (what's already in a file stays)
 edit "typed lowercase" '{ctrl+end}{enter}PRINT("Hi There"){ctrl+s}';      has "typed lowercase" 'print("hi there")'
 has "typed lowercase: the rest kept" 'local x:fixed = SCREEN_W / 2, y:fixed = SCREEN_H / 2'
@@ -206,7 +208,7 @@ edit "help: back from the first place leaves" '{ctrl+end}{enter}cls{f1}{click:10
 edit "help: follow a link"    '{ctrl+end}{enter}cls{f1}{tab}{enter}'; said "help: follow a link" '[help] clip'
 edit "help: back"             '{ctrl+end}{enter}cls{f1}{tab}{enter}{alt+left}{alt+left}y{ctrl+s}'; has "help: back" 'clsy'
 edit "help: search"           '{ctrl+end}{enter}{f1}circle_f{enter}'; said "help: search" '[help] circle, circle_fill'
-out=$($GE --headless --frames 30 --type '{f1}' 2>&1);     said "help: F1 in the shell is the index" '[help] Index: 371 names'
+out=$($GE --headless --frames 30 --type '{f1}' 2>&1);     said "help: F1 in the shell is the index" '[help] Index: 381 names'
 out=$($GE --headless --frames 30 --type 'load{f1}' 2>&1); said "help: F1 in the shell narrows to the command" 'first LOAD (shell)'
 out=$($GE --headless --frames 30 --type 'load{f1}{enter}' 2>&1); said "help: F1 in the shell, Enter" '[help] LOAD'
 out=$($GE --headless --frames 30 --type '{f1}{esc}cls{enter}help{enter}' 2>&1); said "help: Esc from the index, back to the prompt" 'RUN [name]'
@@ -291,11 +293,13 @@ fi
 
 # ---- the tile editor. {f9} hides the file tree, so the editor has the whole width.
 # The tileset is the canvas, at 6x from (0,10), and tile 0 is selected: its pixel (x, y)
-# is clicked at (3 + 6x, 13 + 6y). In the tools window, palette color i is at
+# is clicked at (3 + 6x, 13 + 6y). In the tools window, shade cell i (shade i * 255 / 63) is at
 # (368 + (i mod 4) * 8, 61 + (i / 4) * 8); the preview window is at (276,12) ----
 TT=$TC/t/tiles/tile-0.g64
-row() {     # row <name> <tile> <row> <expected 10 characters>: from the tileset's rows (one per line)
-    got=$(awk -v l=$(( ($2 / 40) * 10 + $3 + 2 )) -v c=$(( ($2 % 40) * 10 + 1 )) 'NR == l { s = substr($0, c, 10); while (length(s) < 10) s = s "."; print s }' "$TT" 2>/dev/null)
+row() {     # row <name> <tile> <row> <expected>: from the tileset's rows (one per line, two characters a pixel),
+            # a pixel written as . (clear), * (shade 255) or [hl] (its two characters)
+    got=$(awk -v l=$(( ($2 / 40) * 10 + $3 + 2 )) -v c=$(( ($2 % 40) * 20 + 1 )) 'NR == l { s = substr($0, c, 20); while (length(s) < 20) s = s "."
+          out = ""; for (i = 1; i < 20; i += 2) { p = substr(s, i, 2); out = out (p == ".." ? "." : p == "3*" ? "*" : "[" p "]") }; print out }' "$TT" 2>/dev/null)
     [ "$got" = "$4" ] && ok || bad "$1: tile $2 row $3 is '$got', wanted '$4'" "$(cat "$TT" 2>/dev/null)"
 }
 edit "draw"      '{click:107,5}{f9}{click:3,13}{ctrl+s}';                       row "draw: tile 0 is selected at first" 0 0 '*.........'
@@ -311,19 +315,19 @@ edit "stroke stops at the edge" '{click:107,5}{f9}{click:3,19}{drag:117,19}{mous
 row "stroke stops at the edge" 0 1 '**********'; row "stroke stops at the edge" 1 1 '..........'
 edit "tile undo" '{click:107,5}{f9}{click:3,13}{click:15,13}{ctrl+z}{ctrl+s}';   row "tile undo" 0 0 '*.........'
 edit "paste"     '{click:107,5}{f9}{click:3,13}{ctrl+c}{right}{ctrl+v}{ctrl+s}'; row "paste" 1 0 '*.........'
-# a picture another program copied (tests/clip.png, 12x3: white, white / a grey not in the palette / red at (11,2))
+# a picture another program copied (tests/clip.png, 12x3: white, white / a grey (shade 100) / red at (11,2), made grey: shade 76)
 export GOOBERENGINE_CLIPBOARD_PNG=$PWD/tests/clip.png
-edit "paste picture" '{click:107,5}{f9}{right}{ctrl+v}{ctrl+s}';   row "paste picture" 1 0 '**........'; row "paste picture" 1 1 'l.........'
-row "paste picture: on into the next tile" 2 2 '.M........'; said "paste picture" 'pasted a 12x3 picture: 1 pixel matched to the nearest color'
+edit "paste picture" '{click:107,5}{f9}{right}{ctrl+v}{ctrl+s}';   row "paste picture" 1 0 '**........'; row "paste picture" 1 1 '[1A].........'
+row "paste picture: on into the next tile" 2 2 '.[1c]........'; said "paste picture" 'pasted a 12x3 picture: 1 colored pixel made grey (by brightness)'
 edit "copy here wins" '{click:107,5}{f9}{click:3,13}{ctrl+c}{right}{ctrl+v}{ctrl+s}'; row "copy here wins over a picture" 1 0 '*.........'
 unset GOOBERENGINE_CLIPBOARD_PNG
-edit "color"    '{click:107,5}{f9}{click:368,93}{click:3,13}{ctrl+s}';         row "color" 0 0 'g.........'
+edit "color"    '{click:107,5}{f9}{click:368,93}{click:3,13}{ctrl+s}';         row "color" 0 0 '[10].........'
 edit "right click picks" '{click:107,5}{f9}{click:368,93}{click:3,13}{click:368,61}{rclick:3,13}{mouse:3,13}{click:9,13}{ctrl+s}'
-row "right click picks" 0 0 'gg........'
+row "right click picks" 0 0 '[10][10]........'
 edit "middle click picks" '{click:107,5}{f9}{click:3,13}{click:368,104}{mclick:3,13}{mouse:3,13}{click:9,13}{ctrl+s}'
 row "middle click picks" 0 0 '**........'
 edit "far tile"  '{click:107,5}{f9}{down}{down}{down}{right}{right}{click:123,173}{ctrl+s}'; row "far tile" 122 0 '*.........'
-[ "$(head -1 "$TT")" = 23 ] && ok || bad "a tileset is saved only as big as it's used" "$(head -1 "$TT")"
+[ "$(head -1 "$TT")" = '!23' ] && ok || bad "a tileset is saved only as big as it's used" "$(head -1 "$TT")"
 edit "select on sheet" '{click:107,5}{f9}{click:185,15}{click:183,13}{ctrl+s}';  row "select on sheet" 3 0 '*.........'
 row "selecting doesn't paint" 3 1 '..........'
 edit "preview is only shown" '{click:107,5}{f9}{click:3,13}{click:314,50}{ctrl+s}'; row "preview is only shown" 0 0 '*.........'
@@ -467,7 +471,7 @@ slotted "slot: every slot empty"          'slots = none'
 slotted "slot: header.txt keeps its lines"  '# a comment'
 slotted "slot: ...and its title"          'title = keep me'
 # running: slotted files are loaded before the first line; an old "slot code" line is ignored
-expect "autoload"          tests/carts/autoload "auto -1 937 80x24 5 42 lib,main"
+expect "autoload"          tests/carts/autoload "auto -1 937 80x24 60 42 lib,main"
 expect "autoload: bad slot" tests/carts/autoload "map slot 5: no maps/gone.g64"
 
 # ---- sound: the synth's pitch and timing, measured from a recording ----
@@ -646,19 +650,19 @@ edit "font unsaved"   '{click:147,5}{f9}a{del}{esc}new t2{enter}';              
 edit "font run"       '{click:147,5}{f9}a{del}{ctrl+r}';                          said "font run" 't stopped'
 
 # ---- polish: pal, save data, BROWSE, EXPORT / IMPORT ----
-out=$($GE --headless --frames 5 tests/carts/pal 2>&1);           said "pal" 'pal 3 3 48'
-out=$($GE --headless --frames 5 --shot build/spal.png tests/carts/screen_pal 2>&1); said "screen palettes" 'spal 51 48 48 3 48'
-if command -v python3 > /dev/null; then      # each pixel shows through its own screen palette, screenshots too
-    got=$(python3 -I tests/png_pixels.py build/spal.png 100 1 2 3)
-    [ "$got" = "00ff00 ff0000 0000ff" ] && ok || bad "screen_pal shows on screen" "$got"
+out=$($GE --headless --frames 5 --shot build/pal.png tests/carts/pal 2>&1); said "pal" 'pal 0 1 0 13 1111 48 58 63 48'
+said "pal: a shade between two colors dithers" 'dither 51 0'
+if command -v python3 > /dev/null; then      # shade 128 in palette 0: grey 1 and 2, dithered (screenshots too)
+    got="$(python3 -I tests/png_pixels.py build/pal.png 100 0 1) $(python3 -I tests/png_pixels.py build/pal.png 101 0 1)"
+    [ "$got" = "aaaaaa aaaaaa 555555 aaaaaa" ] && ok || bad "a dithered shade on screen" "$got"
 fi
 # ---- depth, blending, spray, textured quads ----
 out=$($GE --headless --frames 5 tests/carts/depth 2>&1)
 said "blend modes"      'blend 56 32 45 37 26 5'
 said "depth buffer"     'depth 1 1 1 1 1 1'
 said "spray"            'spray 1 0 1'
-said "tex_quad"         'quad 256 9 0'
-said "tex_quad_3d"      'quad3d 5 5 9 5'
+said "tex_quad"         'quad 256 42 0'
+said "tex_quad_3d"      'quad3d 21 21 42 21'
 SV=$PWD/build/saves; rm -rf "$SV"
 out=$(GOOBERENGINE_SAVES=$SV $GE --headless --frames 5 tests/carts/savedata 2>&1)
 out=$(GOOBERENGINE_SAVES=$SV $GE --headless --frames 5 tests/carts/savedata 2>&1)
@@ -715,17 +719,17 @@ v = lambda x, y: (x * 7 + y * 3) // 10 % 5          # 0-3 gray levels, 4 = trans
 ck = png(d + "/rgba.png", W, H, 6, 8, [bytes(sum(([0, 0, 0, 0] if v(x, y) == 4 else [v(x, y) * 85] * 3 + [255] for x in range(W)), [])) for y in range(H)])
 pal = ck(b"PLTE", bytes(sum(([l] * 3 for l in (0, 85, 170, 255, 0)), []))) + ck(b"tRNS", bytes([255] * 4 + [0]))
 png(d + "/Grey Tiles.png", W, H, 3, 4, [bytes(v(x, y) << 4 | v(x + 1, y) for x in range(0, W, 2)) for y in range(H)], pal)
-png(d + "/off.png", 20, 10, 2, 8, [bytes([100, 100, 100] * 20)] * 10)
+png(d + "/off.png", 20, 10, 2, 8, [bytes([200, 100, 0] * 20)] * 10)      # orange: shade 119 by brightness
 PY
-want=$(python3 -I -c 'print("Dn" + "".join("0lG*."[(x * 7 + y * 3) // 10 % 5] for y in range(240) for x in range(400)))')
+want=$(python3 -I -c 'print("!Dn" + "".join(["00", "1l", "2G", "3*", ".."][(x * 7 + y * 3) // 10 % 5] for y in range(240) for x in range(400)))')
 g64() { tr -d ' \n' < "$1"; }
 out=$(GOOBERENGINE_CARTS=$PC $GE --headless --frames 5 --exec "load seedling" --exec "import $PC/rgba.png" --exec "import Grey Tiles.png" --exec "import $PC/off.png" --exec save 2>&1)
-said "import a png" "imported into a new tiles/rgba: 4 colors"
-said "import a png by a name with a space" "imported into a new tiles/Grey-Tiles: 4 colors"
-said "import: colors off the palette" "200 pixels not in the palette (matched to the nearest)"
+said "import a png" "imported into a new tiles/rgba: 4 shades"
+said "import a png by a name with a space" "imported into a new tiles/Grey-Tiles: 4 shades"
+said "import: colors made grey" "1 shade, 200 colored pixels made grey (by brightness)"
 [ "$(g64 "$PC/seedling/tiles/rgba.g64")" = "$want" ] && ok || bad "an RGBA png comes in pixel for pixel"
 [ "$(g64 "$PC/seedling/tiles/Grey-Tiles.g64")" = "$want" ] && ok || bad "an indexed png with tRNS comes in pixel for pixel"
-[ "$(g64 "$PC/seedling/tiles/off.g64")" = "10$(printf 'l%.0s' $(seq 200))" ] && ok || bad "off-palette pixels take the nearest color" "$(cat "$PC/seedling/tiles/off.g64")"
+[ "$(g64 "$PC/seedling/tiles/off.g64")" = "!10$(printf '1T%.0s' $(seq 200))" ] && ok || bad "a colored pixel takes its brightness" "$(cat "$PC/seedling/tiles/off.g64")"
 out=$(GOOBERENGINE_CARTS=$PC $GE --headless --frames 20 --exec "load seedling" --exec "import $PC/off.png rgba" --type '{ctrl+z}{ctrl+s}' 2>&1)
 said "import over a tileset" "imported into tiles/rgba"
 [ "$(g64 "$PC/seedling/tiles/rgba.g64")" = "$want" ] && ok || bad "Ctrl+Z undoes an import"

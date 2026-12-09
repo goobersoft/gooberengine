@@ -1,102 +1,101 @@
-' cycle - palette cycling with screen palettes.
+' cycle - palette cycling: animating colors by drawing in another palette.
 ' A: pause.  B: day / night.
 '
-' Everything here is drawn once, before the loop. After that the cart only
-' changes screen palettes, so the scene moves without drawing a dot.
+' Tilesets are monochrome: the waterfall, its pool and the lava are painted
+' once (into tiles, with tile_plot) in shades 0-3: bands numbered 0-3 down
+' the fall. Shades 0, 85, 170 and 255 are the 4 colors of whichever palette
+' they're drawn in, so drawing the same tiles in another palette recolors
+' them. This cart's palette file (palettes/pal-0.g64, open it with PALETTE)
+' has the water's 4 blues four times, each turned one step from the one
+' before:
 '
-' A color needs 6 bits of a pixel; the other 2 say which of the 4 screen
-' palettes (0-3) it was drawn in. set_screen_pal(p) picks the one the next
-' drawing goes into. screen_pal(a, b, p) says "in screen palette p, show
-' color a as color b", at once, on everything already drawn in p. Paint a
-' waterfall in bands of four blues, rotate which blue each band shows every
-' few frames, and the bands seem to flow.
+'   palette 0      greys: the words
+'   palette 1      the sky (shades 0-100 of it, dithered)
+'   palette 2      grass and cliffs
+'   palettes 3-6   the waterfall and pool: 4 blues, turned one step each
+'   palettes 7-10  the lava: 4 reds, the same
+'   palettes 11-15 the title: shade 3 is red, orange, yellow, lime, cyan
 '
-'   palette 0  the scenery and the words: left alone, except at night
-'   palette 1  the waterfall and its pool: 4 blues rotating downwards
-'   palette 2  the lava: 4 reds rotating, slower
-'   palette 3  the title: white stepping through a rainbow
-'
-' The swatches at the bottom left use the waterfall's blues too, but in
-' palette 0, so they stay still.
+' Every few frames the water is drawn in the next of palettes 3-6, so each
+' band shows the blue of the band above it and the water flows down.
+' Night is another palette file (palettes/night.g64), loaded into palette
+' slot 1: swap_palette() changes every color at once.
 strict
 
-global water:int[4], lava:int[4], rainbow:int[6]
-water[0] = rgb(0, 0, 1) : water[1] = rgb(0, 1, 2) : water[2] = rgb(0, 2, 3) : water[3] = rgb(1, 3, 3)
-lava[0] = rgb(1, 0, 0) : lava[1] = rgb(3, 0, 0) : lava[2] = rgb(3, 2, 0) : lava[3] = rgb(3, 3, 1)
-rainbow[0] = COL_RED : rainbow[1] = COL_ORANGE : rainbow[2] = COL_YELLOW
-rainbow[3] = COL_LIME : rainbow[4] = COL_CYAN : rainbow[5] = COL_PINK
 global paused:int, night:int, t:int
+const WATER = 0                          ' the waterfall's tiles: 8 x 16 from tile 0
+const POOL = 8                           ' its pool: 16 x 3 from tile 8
+const LAVA = 8 + 3 * SHEET_COLS          ' the lava: 9 x 4 under the pool
 
-' ---- the scene, drawn once ----
-function draw_scene()
-  dot_limit(300000)                       ' just for this frame: the whole scene
-  cls(COL_NAVY)
-  rect_fill(0, 150, SCREEN_W, 90, COL_DARK_GREEN)          ' grass
-  rect_fill(110, 20, 50, 160, COL_BROWN)                    ' the cliffs either side
-  rect_fill(240, 20, 50, 160, COL_BROWN)
+' pixel (x, y) of the block of tiles from tile t0 gets shade s
+function paint(t0:int, x:int, y:int, s:int)
+  tile_plot(t0 + int(y / 10) * SHEET_COLS + int(x / 10), x mod 10, y mod 10, s)
+endfunction
 
-  set_screen_pal(1)                       ' the waterfall: wavy bands, numbered 0-3 down the fall
-  for local y:int = 20 to 179
+' ---- the art, painted once in shades 0-3 (x, y are where it goes on screen) ----
+function paint_art()
+  for local y:int = 20 to 179            ' the waterfall: wavy bands, numbered 0-3 down the fall
     for local x:int = 160 to 239
-      plot(x, y, water[int((y + 2 * sin(x * 12)) / 5) mod 4])
+      paint(WATER, x - 160, y - 20, (int((y + 2 * sin(x * 12)) / 5) mod 4) * SHADE_1)
     next
   next
-  for local y:int = 180 to 209            ' its pool: ripples spreading out from the middle
+  for local y:int = 180 to 209           ' its pool: ripples spreading out from the middle
     for local x:int = 120 to 279
-      plot(x, y, water[int((abs(x - 200) / 3 + y * 2) / 6) mod 4])
+      paint(POOL, x - 120, y - 180, (int((abs(x - 200) / 3 + y * 2) / 6) mod 4) * SHADE_1)
     next
   next
-
-  set_screen_pal(2)                       ' the lava: diagonal bands
-  for local y:int = 195 to 234
+  for local y:int = 195 to 234           ' the lava: diagonal bands
     for local x:int = 305 to 394
-      plot(x, y, lava[int((x + y * 2 + 4 * sin(y * 30)) / 8) mod 4])
+      paint(LAVA, x - 305, y - 195, (int((x + y * 2 + 4 * sin(y * 30)) / 8) mod 4) * SHADE_1)
     next
   next
-
-  set_screen_pal(3)
-  text("PALETTE CYCLING", 4, 4, COL_WHITE)
-
-  set_screen_pal()                        ' palette 0 from here on
-  text("drawn once: only the", 4, 16, COL_WHITE)
-  text("palettes change", 4, 26, COL_WHITE)
-  text("palette 0:", 4, 196, COL_WHITE)
-  for local k:int = 0 to 3 : rect_fill(4 + k * 14, 208, 12, 12, water[k]) : next
-  dot_limit(100000)
 endfunction
 
-' a color at night: red and green halved, blue kept, so it looks moonlit
-function moonlit:int(c:int)
-  return rgb(int(int(c / 16) / 2), int((int(c / 4) mod 4) / 2), c mod 4)
-endfunction
+' ---- a frame: the scenery is free (rect_fill_fast), the water and lava are sprites ----
+function draw_frame()
+  pal(1)                                 ' the sky: shades 0 to 98, dithered between its first two colors
+  for local k:int = 0 to 14
+    rect_fill_fast(0, k * 10, SCREEN_W, 10, k * 7)
+  next
+  pal(2)
+  rect_fill_fast(0, 150, SCREEN_W, 90, SHADE_1)            ' grass
+  rect_fill_fast(0, 150, SCREEN_W, 2, SHADE_2)
+  rect_fill_fast(110, 20, 50, 160, SHADE_3)                ' the cliffs either side
+  rect_fill_fast(240, 20, 50, 160, SHADE_3)
 
-' ---- the palettes, set again every frame ----
-function set_palettes()
-  screen_pal()                            ' all four back to plain
   local w:int = int(t / 4) mod 4, l:int = int(t / 10) mod 4
-  for local k:int = 0 to 3
-    screen_pal(water[k], water[(k + 4 - w) mod 4], 1)     ' band k shows the blue of the band above it: downwards
-    screen_pal(lava[k], lava[(k + l) mod 4], 2)
+  pal(3 + w)                             ' the same tiles every frame, in the next palette
+  sprite(WATER, 160, 20, 8, 16)
+  sprite(POOL, 120, 180, 16, 3)
+  pal(7 + l)
+  sprite(LAVA, 305, 195, 9, 4)
+
+  pal(11 + int(t / 8) mod 5)
+  text("PALETTE CYCLING", 4, 4, SHADE_3)
+  pal(0)
+  text("the same tiles, drawn", 4, 16, SHADE_3)
+  text("in palettes 3, 4, 5, 6", 4, 26, SHADE_3)
+  for local p:int = 3 to 6               ' the four water palettes: each turned one step
+    pal(p)
+    for local k:int = 0 to 3 : rect_fill_fast(4 + k * 10, 160 + (p - 3) * 10, 9, 9, k * SHADE_1) : next
   next
-  screen_pal(COL_WHITE, rainbow[int(t / 8) mod 6], 3)
-  if night
-    for local p:int = 0 to SCREEN_PALS - 1
-      for local c:int = 0 to 63
-        screen_pal(c, moonlit(screen_pal_get(c, p)), p)
-      next
-    next
-  endif
+  pal(0)
+  text(str(3 + w), 46, 160 + w * 10, SHADE_3)
 endfunction
 
-draw_scene()
+load_palette(1, "night")
+paint_art()
 repeat
   if btn_hit(BTN_A) then paused = not paused endif
-  if btn_hit(BTN_B) then night = not night endif
+  if btn_hit(BTN_B)
+    night = not night
+    swap_palette(night)                  ' slot 1: the moonlit palette file
+  endif
   if not paused then t :+ 1 endif
-  set_palettes()
-
-  local used:int = dots_used()            ' what the cycling cost: nothing
-  rect_fill_fast(4, SCREEN_H - 11, 260, 10, COL_DARK_GREEN)
-  text("A pause  B night  dots drawn: " + str(used), 4, SCREEN_H - 11, COL_WHITE)
+  draw_frame()
+  pal(2)
+  rect_fill_fast(4, SCREEN_H - 11, 280, 10, SHADE_1)
+  pal(0)
+  text("A pause  B night  dots: " + str(dots_used()), 4, SCREEN_H - 11, SHADE_3)
   flip()
 forever

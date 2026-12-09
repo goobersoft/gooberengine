@@ -4,7 +4,7 @@
  * Files (in the cart folder):
  *   tiles/NAME.g64   tileset    maps/NAME.g64   map
  *   sfx/NAME.g64     sound bank music/NAME.g64  song
- *   fonts/NAME.g64   font
+ *   fonts/NAME.g64   font       palettes/NAME.g64 palettes
  *
  * The .g64 files are base-64 text. Each character of the alphabet
  *   0-9 a-z A-Z + *
@@ -12,10 +12,13 @@
  * same colors as in the old tiles.txt). Whitespace is ignored, so a file can
  * be broken into lines; GooberEngine writes one row per line.
  *
- *   tileset   X Y then X*10 x Y*10 pixel characters, row by row
+ *   tileset   ! X Y then X*10 x Y*10 pixels, row by row
  *             X, Y: width and height in pixels as (digit + 1) * 10, so 10-640;
  *             a tileset holds at most 400 x 240 (960 tiles, 40 per row).
- *             A pixel is a color 0-63, or '.' for transparent.
+ *             A pixel is a shade 0-255 in two characters (hi lo: 00, 1l, 2G
+ *             and 3* are 0, 85, 170 and 255), or '..' for transparent.
+ *             Older tilesets have no '!' and one character a pixel, a color
+ *             0-63: they're read as each color's brightness.
  *   map       X Y then two characters per cell, row by row
  *             X, Y: width and height in screens as digit + 1, at most 10
  *             (a screen is 40 x 24 cells). A cell is a tile number hi*64 + lo,
@@ -50,6 +53,9 @@
  *             Older fonts have all 96 glyphs, in ASCII order (capitals at
  *             A-Z): they're read with their capitals as the letters, and
  *             written in the new form by the next save.
+ *   palettes  16 lines (palettes 0-15) of 4 colors 0-63, darkest first by
+ *             habit: shades 0, 85, 170 and 255 of that palette. A file may stop
+ *             early; the palettes it leaves out are the default ones.
  *
  * Old carts kept one of each at the top level (tiles.txt, map.txt, sfx.txt,
  * music.txt), and sound and music were text in sfx/NAME.txt, music/NAME.txt.
@@ -64,18 +70,19 @@
 #include <string.h>
 #include <sys/stat.h>
 
-const char *const res_dir[NRES] = {"tiles", "maps", "sfx", "music", "fonts"};
-const char *const res_ext[NRES] = {".g64", ".g64", ".g64", ".g64", ".g64"};
-const char *const res_default[NRES] = {"tile-0", "map-0", "sfx-0", "mus-0", "font-0"};
-const char *const res_old_default[NRES] = {"tileset", "map", "sfx", "music", "font"};   /* carts made before tile-0 ... */
-const char *const res_word[NRES] = {"tileset", "map", "sound", "music", "font"};
-static const char *const legacy_file[NRES] = {"tiles.txt", "map.txt", "sfx.txt", "music.txt", NULL};   /* fonts are new */
+const char *const res_dir[NRES] = {"tiles", "maps", "sfx", "music", "fonts", "palettes"};
+const char *const res_ext[NRES] = {".g64", ".g64", ".g64", ".g64", ".g64", ".g64"};
+const char *const res_default[NRES] = {"tile-0", "map-0", "sfx-0", "mus-0", "font-0", "pal-0"};
+const char *const res_old_default[NRES] = {"tileset", "map", "sfx", "music", "font", "palette"};   /* carts made before tile-0 ... */
+const char *const res_word[NRES] = {"tileset", "map", "sound", "music", "font", "palette"};
+static const char *const legacy_file[NRES] = {"tiles.txt", "map.txt", "sfx.txt", "music.txt", NULL, NULL};   /* fonts and palettes are new */
 
 Tileset *cur_tiles;
 TileMap *cur_map;
 SoundBank *cur_snd;
 Song *cur_song;
 Font *cur_font;
+Palette *cur_pal;
 
 /* ---------------------------------------------------------------- base 64 */
 
@@ -102,6 +109,12 @@ static char *read_packed(const char *path, size_t *len) {
     return s;
 }
 
+/* a two-character number 0-4095, or -1 */
+static int b64x2(const char *p) {
+    int hi = b64(p[0]), lo = b64(p[1]);
+    return hi < 0 || lo < 0 ? -1 : hi * 64 + lo;
+}
+
 static const char *file_part(const char *path) {
     const char *s = strrchr(path, '/');
     return s ? s + 1 : path;
@@ -113,23 +126,30 @@ static bool parse_tileset(const char *path, Tileset *ts, char *err, int errlen) 
     if (!s) { snprintf(err, (size_t)errlen, "cannot read %s", path); return false; }
     const char *fn = file_part(path);
     bool ok = false;
-    int dw = n >= 2 ? b64(s[0]) : -1, dh = n >= 2 ? b64(s[1]) : -1;
+    bool now = n >= 1 && s[0] == '!';            /* shades, two characters each; else an old file of colors, one each */
+    const char *h0 = s + now;
+    size_t hn = n - now, per = now ? 2 : 1;
+    int dw = hn >= 2 ? b64(h0[0]) : -1, dh = hn >= 2 ? b64(h0[1]) : -1;
     int w = (dw + 1) * TILE, h = (dh + 1) * TILE;
-    if (dw < 0 || dh < 0) snprintf(err, (size_t)errlen, "%s: starts with its width and height (two characters 0-9 a-z A-Z + *)", fn);
+    if (dw < 0 || dh < 0) snprintf(err, (size_t)errlen, "%s: starts with %sits width and height (two characters 0-9 a-z A-Z + *)", fn, now ? "! then " : "");
     else if (w > SHEET_W || h > SHEET_H) snprintf(err, (size_t)errlen, "%s: is %d x %d pixels; a tileset is at most %d x %d", fn, w, h, SHEET_W, SHEET_H);
-    else if (n - 2 != (size_t)w * (size_t)h) snprintf(err, (size_t)errlen, "%s: a %d x %d tileset has %d pixels, this one has %zu", fn, w, h, w * h, n - 2);
+    else if (hn - 2 != (size_t)w * (size_t)h * per)
+        snprintf(err, (size_t)errlen, "%s: a %d x %d tileset has %d pixels (%zu characters), this one has %zu characters", fn, w, h, w * h, (size_t)w * h * per, hn - 2);
     else {
         ok = true;
         for (int y = 0; y < h && ok; y++)
             for (int x = 0; x < w; x++) {
-                char c = s[2 + y * w + x];
-                int v = c == '.' ? CLEAR : b64(c);
-                if (v < 0) {
-                    snprintf(err, (size_t)errlen, "%s: '%c' at x %d y %d is not a color (0-9 a-z A-Z + *, or . for clear)", fn, c, x, y);
+                const char *c = h0 + 2 + (size_t)(y * w + x) * per;
+                int v;
+                if (now) v = c[0] == '.' && c[1] == '.' ? CLEAR : b64x2(c);
+                else v = c[0] == '.' ? CLEAR : b64(c[0]) < 0 ? -1 : color_shade(b64(c[0]));
+                if (v < 0 || (v > SHADE_MAX && v != CLEAR)) {
+                    if (now) snprintf(err, (size_t)errlen, "%s: '%.2s' at x %d y %d is not a shade (00 to 3*, or .. for clear)", fn, c, x, y);
+                    else snprintf(err, (size_t)errlen, "%s: '%c' at x %d y %d is not a color (0-9 a-z A-Z + *, or . for clear)", fn, c[0], x, y);
                     ok = false;
                     break;
                 }
-                ts->t[(y / TILE) * SHEET_COLS + x / TILE][(y % TILE) * TILE + x % TILE] = (uint8_t)v;
+                ts->t[(y / TILE) * SHEET_COLS + x / TILE][(y % TILE) * TILE + x % TILE] = (TilePx)v;
             }
     }
     free(s);
@@ -152,11 +172,12 @@ static bool write_tileset(const char *path, const Tileset *ts, char *err, int er
     snprintf(tmp, sizeof tmp, "%s.saving", path);
     FILE *f = fopen(tmp, "w");
     if (!f) { snprintf(err, (size_t)errlen, "could not write %s", tmp); return false; }
-    fprintf(f, "%c%c\n", ge_pixel_chars[cols - 1], ge_pixel_chars[rows - 1]);
+    fprintf(f, "!%c%c\n", ge_pixel_chars[cols - 1], ge_pixel_chars[rows - 1]);
     for (int y = 0; y < rows * TILE; y++) {
         for (int x = 0; x < cols * TILE; x++) {
-            uint8_t c = ts->t[(y / TILE) * SHEET_COLS + x / TILE][(y % TILE) * TILE + x % TILE];
-            fputc(c == CLEAR ? '.' : ge_pixel_chars[c & 63], f);
+            TilePx c = ts->t[(y / TILE) * SHEET_COLS + x / TILE][(y % TILE) * TILE + x % TILE];
+            if (c == CLEAR) fputs("..", f);
+            else { fputc(ge_pixel_chars[(c >> 6) & 63], f); fputc(ge_pixel_chars[c & 63], f); }
         }
         fputc('\n', f);
     }
@@ -230,11 +251,6 @@ static bool save_end(FILE *f, const char *tmp, const char *path, char *err, int 
 #define CELL_CHARS 4
 #define SPEED_SCALE (TICK_HZ / OLD_TICK_HZ)      /* an old file's speeds, in 120ths of a second, times this */
 
-/* a two-character number 0-4095, or -1 */
-static int b64x2(const char *p) {
-    int hi = b64(p[0]), lo = b64(p[1]);
-    return hi < 0 || lo < 0 ? -1 : hi * 64 + lo;
-}
 static void put_b64x2(FILE *f, int v) { fputc(ge_pixel_chars[(v >> 6) & 63], f); fputc(ge_pixel_chars[v & 63], f); }
 
 static bool parse_sound(const char *path, SoundBank *b, char *err, int errlen) {
@@ -562,6 +578,42 @@ static bool write_font(const char *path, const Font *f, char *err, int errlen) {
     return save_end(out, tmp, path, err, errlen);
 }
 
+static bool parse_palette(const char *path, Palette *p, char *err, int errlen) {
+    size_t n;
+    char *s = read_packed(path, &n);
+    if (!s) { snprintf(err, (size_t)errlen, "cannot read %s", path); return false; }
+    const char *fn = file_part(path);
+    bool ok = false;
+    if (n % PAL_COLORS || n > NPALS * PAL_COLORS)
+        snprintf(err, (size_t)errlen, "%s: has %zu colors; a palette file is up to %d palettes of %d colors", fn, n, NPALS, PAL_COLORS);
+    else {
+        ok = true;
+        memcpy(p, &default_palette, sizeof *p);
+        for (size_t i = 0; i < n; i++) {
+            int v = b64(s[i]);
+            if (v < 0) {
+                snprintf(err, (size_t)errlen, "%s: palette %zu color %zu is '%c', not a color (0-9 a-z A-Z + *)", fn, i / PAL_COLORS, i % PAL_COLORS, s[i]);
+                ok = false;
+                break;
+            }
+            p->c[i / PAL_COLORS][i % PAL_COLORS] = (uint8_t)v;
+        }
+    }
+    free(s);
+    return ok;
+}
+
+static bool write_palette(const char *path, const Palette *p, char *err, int errlen) {
+    char tmp[PATH_MAX + 16];
+    FILE *f = save_begin(path, tmp, sizeof tmp, err, errlen);
+    if (!f) return false;
+    for (int i = 0; i < NPALS; i++) {
+        for (int k = 0; k < PAL_COLORS; k++) fputc(ge_pixel_chars[p->c[i][k] & 63], f);
+        fputc('\n', f);
+    }
+    return save_end(f, tmp, path, err, errlen);
+}
+
 /* write a resource in its .g64 form */
 static bool write_file(int kind, const char *path, const void *data, char *err, int errlen) {
     switch (kind) {
@@ -569,6 +621,7 @@ static bool write_file(int kind, const char *path, const void *data, char *err, 
         case RES_MAP: return write_map(path, data, err, errlen);
         case RES_SFX: return write_sound(path, data, err, errlen);
         case RES_FONT: return write_font(path, data, err, errlen);
+        case RES_PAL: return write_palette(path, data, err, errlen);
         default: return write_music(path, data, err, errlen);
     }
 }
@@ -590,7 +643,12 @@ bool map_resize(TileMap *m, int w, int h) {
 
 void *res_new(int kind) {
     switch (kind) {
-        case RES_TILES: { Tileset *t = malloc(sizeof *t); memset(t->t, CLEAR, sizeof t->t); return t; }
+        case RES_TILES: {
+            Tileset *t = malloc(sizeof *t);
+            for (int i = 0; i < NTILES; i++) for (int k = 0; k < TILE * TILE; k++) t->t[i][k] = CLEAR;
+            return t;
+        }
+        case RES_PAL: { Palette *p = malloc(sizeof *p); memcpy(p, &default_palette, sizeof *p); return p; }   /* a new palette file: the default one */
         case RES_MAP: {
             TileMap *m = calloc(1, sizeof *m);
             map_resize(m, 4 * SCREEN_CELLS_W, 4 * SCREEN_CELLS_H);
@@ -616,6 +674,7 @@ void *res_copy(int kind, const void *p) {
         }
         case RES_SFX: { SoundBank *b = malloc(sizeof *b); memcpy(b, p, sizeof *b); return b; }
         case RES_FONT: { Font *f = malloc(sizeof *f); memcpy(f, p, sizeof *f); return f; }
+        case RES_PAL: { Palette *q = malloc(sizeof *q); memcpy(q, p, sizeof *q); return q; }
         default: { Song *s = malloc(sizeof *s); memcpy(s, p, sizeof *s); return s; }
     }
 }
@@ -645,6 +704,7 @@ static bool parse_file(int kind, const char *path, void *data, char *err, int er
         case RES_MAP: return parse_map(path, data, err, errlen);
         case RES_SFX: return parse_sound(path, data, err, errlen);
         case RES_FONT: return parse_font(path, data, err, errlen);
+        case RES_PAL: return parse_palette(path, data, err, errlen);
         default: return parse_music(path, data, err, errlen);
     }
 }
@@ -667,6 +727,7 @@ void docs_reset(void) {
     cur_snd = NULL;
     cur_song = NULL;
     cur_font = NULL;
+    cur_pal = NULL;
     for (int i = 0; i < cart.ndocs; i++) {
         res_free(cart.docs[i]->kind, cart.docs[i]->data);
         free(cart.docs[i]);
@@ -678,6 +739,7 @@ void docs_reset(void) {
     sound_doc_changed();
     music_doc_changed();
     font_doc_changed();
+    palette_doc_changed();
 }
 
 Doc *doc_find(int kind, const char *name) {
@@ -853,6 +915,7 @@ bool doc_delete(int kind, const char *name, char *err, int errlen) {
                 case RES_MAP: cur_map = NULL; map_doc_changed(); break;
                 case RES_SFX: audio_lock(); cur_snd = NULL; audio_unlock(); sound_doc_changed(); break;
                 case RES_FONT: cur_font = NULL; font_doc_changed(); break;
+                case RES_PAL: cur_pal = NULL; palette_doc_changed(); break;
                 default: audio_lock(); cur_song = NULL; audio_unlock(); music_doc_changed(); break;
             }
         }
@@ -912,6 +975,7 @@ void docs_bind(void) {
     cur_song = doc_active(RES_MUSIC)->data;
     audio_unlock();
     cur_font = doc_active(RES_FONT)->data;
+    cur_pal = doc_active(RES_PAL)->data;
 }
 
 static int cmp_str(const void *a, const void *b) { return strcmp(*(const char *const *)a, *(const char *const *)b); }
@@ -959,6 +1023,7 @@ static void rt_point(int kind) {
         case RES_MAP: cur_map = p; break;
         case RES_SFX: audio_lock(); cur_snd = p; audio_unlock(); break;
         case RES_FONT: cur_font = p; break;
+        case RES_PAL: cur_pal = p; break;
         default: audio_lock(); cur_song = p; audio_unlock(); break;
     }
 }

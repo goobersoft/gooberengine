@@ -515,36 +515,39 @@ static void mouse(void) {
 
 /* ---------------------------------------------------------------- drawing */
 
-static int rep[NTILES];          /* each tile's most common color, for the small zooms */
+static int rep[NTILES];          /* each tile's most common shade, for the small zooms */
 
 static void find_rep_colors(void) {
+    static int count[NSHADES];
     for (int t = 0; t < NTILES; t++) {
         rep[t] = -1;
         if (!cur_tiles) continue;
-        int count[NCOLORS] = {0}, bestn = 0;
-        const uint8_t *px = cur_tiles->t[t];
+        memset(count, 0, sizeof count);
+        int bestn = 0;
+        const TilePx *px = cur_tiles->t[t];
         for (int k = 0; k < TILE * TILE; k++)
             if (px[k] != CLEAR && ++count[px[k]] > bestn) { bestn = count[px[k]]; rep[t] = px[k]; }
     }
 }
 
+/* tiles are shades: shown in the palette the editors use (edit_pal) */
 static void draw_cell_tile(int t, int sx, int sy, int size) {
     if (t == MAP_EMPTY || t >= NTILES || !cur_tiles) return;
-    const uint8_t *px = cur_tiles->t[t];
+    const TilePx *px = cur_tiles->t[t];
     switch (size) {
         case 10: draw_sprite(t, sx, sy, 1, 1, 0); break;
         case 20:
             for (int j = 0; j < TILE; j++)
                 for (int i = 0; i < TILE; i++)
-                    if (px[j * TILE + i] != CLEAR) draw_rect(sx + i * 2, sy + j * 2, 2, 2, px[j * TILE + i], true);
+                    if (px[j * TILE + i] != CLEAR) draw_rect(sx + i * 2, sy + j * 2, 2, 2, shade_ink(px[j * TILE + i], i, j), true);
             break;
         case 5:
             for (int j = 0; j < 5; j++)
                 for (int i = 0; i < 5; i++)
-                    if (px[j * 2 * TILE + i * 2] != CLEAR) draw_plot(sx + i, sy + j, px[j * 2 * TILE + i * 2]);
+                    if (px[j * 2 * TILE + i * 2] != CLEAR) draw_plot(sx + i, sy + j, shade_ink(px[j * 2 * TILE + i * 2], i * 2, j * 2));
             break;
         default:
-            if (rep[t] >= 0) draw_rect(sx, sy, size, size, rep[t], true);
+            if (rep[t] >= 0) draw_rect(sx, sy, size, size, shade_ink(rep[t], 0, 0), true);
     }
 }
 

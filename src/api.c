@@ -7,8 +7,9 @@
  * so a cart sees the core language plus the console hardware below and
  * nothing else: no windows, no image files, no TTF fonts.
  *
- * Color arguments are palette indices 0-63. Where a color is optional,
- * leaving it out uses the pen color (see pen()). */
+ * Color arguments are shades 0-255, drawn in the palette pal() picked: 0, 85,
+ * 170 and 255 are its 4 colors, and the shades between are dithered. Where a
+ * color is optional, leaving it out uses the pen (see pen()). */
 #include "engine.h"
 #include "vm.h"
 #include <SDL2/SDL.h>
@@ -46,7 +47,11 @@ void gfx_shutdown(void) {}
 /* ---- screen ---- */
 
 static Value a_cls(VM *vm, int argc, Value *args) { UNUSED; draw_cls(OPT_I(0, 0)); print_home(); RET_VOID; }
-static Value a_pen(VM *vm, int argc, Value *args) { UNUSED; ds.pen = (uint8_t)(ARG_I(0) & 63); RET_VOID; }
+static int need_shade(VM *vm, const char *what, int s) {
+    if (s < 0 || s > SHADE_MAX) vm_error(vm, "%s: a shade is 0-%d, got %d", what, SHADE_MAX, s);
+    return s;
+}
+static Value a_pen(VM *vm, int argc, Value *args) { UNUSED; ds.pen = (uint8_t)need_shade(vm, "pen", ARG_I(0)); RET_VOID; }
 static Value a_plot(VM *vm, int argc, Value *args) { UNUSED; draw_plot(ARG_I(0), ARG_I(1), OPT_I(2, -1)); RET_VOID; }
 static Value a_pixel(VM *vm, int argc, Value *args) { UNUSED; return v_int(draw_pixel(ARG_I(0), ARG_I(1))); }
 static Value a_line(VM *vm, int argc, Value *args) {
@@ -127,44 +132,28 @@ static Value a_rgb(VM *vm, int argc, Value *args) {
     return v_int(RGB6(r, g, b));
 }
 
-/* pal(a, b): from now on, drawing in color a puts color b. pal() puts every color back */
+static int need_pal(VM *vm, const char *what, int p) {
+    if (p < 0 || p >= NPALS) vm_error(vm, "%s: palettes are 0-%d, got %d", what, NPALS - 1, p);
+    return p;
+}
+
+/* pal(p) / palette(p): draw in palette p (0-15) of the palette file in use from
+ * now on: shapes, text, sprites and the map. Returns the palette drawn in
+ * before; pal() alone returns the one in use. Cycling which palette a part of
+ * the picture is drawn in (lava, a waterfall) animates its colors */
 static Value a_pal(VM *vm, int argc, Value *args) {
     UNUSED;
-    if (argc < 2) { for (int i = 0; i < NCOLORS; i++) ds.pal[i] = (uint8_t)i; RET_VOID; }
-    int a = ARG_I(0), b = ARG_I(1);
-    if (a < 0 || a >= NCOLORS || b < 0 || b >= NCOLORS) vm_error(vm, "pal: colors are 0-63, got %d, %d", a, b);
-    ds.pal[a] = (uint8_t)b;
-    RET_VOID;
+    int was = ds.pal;
+    if (argc > 0) ds.pal = (uint8_t)need_pal(vm, "pal", ARG_I(0));
+    return v_int(was);
 }
 
-/* screen_pal(a, b [, p]): color a drawn in screen palette p (0 by default) shows
- * as color b, at once, on what is already drawn too. screen_pal() resets all four */
-static Value a_screen_pal(VM *vm, int argc, Value *args) {
+/* pal_color(p, i): the color (0-63, as pixel() reads it) that is color i (0-3) of palette p */
+static Value a_pal_color(VM *vm, int argc, Value *args) {
     UNUSED;
-    if (argc < 2) { screen_pal_reset(); RET_VOID; }
-    int a = ARG_I(0), b = ARG_I(1), p = OPT_I(2, 0);
-    if (a < 0 || a >= NCOLORS || b < 0 || b >= NCOLORS) vm_error(vm, "screen_pal: colors are 0-63, got %d, %d", a, b);
-    if (p < 0 || p >= NSCREEN_PALS) vm_error(vm, "screen_pal: screen palettes are 0-%d, got %d", NSCREEN_PALS - 1, p);
-    screen_map[p << 6 | a] = (uint8_t)b;
-    RET_VOID;
-}
-
-/* screen_pal_get(a [, p]): the color that color a in screen palette p shows as */
-static Value a_screen_pal_get(VM *vm, int argc, Value *args) {
-    UNUSED;
-    int a = ARG_I(0), p = OPT_I(1, 0);
-    if (a < 0 || a >= NCOLORS) vm_error(vm, "screen_pal_get: colors are 0-63, got %d", a);
-    if (p < 0 || p >= NSCREEN_PALS) vm_error(vm, "screen_pal_get: screen palettes are 0-%d, got %d", NSCREEN_PALS - 1, p);
-    return v_int(screen_map[p << 6 | a]);
-}
-
-/* set_screen_pal([p]): draw in screen palette p from now on; set_screen_pal() is 0 */
-static Value a_set_screen_pal(VM *vm, int argc, Value *args) {
-    UNUSED;
-    int p = OPT_I(0, 0);
-    if (p < 0 || p >= NSCREEN_PALS) vm_error(vm, "set_screen_pal: screen palettes are 0-%d, got %d", NSCREEN_PALS - 1, p);
-    ds.spal = (uint8_t)(p << 6);
-    RET_VOID;
+    int p = need_pal(vm, "pal_color", ARG_I(0)), i = ARG_I(1);
+    if (i < 0 || i >= PAL_COLORS) vm_error(vm, "pal_color: a palette's colors are 0-%d, got %d", PAL_COLORS - 1, i);
+    return v_int(pal_colors(p)[i]);
 }
 
 static Value a_camera(VM *vm, int argc, Value *args) { UNUSED; ds.cam_x = OPT_I(0, 0); ds.cam_y = OPT_I(1, 0); RET_VOID; }
@@ -271,7 +260,7 @@ static Value a_tile_pixel(VM *vm, int argc, Value *args) {
     int n = ARG_I(0), x = ARG_I(1), y = ARG_I(2);
     need_tile(vm, "tile_pixel", n);
     if (!cur_tiles || x < 0 || y < 0 || x >= TILE || y >= TILE) return v_int(-1);
-    uint8_t c = cur_tiles->t[n][y * TILE + x];
+    TilePx c = cur_tiles->t[n][y * TILE + x];
     return v_int(c == CLEAR ? -1 : c);
 }
 
@@ -280,8 +269,9 @@ static Value a_tile_plot(VM *vm, int argc, Value *args) {
     int n = ARG_I(0), x = ARG_I(1), y = ARG_I(2), c = ARG_I(3);
     need_tile(vm, "tile_plot", n);
     Tileset *ts = need_tileset(vm, "tile_plot");
+    if (c >= 0) need_shade(vm, "tile_plot", c);
     if (x < 0 || y < 0 || x >= TILE || y >= TILE) RET_VOID;
-    ts->t[n][y * TILE + x] = c < 0 ? CLEAR : (uint8_t)(c & 63);
+    ts->t[n][y * TILE + x] = c < 0 ? CLEAR : (TilePx)c;
     RET_VOID;
 }
 
@@ -317,7 +307,7 @@ static Value a_map_pixel(VM *vm, int argc, Value *args) {
     if (px < 0 || py < 0 || !cur_tiles) return v_int(-1);
     uint16_t t = map_cell(cur_map, px / TILE, py / TILE);
     if (t == MAP_EMPTY || t >= NTILES) return v_int(-1);
-    uint8_t c = cur_tiles->t[t][(py % TILE) * TILE + px % TILE];
+    TilePx c = cur_tiles->t[t][(py % TILE) * TILE + px % TILE];
     return v_int(c == CLEAR ? -1 : c);
 }
 
@@ -344,6 +334,8 @@ static Value a_load_map(VM *vm, int argc, Value *args) { slot_load(vm, RES_MAP, 
 static Value a_load_sfx(VM *vm, int argc, Value *args) { slot_load(vm, RES_SFX, "load_sfx", argc, args); RET_VOID; }
 static Value a_load_music(VM *vm, int argc, Value *args) { slot_load(vm, RES_MUSIC, "load_music", argc, args); RET_VOID; }
 static Value a_load_font(VM *vm, int argc, Value *args) { slot_load(vm, RES_FONT, "load_font", argc, args); RET_VOID; }
+static Value a_load_palette(VM *vm, int argc, Value *args) { slot_load(vm, RES_PAL, "load_palette", argc, args); RET_VOID; }
+static Value a_swap_palette(VM *vm, int argc, Value *args) { return slot_swap(vm, RES_PAL, "swap_palette", argc, args); }
 static Value a_swap_font(VM *vm, int argc, Value *args) { return slot_swap(vm, RES_FONT, "swap_font", argc, args); }
 static Value a_swap_tileset(VM *vm, int argc, Value *args) { return slot_swap(vm, RES_TILES, "swap_tileset", argc, args); }
 static Value a_swap_map(VM *vm, int argc, Value *args) { return slot_swap(vm, RES_MAP, "swap_map", argc, args); }
@@ -535,10 +527,9 @@ NativeDef gb_gfx_natives[] = {
     {"font_h", 'i', "", a_font_h},
     {"rgb", 'i', "iii", a_rgb},
     {"camera", 'v', "|ii", a_camera},
-    {"pal", 'v', "|ii", a_pal},
-    {"screen_pal", 'v', "|iii", a_screen_pal},
-    {"screen_pal_get", 'i', "i|i", a_screen_pal_get},
-    {"set_screen_pal", 'v', "|i", a_set_screen_pal},
+    {"pal", 'i', "|i", a_pal},
+    {"palette", 'i', "|i", a_pal},  /* an alias of pal */
+    {"pal_color", 'i', "ii", a_pal_color},
     {"clip", 'v', "|iiii", a_clip},
     {"set_depth", 'v', "|i", a_set_depth},
     {"set_blend", 'v', "|i", a_set_blend},
@@ -566,6 +557,8 @@ NativeDef gb_gfx_natives[] = {
     {"swap_music", 'i', "|i", a_swap_music},
     {"load_font", 'v', "i|s", a_load_font},
     {"swap_font", 'i', "|i", a_swap_font},
+    {"load_palette", 'v', "i|s", a_load_palette},
+    {"swap_palette", 'i', "|i", a_swap_palette},
     {"dot_limit", 'i', "|i", a_dot_limit},
     {"dots_used", 'i', "", a_dots_used},
 
@@ -606,20 +599,14 @@ ConstDef gb_gfx_consts[] = {
     {"SCREEN_W", SCREEN_W}, {"SCREEN_H", SCREEN_H}, {"TILE_SIZE", TILE},
     {"SHEET_COLS", SHEET_COLS}, {"NTILES", NTILES}, {"SLOTS", NSLOTS},
     {"MAP_SCREEN_W", SCREEN_CELLS_W}, {"MAP_SCREEN_H", SCREEN_CELLS_H}, {"FONT_W", FONT_W}, {"FONT_H", FONT_H},
-    {"FLIP_X", 1}, {"FLIP_Y", 2}, {"SCREEN_PALS", NSCREEN_PALS},
+    {"FLIP_X", 1}, {"FLIP_Y", 2}, {"PALETTES", NPALS},
+    {"SHADE_0", 0}, {"SHADE_1", PAL_STEP}, {"SHADE_2", 2 * PAL_STEP}, {"SHADE_3", 3 * PAL_STEP},
     {"BLEND_NORMAL", BLEND_NORMAL}, {"BLEND_ADD", BLEND_ADD}, {"BLEND_SUB", BLEND_SUB},
     {"BLEND_MAX", BLEND_MAX}, {"BLEND_MIN", BLEND_MIN}, {"BLEND_XOR", BLEND_XOR},
     {"NOISE", WAVE_NOISE}, {"INSTRUMENT", WAVE_INSTR}, {"VOICES", NVOICES},
 
     {"BTN_LEFT", BTN_LEFT}, {"BTN_RIGHT", BTN_RIGHT}, {"BTN_UP", BTN_UP}, {"BTN_DOWN", BTN_DOWN},
     {"BTN_A", BTN_A}, {"BTN_B", BTN_B}, {"BTN_C", BTN_C}, {"BTN_START", BTN_START},
-
-    {"COL_BLACK", COL_BLACK}, {"COL_WHITE", COL_WHITE}, {"COL_GREY", COL_GREY},
-    {"COL_DARK_GREY", COL_DARK_GREY}, {"COL_RED", COL_RED}, {"COL_GREEN", COL_GREEN},
-    {"COL_BLUE", COL_BLUE}, {"COL_YELLOW", COL_YELLOW}, {"COL_CYAN", COL_CYAN},
-    {"COL_MAGENTA", COL_MAGENTA}, {"COL_ORANGE", COL_ORANGE}, {"COL_BROWN", COL_BROWN},
-    {"COL_PINK", COL_PINK}, {"COL_PURPLE", COL_PURPLE}, {"COL_NAVY", COL_NAVY},
-    {"COL_DARK_GREEN", COL_DARK_GREEN}, {"COL_SKY", COL_SKY}, {"COL_LIME", COL_LIME},
 
     K(A, A), K(B, B), K(C, C), K(D, D), K(E, E), K(F, F), K(G, G), K(H, H), K(I, I),
     K(J, J), K(K, K), K(L, L), K(M, M), K(N, N), K(O, O), K(P, P), K(Q, Q), K(R, R),

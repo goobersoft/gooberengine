@@ -14,7 +14,9 @@
 ' them out; with it on, faces turned away are skipped, which saves dots.
 ' Press C to see two cubes cut through each other: that's per-pixel depth.
 '
-' The faces are dice, at tiles 0, 2, 4, 6, 8 and 10 of tiles/tileset.g64 (F2).
+' The faces are dice, at tiles 0, 2, 4, 6, 8 and 10 of tiles/tileset.g64 (F2),
+' in shades: outline 0, border 1, face 2, pips 3. Face f is drawn in
+' palette 1 + f of palettes/pal-0.g64, so each die has its own color.
 strict
 
 const F = 330                  ' focal length: bigger = flatter, more zoomed
@@ -80,6 +82,7 @@ function draw_cube()
     ' facing us? the corners go clockwise on screen (the cross product is positive)
     local cross:int = (sx[b] - sx[a]) * (sy[d] - sy[a]) - (sy[b] - sy[a]) * (sx[d] - sx[a])
     if cull and cross <= 0 then continue endif
+    pal(1 + f)
     tex_quad_3d(sx[a], sy[a], sz[a], sx[b], sy[b], sz[b], sx[c], sy[c], sz[c], sx[d], sy[d], sz[d], f * 2, 2, 2)
     faces_drawn :+ 1
   next
@@ -98,7 +101,8 @@ repeat
   if btn_hit(BTN_C) then two = not two endif
   if not paused then ax :+ vx : ay :+ vy endif
 
-  cls(rgb(0, 0, 1))                   ' also resets the depth buffer to "far"
+  pal(7)
+  cls(SHADE_0)                        ' also resets the depth buffer to "far"
   faces_drawn = 0
 
   project(ax, ay, 1, 0)
@@ -110,11 +114,12 @@ repeat
   endif
 
   set_depth(-32768)                   ' the HUD in front of everything
-  rect_fill(0, 0, SCREEN_W, 12, COL_NAVY)
+  pal(7)
+  rect_fill(0, 0, SCREEN_W, 12, SHADE_0)
   local c:string = "on" : if not cull then c = "off" endif
-  text("tex_quad_3d cube   culling " + c + "   faces " + str(faces_drawn), 4, 1, COL_YELLOW)
-  rect_fill(0, SCREEN_H - 12, SCREEN_W, 12, COL_NAVY)
-  text("arrows spin  A pause  B culling  C second cube", 4, SCREEN_H - 11, COL_GREY)
+  text("tex_quad_3d cube   culling " + c + "   faces " + str(faces_drawn), 4, 1, SHADE_1)
+  rect_fill(0, SCREEN_H - 12, SCREEN_W, 12, SHADE_0)
+  text("arrows spin  A pause  B culling  C second cube", 4, SCREEN_H - 11, SHADE_2)
   set_depth()
 
   text(dots_used(),0,20)

@@ -26,9 +26,8 @@ global x:fixed, y:fixed
 global bx:fixed, by:fixed, bvx:fixed = 1.5, bvy:fixed = 1.1
 global said:string[NET_MAX_PLAYERS]   ' each player's last wave...
 global said_at:int[NET_MAX_PLAYERS]   ' ...and when it came
-global colors:int[NET_MAX_PLAYERS]
-colors[0] = COL_ORANGE : colors[1] = COL_CYAN : colors[2] = COL_LIME : colors[3] = COL_PINK
-colors[4] = COL_YELLOW : colors[5] = COL_PURPLE : colors[6] = COL_RED : colors[7] = COL_SKY
+' palettes/pal-0.g64: 1 the screen (navy, white, grey, yellow), 2-9 player
+' 0-7's color at shade 2, 10 red for errors
 
 function mode_name:string()
   if mode = NET_UDP then return "UDP" endif
@@ -53,21 +52,24 @@ function lobby()
       save_data("address", address)
       if net_join(address, PORT, mode)
         while net_status() = NET_CONNECTING
-          cls(COL_NAVY)
-          text("Joining " + address + " (" + mode_name() + ")...", 20, 110, COL_WHITE)
+          pal(1)
+          cls(SHADE_0)
+          text("Joining " + address + " (" + mode_name() + ")...", 20, 110, SHADE_1)
           flip()
         wend
         if net_status() = NET_CONNECTED then return endif
       endif
     endif
 
-    cls(COL_NAVY)
-    text("NET DEMO", 20, 20, COL_YELLOW)
-    text("T     transport: " + mode_name(), 20, 50, COL_WHITE)
-    text("H     host a game on port " + PORT, 20, 66, COL_WHITE)
-    text("J     join " + address, 20, 82, COL_WHITE)
-    text("0-9, C for '.', Backspace: edit the address", 20, 98, COL_GREY)
-    if net_error() <> "" then text(net_error(), 20, 130, COL_RED) endif
+    pal(1)
+    cls(SHADE_0)
+    text("NET DEMO", 20, 20, SHADE_3)
+    text("T     transport: " + mode_name(), 20, 50, SHADE_1)
+    text("H     host a game on port " + PORT, 20, 66, SHADE_1)
+    text("J     join " + address, 20, 82, SHADE_1)
+    text("0-9, C for '.', Backspace: edit the address", 20, 98, SHADE_2)
+    pal(10)
+    if net_error() <> "" then text(net_error(), 20, 130, SHADE_2) endif
     flip()
   forever
 endfunction
@@ -102,20 +104,23 @@ function play()
       said[net_from()] = m : said_at[net_from()] = frame_count()
     wend
 
-    cls(rgb(0, 0, 1))
-    circle_fill(int(net_get(BALL)), int(net_get(BALL + 1)), 4, COL_WHITE)
+    pal(1)
+    cls(SHADE_0)
+    circle_fill(int(net_get(BALL)), int(net_get(BALL + 1)), 4, SHADE_1)
     for local p:int = 0 to NET_MAX_PLAYERS - 1
       if not net_peer(p) then continue endif
       local px:int = int(net_get(p * 4)), py:int = int(net_get(p * 4 + 1))
       if p = me then px = int(x) : py = int(y) endif   ' mine: no need to wait for the network
-      rect_fill(px, py, SIZE, SIZE, colors[p])
-      text("P" + p, px, py - 10, colors[p])
-      if said[p] <> "" and frame_count() - said_at[p] < 120 then text(said[p], px + SIZE + 2, py, COL_WHITE) endif
+      pal(2 + p)
+      rect_fill(px, py, SIZE, SIZE, SHADE_2)
+      text("P" + p, px, py - 10, SHADE_2)
+      if said[p] <> "" and frame_count() - said_at[p] < 120 then text(said[p], px + SIZE + 2, py, SHADE_3) endif
     next
-    rect_fill(0, 0, SCREEN_W, 12, COL_NAVY)
+    pal(1)
+    rect_fill(0, 0, SCREEN_W, 12, SHADE_0)
     local who:string = "you are P" + me
     if net_is_host() then who = who + " (host)" endif
-    text(mode_name() + "  " + who + "  players " + net_peers() + "   arrows move  B wave", 4, 1, COL_YELLOW)
+    text(mode_name() + "  " + who + "  players " + net_peers() + "   arrows move  B wave", 4, 1, SHADE_3)
     flip()
   wend
 endfunction

@@ -1,11 +1,11 @@
 strict
 
 global running:int = true
-global col:int     = col_grey
+global col:int     = SHADE_2
 
 while running
-  pen(col_grey)
-  text(" fonts",0,0,col_grey)
-  text("font-0",0,10,col_grey)
+  pen(SHADE_2)
+  text(" fonts",0,0,SHADE_2)
+  text("font-0",0,10,SHADE_2)
   flip()
 wend

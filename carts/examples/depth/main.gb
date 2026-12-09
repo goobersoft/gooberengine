@@ -44,12 +44,15 @@ function draw_shape(k:int, t:fixed)
   if depth_on then set_depth(int(z)) else set_depth(0) endif
   if outer
     local s:int = int(9 * size)
-    rect_fill(int(x) - s, int(y) - s, s * 2, s * 2, rgb(3, 1 + i mod 3, 0))
-    rect(int(x) - s, int(y) - s, s * 2, s * 2, COL_WHITE)
+    pal(2)                            ' the boxes: orange to yellow, white edges
+    rect_fill(int(x) - s, int(y) - s, s * 2, s * 2, (i mod 3) * SHADE_1)
+    rect(int(x) - s, int(y) - s, s * 2, s * 2, SHADE_3)
   else
     local s:int = int(7 * size)
-    circle_fill(x, y, s, rgb(i mod 4, 2, 3))
-    circle(x, y, s, COL_NAVY)
+    pal(3)                            ' the moons: four pale blues
+    circle_fill(x, y, s, (i mod 4) * SHADE_1)
+    pal(1)
+    circle(x, y, s, SHADE_1)
   endif
 endfunction
 
@@ -64,7 +67,8 @@ repeat
   if btn(BTN_UP) then tilt = min(0.9, tilt + 0.01) endif
   if btn(BTN_DOWN) then tilt = max(-0.9, tilt - 0.01) endif
 
-  cls(COL_BLACK)                       ' cls also puts every pixel's depth back to the far plane
+  pal(1)
+  cls(SHADE_0)                         ' cls also puts every pixel's depth back to the far plane
 
   ' the moons and boxes, in a jumbled order
   for local i:int = 0 to len(order) - 1
@@ -73,17 +77,20 @@ repeat
 
   ' the planet, drawn last, at depth 0
   set_depth(0)
-  circle_fill(CX, CY, PLANET_R, COL_BLUE)
-  circle_fill(CX - 8, CY - 9, 16, COL_SKY)
-  circle(CX, CY, PLANET_R, COL_CYAN)
+  pal(1)
+  circle_fill(CX, CY, PLANET_R, SHADE_2)
+  circle_fill(CX - 8, CY - 9, 16, 213)   ' between blue and sky: dithered
+  pal(4)
+  circle(CX, CY, PLANET_R, SHADE_3)
 
   ' the HUD at the nearest depth there is, so nothing covers it
   set_depth(-32768)
-  rect_fill(0, 0, SCREEN_W, 12, COL_NAVY)
+  pal(4)
+  rect_fill(0, 0, SCREEN_W, 12, SHADE_0)
   local mode:string = "depth ON: lower z is nearer, draw order doesn't matter"
   if not depth_on then mode = "depth OFF: last drawn wins (the planet covers all)" endif
-  text(mode, 4, 1, COL_YELLOW)
-  text("A depth  B shuffle order  Up/Down tilt", 4, SCREEN_H - 11, COL_GREY)
+  text(mode, 4, 1, SHADE_1)
+  text("A depth  B shuffle order  Up/Down tilt", 4, SCREEN_H - 11, SHADE_2)
 
   flip()
 forever

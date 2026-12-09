@@ -15,6 +15,8 @@
 '   tile 0            a 1x1 arrow     (10 x 10 pixels)
 '   tiles 1-2, 41-42  a 2x2 badge     (20 x 20)
 '   tiles 3-6 ... 123-126  a 4x4 picture (40 x 40)
+' Tiles are shades, so each is drawn in a palette of its own
+' (palettes/pal-0.g64): 2 the arrow, 3 the badge, 4 the picture.
 strict
 
 global speed:fixed = 1.5
@@ -39,9 +41,9 @@ function spin_sprite(tile:int, w:int, h:int, cx:fixed, cy:fixed, a:fixed, scale:
   tex_quad(px[0], py[0], px[1], py[1], px[2], py[2], px[3], py[3], tile, w, h)
   if corners
     for local i:int = 0 to 3
-      line(px[i], py[i], px[(i + 1) mod 4], py[(i + 1) mod 4], COL_DARK_GREY)
+      line(px[i], py[i], px[(i + 1) mod 4], py[(i + 1) mod 4], SHADE_2)
     next
-    circle_fill(px[0], py[0], 2, COL_RED)          ' the texture's top-left corner
+    circle_fill(px[0], py[0], 2, SHADE_3)          ' the texture's top-left corner
   endif
 endfunction
 
@@ -56,33 +58,35 @@ repeat
   if btn_hit(BTN_B) then corners = not corners endif
   if not paused then angle :+ speed endif
 
-  cls(rgb(0, 0, 1))
+  pal(1)
+  cls(SHADE_0)
   ' a faint grid, so the transparent pixels show
   for local x:int = 0 to SCREEN_W step 20
-    line(x, 14, x, SCREEN_H - 14, rgb(0, 1, 1))
+    line(x, 14, x, SCREEN_H - 14, SHADE_1)
   next
   for local y:int = 20 to SCREEN_H - 14 step 20
-    line(0, y, SCREEN_W, y, rgb(0, 1, 1))
+    line(0, y, SCREEN_W, y, SHADE_1)
   next
 
   ' big: each one 80 pixels across (x8, x4, x2)
-  spin_sprite(0, 1, 1, 70, 100, angle, 8 * zoom)
-  spin_sprite(1, 2, 2, 200, 100, -angle, 4 * zoom)
-  spin_sprite(3, 4, 4, 330, 100, angle * 0.5, 2 * zoom)
+  pal(2) : spin_sprite(0, 1, 1, 70, 100, angle, 8 * zoom)
+  pal(3) : spin_sprite(1, 2, 2, 200, 100, -angle, 4 * zoom)
+  pal(4) : spin_sprite(3, 4, 4, 330, 100, angle * 0.5, 2 * zoom)
 
   ' small: their real size
-  spin_sprite(0, 1, 1, 70, 196, angle, 1)
-  spin_sprite(1, 2, 2, 200, 196, -angle, 1)
-  spin_sprite(3, 4, 4, 330, 196, angle * 0.5, 1)
+  pal(2) : spin_sprite(0, 1, 1, 70, 196, angle, 1)
+  pal(3) : spin_sprite(1, 2, 2, 200, 196, -angle, 1)
+  pal(4) : spin_sprite(3, 4, 4, 330, 196, angle * 0.5, 1)
 
-  text("1x1 tile", 70 - text_width("1x1 tile") / 2, 160, COL_GREY)
-  text("2x2 tiles", 200 - text_width("2x2 tiles") / 2, 160, COL_GREY)
-  text("4x4 tiles", 330 - text_width("4x4 tiles") / 2, 160, COL_GREY)
+  pal(1)
+  text("1x1 tile", 70 - text_width("1x1 tile") / 2, 160, SHADE_2)
+  text("2x2 tiles", 200 - text_width("2x2 tiles") / 2, 160, SHADE_2)
+  text("4x4 tiles", 330 - text_width("4x4 tiles") / 2, 160, SHADE_2)
 
-  rect_fill(0, 0, SCREEN_W, 12, COL_NAVY)
-  text("tex_quad rotation   speed " + str(int(speed * 10) / 10.0) + "   zoom " + str(int(zoom * 100)) + "%", 4, 1, COL_YELLOW)
-  rect_fill(0, SCREEN_H - 12, SCREEN_W, 12, COL_NAVY)
-  text("Left/Right speed  Up/Down zoom  A pause  B corners", 4, SCREEN_H - 11, COL_GREY)
+  rect_fill(0, 0, SCREEN_W, 12, SHADE_0)
+  text("tex_quad rotation   speed " + str(int(speed * 10) / 10.0) + "   zoom " + str(int(zoom * 100)) + "%", 4, 1, SHADE_3)
+  rect_fill(0, SCREEN_H - 12, SCREEN_W, 12, SHADE_0)
+  text("Left/Right speed  Up/Down zoom  A pause  B corners", 4, SCREEN_H - 11, SHADE_2)
 
   flip()
 forever

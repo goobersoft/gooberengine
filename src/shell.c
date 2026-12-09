@@ -168,7 +168,7 @@ static bool confirm_unsaved(const char *cmd, bool save) {
     snprintf(pending, sizeof pending, "%s", cmd);
     pending_no = "kept your changes";
     pending_save = save;
-    const char *parts[6];
+    const char *parts[7];
     int n = 0;
     if (editor_modified()) parts[n++] = "code";
     if (docs_dirty(RES_TILES)) parts[n++] = "tiles";
@@ -176,6 +176,7 @@ static bool confirm_unsaved(const char *cmd, bool save) {
     if (docs_dirty(RES_SFX)) parts[n++] = "sound";
     if (docs_dirty(RES_MUSIC)) parts[n++] = "music";
     if (docs_dirty(RES_FONT)) parts[n++] = "font";
+    if (docs_dirty(RES_PAL)) parts[n++] = "palettes";
     char list[64] = "";
     for (int i = 0; i < n; i++) {     /* "code", "code and map", "code, tiles and map" */
         if (i) strcat(list, i == n - 1 ? " and " : ", ");
@@ -449,7 +450,8 @@ void ui_tree_button(void) {
 int ui_draw_tabs(void) {
     static const struct { const char *word; int mode, kind; } tabs[] = {
         {"shell", MODE_SHELL, -2}, {"code", MODE_EDITOR, -1}, {"tiles", MODE_TILES, RES_TILES}, {"map", MODE_MAP, RES_MAP},
-        {"sound", MODE_SOUND, RES_SFX}, {"music", MODE_MUSIC, RES_MUSIC}, {"font", MODE_FONT, RES_FONT}};
+        {"sound", MODE_SOUND, RES_SFX}, {"music", MODE_MUSIC, RES_MUSIC}, {"font", MODE_FONT, RES_FONT},
+        {"palette", MODE_PALETTE, RES_PAL}};
     draw_rect(0, 0, UI_W, FONT_H, UI_RGB(0, 1, 2), true);
     /* the tree button: the open tree's header holds it, so it stays at the screen's top left;
      * the icons keep their place either way */
@@ -694,6 +696,8 @@ void shell_exec(const char *raw) {
         ui_switch(MODE_MUSIC);
     } else if (!strcasecmp(cmd, "font")) {
         ui_switch(MODE_FONT);
+    } else if (!strcasecmp(cmd, "palette") || !strcasecmp(cmd, "pal")) {
+        ui_switch(MODE_PALETTE);
     } else if (!strcasecmp(cmd, "settings")) {
         settings_open();
     } else {

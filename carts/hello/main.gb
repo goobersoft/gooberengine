@@ -1,9 +1,9 @@
 ' hello - the smallest tour of the console.
-' Arrow keys (or a game pad) move the blob. Z / Space changes its color.
+' Arrow keys (or a game pad) move the blob. Z / Space changes its palette.
 strict
 
 local x:fixed = SCREEN_W / 2, y:fixed = 150
-local col:int = COL_YELLOW
+local blob:int = 3            ' the palette the blob is drawn in
 local t:int
 
 repeat
@@ -13,32 +13,41 @@ repeat
     if btn(BTN_RIGHT) then x :+ 2 endif
     if btn(BTN_UP) then y :- 2 endif
     if btn(BTN_DOWN) then y :+ 2 endif
-    if btn_hit(BTN_A) then col = rand(1, 63) endif
+    if btn_hit(BTN_A) then blob = (blob + 1) mod PALETTES endif
     x = max(12, min(x, SCREEN_W - 12))
-    y = max(60, min(y, SCREEN_H - 12))
+    y = max(76, min(y, SCREEN_H - 12))
 
-    cls(COL_NAVY)
+    pal(8)                    ' the blues
+    cls(SHADE_1)
 
-    ' all 64 colors: index = red * 16 + green * 4 + blue, each channel 0..3
-    for local i:int = 0 to 63
-        rect_fill(8 + (i mod 32) * 12, 8 + (i / 32) * 12, 11, 11, i)
+    ' the 16 palettes: each a ramp of shades 0..255. Shades 0, 85, 170 and 255
+    ' are the palette's 4 colors; the ones between are dithered
+    for local p:int = 0 to PALETTES - 1
+        pal(p)
+        for local s:int = 0 to 47
+            line(8 + (p mod 8) * 48 + s, 8 + (p / 8) * 14, 8 + (p mod 8) * 48 + s, 19 + (p / 8) * 14, s * 255 / 47)
+        next
     next
 
-    text("Hello from GooberEngine!", 8, 36, COL_WHITE)
-    text("arrows: move   Z: new color   Esc: back to the shell", 8, SCREEN_H - 12, COL_SKY)
+    pal(0)                    ' the greys
+    text("Hello from GooberEngine!", 8, 40, SHADE_3)
+    text("arrows: move   Z: new palette   Esc: back to the shell", 8, SCREEN_H - 12, SHADE_2)
 
-    ' a wobbly ring of dots
+    ' a wobbly ring of dots, in the reds
+    pal(1)
     for local a:int = 0 to 359 step 15
         local r:fixed = 40 + sin(a * 3 + t * 4) * 6
-        plot(300 + cos(a + t) * r, 140 + sin(a + t) * r, rgb(3, (a / 90) mod 4, 2))
+        plot(300 + cos(a + t) * r, 140 + sin(a + t) * r, 85 + (a / 90) * 50)
     next
 
-    ' the blob
-    circle_fill(x, y + 3, 10, COL_DARK_GREY)
-    circle_fill(x, y, 10, col)
-    circle(x, y, 10, COL_WHITE)
-    plot(x - 3, y - 2, COL_BLACK) : plot(x + 3, y - 2, COL_BLACK)
-    line(x - 3, y + 3, x + 3, y + 3, COL_BLACK)
+    ' the blob: its shadow in a half shade, its body in palette `blob`
+    pal(8)
+    circle_fill(x, y + 3, 10, SHADE_0)
+    pal(blob)
+    circle_fill(x, y, 10, SHADE_2)
+    circle(x, y, 10, SHADE_3)
+    plot(x - 3, y - 2, SHADE_0) : plot(x + 3, y - 2, SHADE_0)
+    line(x - 3, y + 3, x + 3, y + 3, SHADE_0)
 
     flip()
 forever

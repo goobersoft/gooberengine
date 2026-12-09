@@ -142,14 +142,13 @@ out:
     return rgba;
 }
 
-/* the palette color nearest an RGBA pixel (each channel's levels are 0, 85, 170, 255) */
-int png_color(const uint8_t *p, bool *exact) {
+/* an RGBA pixel's brightness as a shade: a grey pixel is its own level, so black,
+ * #555555, #aaaaaa and white are shades 0, 85, 170 and 255. exact: it was grey */
+int png_shade(const uint8_t *p, bool *exact) {
     *exact = true;
     if (p[3] < 128) return CLEAR;                        /* mostly see-through: transparent */
-    int c = 0;
-    for (int k = 0; k < 3; k++) c = c * 4 + (p[k] + 42) / 85;
-    *exact = palette[c] == ((uint32_t)p[0] << 16 | (uint32_t)p[1] << 8 | p[2]);
-    return c;
+    *exact = p[0] == p[1] && p[1] == p[2];
+    return (299 * p[0] + 587 * p[1] + 114 * p[2] + 500) / 1000;
 }
 
 bool png_to_tileset(const char *path, Tileset *ts, char *msg, int msglen) {
@@ -157,23 +156,23 @@ bool png_to_tileset(const char *path, Tileset *ts, char *msg, int msglen) {
     msg[0] = 0;
     uint8_t *px = png_read_rgba(path, &w, &h, msg, msglen);
     if (!px) return false;
-    memset(ts, CLEAR, sizeof *ts);
-    bool used[NCOLORS] = {false};
+    for (int t = 0; t < NTILES; t++) for (int k = 0; k < TILE * TILE; k++) ts->t[t][k] = CLEAR;
+    bool used[NSHADES] = {false};
     int ncolors = 0, inexact = 0;
     for (int y = 0; y < h && y < SHEET_H; y++)
         for (int x = 0; x < w && x < SHEET_W; x++) {
             const uint8_t *p = px + ((size_t)y * w + x) * 4;
             bool exact;
-            int c = png_color(p, &exact);
+            int c = png_shade(p, &exact);
             if (c == CLEAR) continue;
             if (!exact) inexact++;
             if (!used[c]) { used[c] = true; ncolors++; }
-            ts->t[(y / TILE) * SHEET_COLS + x / TILE][(y % TILE) * TILE + x % TILE] = (uint8_t)c;
+            ts->t[(y / TILE) * SHEET_COLS + x / TILE][(y % TILE) * TILE + x % TILE] = (TilePx)c;
         }
     free(px);
-    int len = snprintf(msg, (size_t)msglen, "%d color%s", ncolors, ncolors == 1 ? "" : "s");
+    int len = snprintf(msg, (size_t)msglen, "%d shade%s", ncolors, ncolors == 1 ? "" : "s");
     if (len < msglen && inexact)
-        len += snprintf(msg + len, (size_t)(msglen - len), ", %d pixel%s not in the palette (matched to the nearest)", inexact, inexact == 1 ? "" : "s");
+        len += snprintf(msg + len, (size_t)(msglen - len), ", %d colored pixel%s made grey (by brightness)", inexact, inexact == 1 ? "" : "s");
     if (len < msglen && (w > SHEET_W || h > SHEET_H))
         snprintf(msg + len, (size_t)(msglen - len), ", cut to %dx%d from %dx%d", SHEET_W, SHEET_H, w, h);
     return true;

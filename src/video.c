@@ -14,11 +14,19 @@
  * then blends it with what is on screen and records its depth. cls() puts
  * the depth of what it clears at DEPTH_FAR, so anything can be drawn on it.
  *
- * Screen palettes: a color needs 6 bits, so the top 2 bits of each fb pixel
- * say which of the 4 screen palettes it was drawn in (set_screen_pal). The
- * pixel is shown through that palette's table (screen_pal), the way tiles on
- * 16-bit consoles picked a sub-palette: changing a table recolors everything
- * drawn in it at once, without redrawing - palette cycling. */
+ * Shades and palettes: a cart draws in shades 0-255, and tile pixels are
+ * shades too (tilesets are monochrome). The palette in use (pal(p), one of the
+ * 16 in the palette file in use) gives 4 of the 64 colors: shades 0, 85, 170
+ * and 255 are those colors exactly. A shade in between is dithered from the
+ * two colors either side of it, with a 10 x 10 ordered pattern: as many of
+ * the pattern's 100 pixels take the lighter color as the shade is of the way
+ * from the darker one to the lighter. The pattern is the size of a tile and
+ * is laid on tiles by their own pixels (so a map's tiles join up and a sprite
+ * keeps its pattern as it moves), and on shapes by where they are drawn,
+ * camera included (so they don't crawl when it scrolls).
+ *
+ * The editors draw their own chrome in the 64 colors directly (ds.shades
+ * false), and tiles in edit_pal. */
 #include "engine.h"
 #include <math.h>
 #include <stdlib.h>
@@ -37,16 +45,64 @@ int view_x = 0, view_w = SCREEN_W;
 #define P16(i) P4(i), P4(i + 4), P4(i + 8), P4(i + 12)
 const uint32_t palette[NCOLORS] = {P16(0), P16(16), P16(32), P16(48)};
 
-uint8_t screen_map[256];
+#define C6(r, g, b) RGB6(r, g, b)
+/* 16 palettes of 4 colors, dark to light: what a new cart starts with */
+const Palette default_palette = {{
+    {C6(0, 0, 0), C6(1, 1, 1), C6(2, 2, 2), C6(3, 3, 3)},     /*  0 greys */
+    {C6(0, 0, 0), C6(2, 0, 0), C6(3, 0, 0), C6(3, 2, 2)},     /*  1 red */
+    {C6(1, 0, 0), C6(2, 1, 0), C6(3, 2, 0), C6(3, 3, 1)},     /*  2 orange */
+    {C6(1, 1, 0), C6(2, 2, 0), C6(3, 3, 0), C6(3, 3, 3)},     /*  3 yellow */
+    {C6(0, 0, 0), C6(0, 1, 0), C6(1, 2, 0), C6(2, 3, 1)},     /*  4 green */
+    {C6(0, 1, 0), C6(1, 2, 0), C6(2, 3, 0), C6(3, 3, 1)},     /*  5 grass */
+    {C6(0, 0, 1), C6(0, 1, 1), C6(1, 2, 2), C6(2, 3, 3)},     /*  6 teal */
+    {C6(0, 0, 1), C6(0, 1, 2), C6(0, 2, 3), C6(1, 3, 3)},     /*  7 water */
+    {C6(0, 0, 0), C6(0, 0, 1), C6(0, 1, 2), C6(1, 2, 3)},     /*  8 blue */
+    {C6(0, 0, 1), C6(1, 1, 2), C6(1, 2, 3), C6(2, 3, 3)},     /*  9 sky */
+    {C6(0, 0, 0), C6(1, 0, 1), C6(2, 0, 2), C6(3, 1, 3)},     /* 10 purple */
+    {C6(1, 0, 1), C6(2, 0, 2), C6(3, 1, 2), C6(3, 2, 3)},     /* 11 pink */
+    {C6(1, 0, 0), C6(2, 1, 1), C6(3, 2, 2), C6(3, 3, 2)},     /* 12 skin */
+    {C6(1, 0, 0), C6(3, 0, 0), C6(3, 2, 0), C6(3, 3, 0)},     /* 13 lava */
+    {C6(0, 0, 0), C6(0, 1, 1), C6(1, 1, 2), C6(2, 2, 3)},     /* 14 night */
+    {C6(0, 0, 0), C6(1, 0, 0), C6(2, 1, 0), C6(3, 2, 1)},     /* 15 earth */
+}};
 
-void screen_pal_reset(void) {
-    for (int i = 0; i < 256; i++) screen_map[i] = (uint8_t)(i & 63);
+int edit_pal;
+
+int color_shade(int c) {
+    int r = (c >> 4) & 3, g = (c >> 2) & 3, b = c & 3;
+    return ((299 * r + 587 * g + 114 * b) * PAL_STEP + 500) / 1000;
 }
 
-void screen_pal_bake(void) {
-    for (int y = 0; y < SCREEN_H; y++)
-        for (int x = 0; x < SCREEN_W; x++) fb[y][x] = screen_map[fb[y][x]];
-    screen_pal_reset();
+const uint8_t *pal_colors(int p) {
+    const Palette *pl = cur_pal ? cur_pal : &default_palette;
+    return pl->c[p & (NPALS - 1)];
+}
+
+/* the dither pattern: a 2 x 2 ordered pattern of 5 x 5 lattices, so its first
+ * pixels are spread out over all 10 x 10 and every one of 0-99 comes once */
+static uint8_t dither_at[DITHER][DITHER];
+static void dither_init(void) {
+    static const int b2[2][2] = {{0, 2}, {3, 1}};
+    static const int rank5[5] = {0, 3, 1, 4, 2};         /* 0 2 4 1 3: each class after the one farthest from it */
+    for (int y = 0; y < DITHER; y++)
+        for (int x = 0; x < DITHER; x++) {
+            int cx = x / 2, cy = y / 2;
+            int m5 = rank5[(cx + 2 * cy) % 5] * 5 + rank5[cy];
+            dither_at[y][x] = (uint8_t)(b2[y & 1][x & 1] * 25 + m5);
+        }
+}
+
+int shade_ink(int s, int dx, int dy) {
+    if (s < 0) s = 0;
+    if (s > SHADE_MAX) s = SHADE_MAX;
+    const uint8_t *p = pal_colors(ds.pal);
+    int v = s * (PAL_COLORS - 1), lo = v / SHADE_MAX, f = v % SHADE_MAX;
+    if (!f) return p[lo];
+    int level = (f * DITHER * DITHER + SHADE_MAX / 2) / SHADE_MAX;     /* of the pattern's 100 pixels, how many are lighter */
+    dx %= DITHER; dy %= DITHER;
+    if (dx < 0) dx += DITHER;
+    if (dy < 0) dy += DITHER;
+    return dither_at[dy][dx] < level ? p[lo + 1] : p[lo];
 }
 
 /* row y of the depth buffer, x0 .. x1 - 1, back to the far plane */
@@ -54,7 +110,17 @@ static void zfill(int y, int x0, int x1) {
     for (int x = x0; x < x1; x++) zbuf[y][x] = DEPTH_FAR;
 }
 
-static inline int pen_or(int c) { return c < 0 ? ds.pen : (c & 63); }
+/* a color argument: -1 is the pen; a shade 0-255 for a cart (past it is white), a color 0-63 for the editors */
+static inline int pen_or(int c) {
+    if (c < 0) return ds.pen;
+    if (ds.shades) return c > SHADE_MAX ? SHADE_MAX : c;
+    return c & 63;
+}
+
+/* what color c (from pen_or) puts at screen (x, y) */
+static inline uint8_t ink(int c, int x, int y) {
+    return ds.shades ? (uint8_t)shade_ink(c, x + ds.cam_x, y + ds.cam_y) : (uint8_t)c;
+}
 
 void draw_reset(void) {
     ds.cam_x = -view_x;
@@ -63,11 +129,13 @@ void draw_reset(void) {
     ds.clip_y0 = 0;
     ds.clip_x1 = view_x + view_w;
     ds.clip_y1 = SCREEN_H;
+    static bool dither_ready;
+    if (!dither_ready) { dither_init(); dither_ready = true; }
     ds.pen = COL_WHITE;
-    for (int i = 0; i < NCOLORS; i++) ds.pal[i] = (uint8_t)i;
+    ds.shades = false;
+    ds.pal = (uint8_t)(edit_pal & (NPALS - 1));
     ds.blend = BLEND_NORMAL;
     ds.depth = 0;
-    ds.spal = 0;
     for (int y = 0; y < SCREEN_H; y++) zfill(y, 0, SCREEN_W);
 }
 
@@ -96,16 +164,17 @@ static inline int dots(int n) {
 }
 
 /* the fast fill behind cls() and rect_fill_fast(): screen-space x0..x1-1,
- * y0..y1-1, cut to the clip rectangle, set to color col (through the palette
- * map) at depth DEPTH_FAR. Whole rows are written at once, with no depth test
- * or blending, so none of it counts against the dot limit. */
-static void fast_fill(int x0, int y0, int x1, int y1, uint8_t col) {
+ * y0..y1-1, cut to the clip rectangle, set to color col (a shade for a
+ * cart, dithered) at depth DEPTH_FAR. Whole rows are written at once, with no
+ * depth test or blending, so none of it counts against the dot limit. */
+static void fast_fill(int x0, int y0, int x1, int y1, int col) {
     if (x0 < ds.clip_x0) x0 = ds.clip_x0;
     if (y0 < ds.clip_y0) y0 = ds.clip_y0;
     if (x1 > ds.clip_x1) x1 = ds.clip_x1;
     if (y1 > ds.clip_y1) y1 = ds.clip_y1;
     for (int y = y0; y < y1 && x0 < x1; y++) {
-        memset(&fb[y][x0], ds.pal[col] | ds.spal, (size_t)(x1 - x0));
+        if (ds.shades) for (int x = x0; x < x1; x++) fb[y][x] = ink(col, x, y);
+        else memset(&fb[y][x0], col, (size_t)(x1 - x0));
         zfill(y, x0, x1);
     }
 }
@@ -114,7 +183,7 @@ static void fast_fill(int x0, int y0, int x1, int y1, uint8_t col) {
  * depth to DEPTH_FAR. Neither the blend mode nor the depth applies to it, and
  * the drawing depth goes back to 0. Free: see fast_fill(). */
 void draw_cls(int c) {
-    fast_fill(ds.clip_x0, ds.clip_y0, ds.clip_x1, ds.clip_y1, (uint8_t)(c < 0 ? 0 : (c & 63)));
+    fast_fill(ds.clip_x0, ds.clip_y0, ds.clip_x1, ds.clip_y1, pen_or(c < 0 ? 0 : c));
     ds.depth = 0;
 }
 
@@ -125,7 +194,7 @@ void draw_rect_fill_fast(int x, int y, int w, int h, int c) {
     if (w <= 0 || h <= 0) return;
     x -= ds.cam_x;
     y -= ds.cam_y;
-    fast_fill(x, y, x + w, y + h, (uint8_t)pen_or(c));
+    fast_fill(x, y, x + w, y + h, pen_or(c));
 }
 
 /* src drawn over dst (both colors 0-63), per 2-bit channel */
@@ -150,7 +219,7 @@ static inline uint8_t blend(uint8_t s, uint8_t d) {
 static inline void plot(int x, int y, uint8_t c, int16_t z) {
     if (z > zbuf[y][x]) return;       /* something nearer is there */
     if (!dots(1)) return;
-    fb[y][x] = blend(c, fb[y][x] & 63) | ds.spal;      /* the pixel takes the drawing's screen palette */
+    fb[y][x] = blend(c, fb[y][x]);
     zbuf[y][x] = z;
 }
 
@@ -158,32 +227,36 @@ static inline bool in_clip(int x, int y) {
     return x >= ds.clip_x0 && x < ds.clip_x1 && y >= ds.clip_y0 && y < ds.clip_y1;
 }
 
-/* screen-space pixel, clipped */
-static inline void put(int x, int y, uint8_t c) {
-    if (in_clip(x, y)) plot(x, y, ds.pal[c & 63], ds.depth);
+/* screen-space pixel of color c (from pen_or), clipped */
+static inline void put(int x, int y, int c) {
+    if (in_clip(x, y)) plot(x, y, ink(c, x, y), ds.depth);
 }
 
-static void hspan(int x0, int x1, int y, uint8_t c) {
+/* a tile pixel: shade s at screen (x, y), dithered by the pixel's place (u, v) in its tiles */
+static inline void put_tex(int x, int y, int s, int u, int v) {
+    if (in_clip(x, y)) plot(x, y, (uint8_t)shade_ink(s, u, v), ds.depth);
+}
+
+static void hspan(int x0, int x1, int y, int c) {
     if (y < ds.clip_y0 || y >= ds.clip_y1) return;
     if (x0 > x1) { int t = x0; x0 = x1; x1 = t; }
     if (x0 < ds.clip_x0) x0 = ds.clip_x0;
     if (x1 >= ds.clip_x1) x1 = ds.clip_x1 - 1;
     if (x0 > x1) return;
-    uint8_t col = ds.pal[c & 63];
-    for (int x = x0; x <= x1; x++) plot(x, y, col, ds.depth);
+    for (int x = x0; x <= x1; x++) plot(x, y, ink(c, x, y), ds.depth);
 }
 
-void draw_plot(int x, int y, int c) { put(x - ds.cam_x, y - ds.cam_y, (uint8_t)pen_or(c)); }
+void draw_plot(int x, int y, int c) { put(x - ds.cam_x, y - ds.cam_y, pen_or(c)); }
 
 int draw_pixel(int x, int y) {
     x -= ds.cam_x;
     y -= ds.cam_y;
     if (x < 0 || y < 0 || x >= SCREEN_W || y >= SCREEN_H) return 0;
-    return fb[y][x] & 63;               /* the color drawn, whatever screen palette shows it */
+    return fb[y][x];                    /* the color on screen, 0-63 */
 }
 
 void draw_line(int x0, int y0, int x1, int y1, int c) {
-    uint8_t col = (uint8_t)pen_or(c);
+    int col = pen_or(c);
     x0 -= ds.cam_x; x1 -= ds.cam_x; y0 -= ds.cam_y; y1 -= ds.cam_y;
     int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
     int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
@@ -199,7 +272,7 @@ void draw_line(int x0, int y0, int x1, int y1, int c) {
 
 void draw_rect(int x, int y, int w, int h, int c, bool fill) {
     if (w <= 0 || h <= 0) return;
-    uint8_t col = (uint8_t)pen_or(c);
+    int col = pen_or(c);
     x -= ds.cam_x;
     y -= ds.cam_y;
     if (fill) {
@@ -228,7 +301,7 @@ void draw_checker(int x, int y, int w, int h) {
 
 void draw_circle(int cx, int cy, int r, int c, bool fill) {
     if (r < 0) return;
-    uint8_t col = (uint8_t)pen_or(c);
+    int col = pen_or(c);
     cx -= ds.cam_x;
     cy -= ds.cam_y;
     int x = r, y = 0, err = 1 - r;
@@ -254,7 +327,7 @@ void draw_circle(int cx, int cy, int r, int c, bool fill) {
 }
 
 int draw_char(int ch, int x, int y, int c) {
-    uint8_t col = (uint8_t)pen_or(c);
+    int col = pen_or(c);
     if (ch < FONT_FIRST || ch >= FONT_FIRST + NGLYPHS) ch = '?';
     ch = ui_fold_case(ch);                       /* one case of letters, in every font */
     const Font *f = ds.font ? ds.font : ui_font();   /* NULL: the UI's (a game always sets one, api.c) */
@@ -290,13 +363,13 @@ int text_width(const char *s) {
 static void blit_tile(int n, int sx, int sy, int flags) {
     if (sx >= ds.clip_x1 || sy >= ds.clip_y1 || sx + TILE <= ds.clip_x0 || sy + TILE <= ds.clip_y0) return;
     if (!cur_tiles || n < 0 || n >= NTILES) return;
-    const uint8_t *t = cur_tiles->t[n];
+    const TilePx *t = cur_tiles->t[n];
     for (int j = 0; j < TILE; j++) {
         int ty = (flags & 2) ? TILE - 1 - j : j;
         for (int i = 0; i < TILE; i++) {
             int tx = (flags & 1) ? TILE - 1 - i : i;
-            uint8_t c = t[ty * TILE + tx];
-            if (c != CLEAR) put(sx + i, sy + j, c);
+            TilePx c = t[ty * TILE + tx];
+            if (c != CLEAR) put_tex(sx + i, sy + j, c, tx, ty);
         }
     }
 }
@@ -342,8 +415,8 @@ void draw_sprite_ex(int n, int x, int y, int tw, int th, int dw, int dh, int fla
             if (flags & 1) u = sw - 1 - u;
             int tile = row + u / TILE;
             if (tile < 0 || tile >= NTILES) continue;
-            uint8_t c = cur_tiles->t[tile][py + u % TILE];
-            if (c != CLEAR) put(x + i, y + j, c);
+            TilePx c = cur_tiles->t[tile][py + u % TILE];
+            if (c != CLEAR) put_tex(x + i, y + j, c, u, v);
         }
     }
 }
@@ -373,7 +446,7 @@ void draw_map(int mx, int my, int sx, int sy, int w, int h) {
  * unit_rng gives [0, 1): the cart's rnd() stream, so seed_rnd() repeats a spray */
 void draw_spray(int x, int y, int w, int h, int n, int c, double (*unit_rng)(void)) {
     if (w <= 0 || h <= 0 || n <= 0) return;
-    uint8_t col = (uint8_t)pen_or(c);
+    int col = pen_or(c);
     x -= ds.cam_x;
     y -= ds.cam_y;
     if (x >= ds.clip_x1 || y >= ds.clip_y1 || x + w <= ds.clip_x0 || y + h <= ds.clip_y0) return;
@@ -428,7 +501,7 @@ static int inv_bilinear(double hx, double hy, double ex, double ey, double fx, d
 }
 
 /* texel (tx, ty) of the w x h tile block at tile n; CLEAR off the sheet */
-static inline uint8_t block_texel(int n, int tx, int ty) {
+static inline TilePx block_texel(int n, int tx, int ty) {
     int tile = n + (ty / TILE) * SHEET_COLS + tx / TILE;
     if (tile < 0 || tile >= NTILES) return CLEAR;
     return cur_tiles->t[tile][(ty % TILE) * TILE + tx % TILE];
@@ -477,14 +550,14 @@ void draw_tex_quad(const int px[4], const int py[4], const int *z, int n, int w,
             int tx = (int)(u[pick] * tw), ty = (int)(v[pick] * th);
             if (tx >= tw) tx = tw - 1;
             if (ty >= th) ty = th - 1;
-            uint8_t c = block_texel(n, tx, ty);
+            TilePx c = block_texel(n, tx, ty);
             if (c == CLEAR) continue;
             int16_t dz = ds.depth;
             if (z) {
                 double r = floor(depth + 0.5);
                 dz = (int16_t)(r < INT16_MIN ? INT16_MIN : r > INT16_MAX ? INT16_MAX : r);
             }
-            plot(x, y, ds.pal[c], dz);
+            plot(x, y, (uint8_t)shade_ink(c, tx, ty), dz);
         }
     }
 }

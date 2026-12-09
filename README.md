@@ -16,10 +16,11 @@ editor on a cart folder at any time.
 | Part | Spec |
 |---|---|
 | Screen | 400 × 240 pixels, 60 frames per second, scaled ×3 in a resizable window (F11 = fullscreen) |
-| Color | 64 fixed colors: 6-bit RGB, 2 bits per channel. Index = `r*16 + g*4 + b`, each channel 0–3. Each pixel is also drawn in one of 4 [screen palettes](#screen-palettes), which can show any color as another: palette cycling |
-| Tiles | a tileset is a 400 × 240 sheet: 960 tiles of 10 × 10 pixels, 40 per row. A pixel is a color or transparent |
+| Color | 64 fixed colors: 6-bit RGB, 2 bits per channel. Index = `r*16 + g*4 + b`, each channel 0–3. A cart draws in **shades** 0–255 through one of 16 **palettes** of 4 of those colors; a shade between two of a palette's colors is dithered (see [Shades and palettes](#shades-and-palettes)) |
+| Palettes | a palette file holds 16 palettes of 4 colors (64 colors in all). `pal(p)` picks the one to draw in; animating colors is done by switching palettes (palette cycling). A new cart starts with a ready-made palette file |
+| Tiles | a tileset is a 400 × 240 sheet: 960 tiles of 10 × 10 pixels, 40 per row. Tiles are monochrome: a pixel is a shade 0–255 (0, 85, 170, 255 are a palette's 4 colors; the shades between are dithered) or transparent, so the same tiles draw in any palette |
 | Map | 1 to 10 screens each way (a screen is 40 × 24 cells), so up to 400 × 240 cells. A cell holds a tile number 0–959 or nothing; tile 0 is a tile like any other |
-| Slots | 10 slots each for tilesets, maps, sound banks and songs. A cart loads files into slots and swaps between them while it runs |
+| Slots | 10 slots each for tilesets, maps, sound banks, songs, fonts and palette files. A cart loads files into slots and swaps between them while it runs |
 | Dots | a cart may draw 100,000 pixels a frame (`dot_limit` changes it, up to 1,000,000). The screen alone is 96,000, so redrawing only what changed pays off |
 | Text | built-in 6×10 font, letters 5 wide: 66 × 24 characters. A cart can bring fonts of its own, 4×4 to 20×20. Capitals and lowercase letters, with descenders (see [The font](#the-font)) |
 | Input | a pad with a d-pad, three buttons **A B C** and **Start** (keyboard or game controller), plus raw keyboard and mouse |
@@ -55,7 +56,7 @@ make test
 
 Emscripten comes from [emsdk](https://emscripten.org/docs/getting_started/downloads.html). The Makefile uses the copy in `tools/emsdk` (set it up once with `tools/emsdk/emsdk install latest && tools/emsdk/emsdk activate latest`); pass `EMSDK=/path/to/emsdk` for another place. Windows builds use the `mingw-w64` cross compiler (`sudo apt install mingw-w64`). SDL2 for the runtimes is built from `third_party/SDL2-2.32.10.zip` the first time, which takes a minute or two.
 
-`make vscode` regenerates GooberBASIC's VS Code grammar (in `../gooberbasic/editors/vscode`) with the console API added. Commands like `rect_fill` and `music`, and constants like `BTN_A` and `COL_NAVY`, are then highlighted in `.gb` files. This rewrites the shared extension's grammar, so engine names light up in plain GooberBASIC programs too. Running GooberBASIC's own `make vscode` puts the plain grammar back.
+`make vscode` regenerates GooberBASIC's VS Code grammar (in `../gooberbasic/editors/vscode`) with the console API added. Commands like `rect_fill` and `music`, and constants like `BTN_A` and `SHADE_2`, are then highlighted in `.gb` files. This rewrites the shared extension's grammar, so engine names light up in plain GooberBASIC programs too. Running GooberBASIC's own `make vscode` puts the plain grammar back.
 
 ### How it reuses GooberBASIC
 
@@ -92,8 +93,9 @@ For the code editor, GooberBASIC also exports two read-only lookups: `lex_is_key
 | `SOUND` | open the sound editor |
 | `MUSIC` | open the music editor |
 | `FONT` | open the font editor |
+| `PALETTE` (or `PAL`) | open the [palette editor](#palette-editor) |
 | `NEW [name]` | make a cart folder with a starter `main.gb` and open it in the editor. Without a name: a fresh untitled cart |
-| `SAVE [name]` | save everything being edited: code, tiles, map, sound. On an untitled cart, `SAVE mygame` makes `carts/mygame`, and `SAVE` alone makes `carts/untitled` (asking first if that name is taken) |
+| `SAVE [name]` | save everything being edited: code, tiles, map, sound, palettes. On an untitled cart, `SAVE mygame` makes `carts/mygame`, and `SAVE` alone makes `carts/untitled` (asking first if that name is taken) |
 | `BROWSE` | pick a cart from a list: Up/Down, PgUp/PgDn, Home/End or the mouse (the wheel scrolls), Enter (or a second click) runs, L loads |
 | `EXPORT [file]` | zip the loaded cart folder: `carts/<name>.zip`, or `file` (`.zip` is added; `file.tar.gz` writes a gzipped tar). SAVE first. See [Sharing carts](#sharing-carts) |
 | `EXPORT FONT [file]` | the cart's font, as the font editor has it (unsaved changes too), as a picture: `carts/<cart>-<font>.png`, or `file` (`.png` is added). Its 70 glyphs, 16 to a row in the editor's order, white on transparent, one pixel each |
@@ -115,7 +117,7 @@ GooberEngine boots into a new **untitled cart**, so you can start typing code (`
 
 Up/Down recalls history. If anything being edited has unsaved changes, `LOAD`, `NEW` and `RUN name` ask `discard them? (Y/N)` first. Press Y to discard the changes and go ahead, or N (or Esc) to keep them. `QUIT` asks `save changes? (Y/N)` instead: Y saves everything and quits, N quits without saving, and Esc stays in the shell. If the window is closed with unsaved work, it is kept next to each file as `NAME.unsaved` (`main.gb.unsaved`, `tiles/tile-0.g64.unsaved` …).
 
-To switch between the code, tile, map, sound, music and font editors, pick a file in the [file tree](#the-file-tree) or click the icons at the top of any editor (hover over one for its name; the first goes back to the shell, and one drawn in red has unsaved changes). From the shell, `EDIT`, `TILES`, `MAP`, `SOUND`, `MUSIC` and `FONT` open them.
+To switch between the code, tile, map, sound, music, font and palette editors, pick a file in the [file tree](#the-file-tree) or click the icons at the top of any editor (hover over one for its name; the first goes back to the shell, and one drawn in red has unsaved changes). From the shell, `EDIT`, `TILES`, `MAP`, `SOUND`, `MUSIC`, `FONT` and `PALETTE` open them.
 
 | Key | |
 |---|---|
@@ -129,7 +131,7 @@ To switch between the code, tile, map, sound, music and font editors, pick a fil
 
 F1 opens the manual inside the console, from anywhere. Its pages cover the console, its editors, the GooberBASIC language and every command.
 
-- **In the code editor**, F1 opens the page for the word under the cursor (or just before it): a keyword (`if`, `eachin`), a type (`fixed`, `string`), a command (`rect_fill`, `left$`), or a constant (`KEY_SPACE`, `COL_RED`). On a number, a string, a comment or an operator it opens the page about those. For a name the console doesn't know (one of the cart's own), it says so and shows the pages whose names are close.
+- **In the code editor**, F1 opens the page for the word under the cursor (or just before it): a keyword (`if`, `eachin`), a type (`fixed`, `string`), a command (`rect_fill`, `left$`), or a constant (`KEY_SPACE`, `SHADE_3`). On a number, a string, a comment or an operator it opens the page about those. For a name the console doesn't know (one of the cart's own), it says so and shows the pages whose names are close.
 - **In the shell**, F1 opens the index of every page. With a command typed (`load`, `export` …), the index is narrowed to the names that hold it, the command first, so Enter opens its page. Esc goes straight back to the prompt. `HELP word` opens a word's page.
 - **In the other editors**, F1 opens that editor's page, with its keys.
 
@@ -176,7 +178,7 @@ Every editor has the cart's files down its left side. The editor fills the rest 
 
 ```
 files     <        < hides the tree (so does F9, or the button left of the editor icons); right-click a file: rename, delete
-v code    +        + makes a new file: code-1, tile-1, map-1, sfx-1, mus-1, font-1 ...
+v code    +        + makes a new file: code-1, tile-1, map-1, sfx-1, mus-1, font-1, pal-1 ...
    main            main.gb: a cart starts there, and it includes the rest
    enemies         code has no slots: it runs if main.gb includes it
 v tiles   +        click a file to open it in its editor; click a section's name to fold it
@@ -189,6 +191,8 @@ v music   +
  music
 v fonts   +
  font
+v palettes +
+ 0 pal-0
 settings           bottom left: the settings screen
 ```
 
@@ -250,20 +254,21 @@ The colors mark keywords, console and core commands, type names, constants, numb
 
 ## Tile editor
 
-`TILES` edits a tileset: 400 × 240 pixels, 960 tiles. That's more than fits beside the file tree, so the editor works like a paint program:
+`TILES` edits a tileset: 400 × 240 pixels, 960 tiles. Tiles are monochrome: each pixel is a **shade**, 0 (darkest) to 255 (lightest), or transparent. The editor shows them in one of the cart's [palettes](#shades-and-palettes) (`,` and `.` pick which), but that is only how they look: a cart can draw the same tiles in any palette. That's more than fits beside the file tree, so the editor works like a paint program:
 
 - **The tileset** is where you paint. Middle-drag (or Space + drag) pans it, and the wheel zooms it (1× to 16×, starting at 6×) around the mouse.
 - **The selection:** a yellow box marks the tile being edited, or a 2×2 or 4×4 block of tiles with **Z**, for sprites bigger than one tile. Only the selection can be painted: a stroke, line, rectangle or fill stops at its edge, so the tiles around it are safe. Click outside it to select another tile; tile 0 is selected when the editor opens and when it opens another tileset. The lines between tiles aren't drawn across it, so a block reads as one picture; at 6× and above a faint pixel grid shows inside it instead.
 - **The map's brush:** the selection is what the map editor paints with. Select a tile, switch to the map (the map icon at the top or the file tree), and the pen draws that tile; select a 2×2 or 4×4 block and one click stamps the whole block.
 - **The preview window** shows the selection by itself, at the biggest size that fits. It's only for looking. Drag it by its title bar, and drag its bottom-right corner to make it bigger or smaller.
-- **The tools window** holds the tools (P F L R I), the block actions (Z H V T X), the 64 colors, transparent, and colors A and B. Drag it by its title bar too. The bottom bar names what's under the mouse.
+- **The tools window** holds the tools (P F L R I), the block actions (Z H V T X), 64 shades from black to white (4 to a row: shade *k* is *k* × 255 / 63, so the palette's 4 colors are the corners and every 21st), transparent, shades A and B, and the palette they're shown in (click it for the next one, right-click for the one before). Drag it by its title bar too. The bottom bar names what's under the mouse.
 - **Transparent** pixels show as a pink checkerboard (colors 50 and 34).
-- **Mouse:** in the selection the left button draws with color **A**. The right button is an eyedropper: it picks the color under the mouse up into A, from anywhere on the tileset. With the **right click** [setting](#settings) on **color B**, the right button draws with color **B** instead; B starts as transparent, so it erases. Clicking a color in the palette (4 colors to a row) sets A (left) or B (right); X swaps them. A middle click (without dragging) picks a color up into A, from anywhere on the tileset, and so does the pick tool (I): left into A, right into B.
+- **Mouse:** in the selection the left button draws with shade **A**. The right button is an eyedropper: it picks the shade under the mouse up into A, from anywhere on the tileset. With the **right click** [setting](#settings) on **color B**, the right button draws with shade **B** instead; B starts as transparent, so it erases. Clicking one of the 64 shades sets A (left) or B (right); X swaps them. A middle click (without dragging) picks a shade up into A, from anywhere on the tileset, and so does the pick tool (I): left into A, right into B.
+- **Shades between colors** are dithered, as a cart draws them: the bottom bar says which two colors a shade sits between, and how far.
 - **Running:** edits go straight into the open tileset, so Ctrl+R runs them without saving. A running cart's own `tile_plot` / `map_plot` changes are undone when it stops, so every run starts from the edited files.
 
 | Keys | |
 |---|---|
-| P / F / L / R / I | pencil, flood fill, line, rectangle (hold Shift for a filled one), pick a color |
+| P / F / L / R / I | pencil, flood fill, line, rectangle (hold Shift for a filled one), pick a shade |
 | Z | edit size: 1×1, 2×2 or 4×4 tiles |
 | H / V / T | flip across, flip up-down, turn a quarter clockwise (the whole block) |
 | Del | clear the block |
@@ -271,11 +276,14 @@ The colors mark keywords, console and core commands, type names, constants, numb
 | Shift+arrows | nudge the pixels one step (they wrap around) |
 | = / -, mouse wheel | zoom the tileset in / out |
 | Home | zoom, view and windows back to where they started |
-| X | swap colors A and B |
+| X | swap shades A and B |
+| 1 2 3 4 | shade A is one of the palette's 4 colors: 0, 85, 170, 255 |
+| [ / ] | shade A one darker / lighter (Shift: 17) |
+| , / . | show the tiles in the palette before / after |
 | G | grid on/off |
 | Ctrl+C / X / V | copy, cut, paste the block |
 | Ctrl+A | select the whole tileset |
-| Ctrl+V (a picture copied in another program, such as Aseprite) | paste it pixel for pixel at the selection's top-left, colors matched to the palette; the tiles it covers become the selection |
+| Ctrl+V (a picture copied in another program, such as Aseprite) | paste it pixel for pixel at the selection's top-left, each pixel the shade of its brightness; the tiles it covers become the selection |
 | Ctrl+Z / Ctrl+Y | undo / redo (64 steps) |
 | Ctrl+S, Ctrl+R, Esc | save `tiles/NAME.g64`, run, back to the shell |
 
@@ -286,7 +294,7 @@ Saving writes only as much of the sheet as is used, so a tileset with ten tiles 
 A tileset drawn in another program (Aseprite, GIMP …) comes in as a PNG: `IMPORT forest.png`, or drop the file on the window. It becomes `tiles/forest.g64` (`IMPORT forest.png trees` names it `trees`), opens in the tile editor, and is kept once you save it with Ctrl+S.
 
 - **Size:** a 400 × 240 picture fills the sheet. A smaller one fills its top-left corner and leaves the rest transparent. A bigger one is cut to 400 × 240.
-- **Colors:** each pixel takes the nearest of the 64 colors (each channel is 0, 85, 170 or 255). A picture drawn with the palette comes in exactly; otherwise the message says how many pixels were matched to a nearby color. The four grays are `#000000`, `#555555`, `#aaaaaa` and `#ffffff`.
+- **Shades:** tilesets are monochrome, so each pixel becomes the shade of its brightness, 0 (black) to 255 (white). A grey picture comes in exactly: `#000000`, `#555555`, `#aaaaaa` and `#ffffff` are a palette's 4 colors, and the greys between are the dithered shades. A colored pixel is made grey by its brightness, and the message says how many were.
 - **Transparency:** a pixel less than half opaque becomes transparent.
 - **Again:** importing onto a tileset that exists replaces its pixels, as one change: Ctrl+Z puts them back, and nothing on disk changes until you save. So you can keep drawing in the other program and import again.
 - **Kinds of PNG:** RGB, RGBA, gray, gray + alpha and indexed, at any bit depth. Not interlaced ones: save them again without interlacing.
@@ -426,6 +434,32 @@ Sound banks from before instruments held 16 drawn waves; waves 8–15 of those a
 | Ctrl+Z / Ctrl+Y | undo / redo (64 steps) |
 | Ctrl+S, Ctrl+R, Esc | save `fonts/NAME.g64`, run, back to the shell |
 
+## Palette editor
+
+`PALETTE` (or `PAL`) edits a palette file, `palettes/NAME.g64`: 16 palettes of 4 colors each, picked from the console's 64. A new cart starts with `palettes/pal-0.g64`, 16 ready-made palettes (greys, reds, oranges, greens, blues, skin, lava, night …) to change or keep.
+
+```
+ 0  [#][#][#][#]  ramp: the 256 shades           the 64 colors
+ 1  [#][#][#][#]  ...                            (8 x 8)
+ ...
+15  [#][#][#][#]
+```
+
+- **A palette's 4 colors** are shades 0, 85, 170 and 255; the ramp beside them shows all 256 shades as a cart draws them, dithered between the colors.
+- **Mouse:** click one of a palette's colors to choose it, then a color in the 8 × 8 grid to put it there. A right click on the grid only picks the color (for Enter).
+- **Shared with the tile and map editors:** the palette chosen here is the one they show tiles in.
+- **Animation is by palette, not by color:** a cart can't change palette colors while it runs. To make lava flow or a waterfall run, give it a few palettes with the same 4 colors, each turned one step (Ctrl+Shift+← / →), and draw it in each in turn: see [Shades and palettes](#shades-and-palettes).
+
+| Keys | |
+|---|---|
+| arrows | choose another palette color |
+| Shift+arrows, Enter | move the highlight on the 64 colors, put it in |
+| Ctrl+Shift+← / → | turn the palette's 4 colors one step |
+| Ctrl+C / Ctrl+V | copy a palette, paste it over another |
+| Del | put the palette back to the default one |
+| Ctrl+Z / Ctrl+Y | undo / redo (64 steps) |
+| Ctrl+S, Ctrl+R, Esc | save `palettes/NAME.g64`, run, back to the shell |
+
 ## Cartridges
 
 A cart is a folder:
@@ -439,18 +473,27 @@ mycart/
   sfx/NAME.g64     sound banks: waveforms and sound effects         optional
   music/NAME.g64   songs: order list and patterns                   optional
   fonts/NAME.g64   fonts: the 96 glyphs text() draws with            optional
+  palettes/NAME.g64  palettes: 16 of 4 colors each                   optional
 ```
 
-A cart can have any number of each. Each data file (not code) can have a slot it loads into by itself when the cart runs: the file tree sets them, and `header.txt` keeps them as `slot tiles 0 = tileset`, `slot maps 1 = cave` and so on (an older cart's `slot code` lines are ignored: `main.gb` includes its other code). A cart that hasn't set any gets the files named `tileset`, `map`, `sfx`, `music` and `font` in slot 0 (see [Slots](#slots)). Every file is text, so carts can be diffed and edited outside the console. `header.txt` used to be called `cart.txt`: an older cart still loads, and its `cart.txt` is renamed when it does.
+A cart can have any number of each. Each data file (not code) can have a slot it loads into by itself when the cart runs: the file tree sets them, and `header.txt` keeps them as `slot tiles 0 = tileset`, `slot maps 1 = cave` and so on (an older cart's `slot code` lines are ignored: `main.gb` includes its other code). A cart that hasn't set any gets the files named `tile-0`, `map-0`, `sfx-0`, `mus-0`, `font-0` and `pal-0` (or, in older carts, `tileset`, `map`, `sfx`, `music`, `font` and `palette`) in slot 0 (see [Slots](#slots)). Every file is text, so carts can be diffed and edited outside the console. `header.txt` used to be called `cart.txt`: an older cart still loads, and its `cart.txt` is renamed when it does.
 
-**The .g64 files** are base-64 text. Each character of `0-9 a-z A-Z + *` stands for a number 0–63, in that order: `0` is 0, `a` is 10, `A` is 36, `*` is 63. A color is its palette index, so `a` is color 10 everywhere. Spaces and line breaks are ignored. GooberEngine writes one row per line.
+**The .g64 files** are base-64 text. Each character of `0-9 a-z A-Z + *` stands for a number 0–63, in that order: `0` is 0, `a` is 10, `A` is 36, `*` is 63. A color is its index, so `a` is color 10 everywhere. Spaces and line breaks are ignored. GooberEngine writes one row per line.
 
-**tiles/NAME.g64**: `XY` then the pixels, row by row. `X` and `Y` give the width and height as (digit + 1) × 10 pixels, so `00` is 10 × 10 and `jn` is 200 × 240. A tileset holds at most 400 × 240 (`Dn`). A pixel is a color character, or `.` for transparent. Tile *n* is at column *n* mod 40, row *n* / 40 of the sheet.
+**tiles/NAME.g64**: `!XY` then the pixels, row by row. `X` and `Y` give the width and height as (digit + 1) × 10 pixels, so `00` is 10 × 10 and `jn` is 200 × 240. A tileset holds at most 400 × 240 (`Dn`). A pixel is a shade in two characters, high digit first (`00` is 0, `1l` 85, `2G` 170, `3*` 255), or `..` for transparent. Tile *n* is at column *n* mod 40, row *n* / 40 of the sheet. Tilesets saved before shades (no `!`, one color character a pixel) still load: each color becomes the shade of its brightness, and the next save writes the new form.
 
 ```
-10                       20 x 10 pixels: tiles 0 and 1
-..........*.........     tile 1's top-left pixel is white (63)
-....................
+!10                                       20 x 10 pixels: tiles 0 and 1
+....................3*..................  tile 1's top-left pixel is white (255)
+....................2G..................  and the one below it light grey (170)
+...
+```
+
+**palettes/NAME.g64**: 16 lines, one per palette, each its 4 colors (one character each, darkest first: shades 0, 85, 170, 255). A shorter file gets the default palettes for the rest.
+
+```
+0lG*                     palette 0: black, dark grey, light grey, white
+0wMW                     palette 1: black, dark red, red, pink
 ...
 ```
 
@@ -507,16 +550,16 @@ A140c365                   C-5 on wave 1 and C-3 on wave 3 fading out
 
 These are added on top of the GooberBASIC core: `print`, math, strings, lists, `rnd`, `millisecs` and the rest.
 Arguments in `[brackets]` are optional.
-A color is a palette index 0–63. If you leave a color out, the pen color is used.
+A color `c` is a **shade** 0–255, drawn in the palette `pal()` picked (see [Shades and palettes](#shades-and-palettes)). If you leave it out, the pen shade is used (255 when a cart starts).
 All drawing goes through `camera` and `clip`.
 
 ### Screen
 
 | Command | |
 |---|---|
-| `cls([c])` | clear the screen, or the clip rectangle if one is set (default color 0) |
-| `pen(c)` / `color(c)` | set the default color (`color` is another name for `pen`) |
-| `plot(x, y [, c])` / `pixel(x, y)` | write / read one pixel. `pixel` gives the color drawn there, whatever a [screen palette](#screen-palettes) shows it as |
+| `cls([c])` | clear the screen, or the clip rectangle if one is set (default shade 0) |
+| `pen(c)` / `color(c)` | set the default shade (`color` is another name for `pen`) |
+| `plot(x, y [, c])` / `pixel(x, y)` | write / read one pixel. `pixel` gives the color there (0–63, one of the console's colors; compare it with `pal_color`), not a shade |
 | `line(x1, y1, x2, y2 [, c])` | draw a line |
 | `rect(x, y, w, h [, c])` / `rect_fill(...)` | outline / filled rectangle |
 | `rect_fill_fast(x, y, w, h [, c])` | filled rectangle drawn the way `cls` clears: free of the dot limit, but no blending or depth test, and its depth goes back to the far plane |
@@ -524,9 +567,10 @@ All drawing goes through `camera` and `clip`.
 | `text(s, x, y [, c])` | draw text (`\n` breaks lines). Returns the x after the text |
 | `text_width(s)` | width of a string in pixels, in the font in use (6 per character in the built-in one) |
 | `font_w()` / `font_h()` | the size of a character of the font in use: `text` steps this far across, and down at a line break |
-| `rgb(r, g, b)` | color index from channels 0–3 |
+| `rgb(r, g, b)` | a color's index (0–63) from channels 0–3: what `pixel` and `pal_color` give |
 | `camera([x, y])` | offset all drawing by (−x, −y). With no arguments, resets |
-| `pal([a, b])` | from now on, drawing in color `a` puts color `b`: recolor sprites, flash a hit enemy white. `pal()` puts every color back |
+| `pal([p])` / `palette([p])` | draw in palette `p` (0–15) from now on; gives back the palette in use before. `pal()` just gives the one in use |
+| `pal_color(p, i)` | color `i` (0–3) of palette `p`, as an index 0–63 |
 | `clip([x, y, w, h])` | limit drawing to a rectangle. With no arguments, resets |
 | `spray(x, y, w, h, n [, c])` | `n` dots at random places in a rectangle. It uses `rnd()`'s numbers, so `seed_rnd()` repeats a spray |
 | `tex_quad(x0, y0, x1, y1, x2, y2, x3, y3, spr, sw, sh)` | stretch the `sw` × `sh` block of tiles at tile `spr` over any four-cornered shape: top-left, top-right, bottom-right, bottom-left. The edges don't have to be parallel. Order the corners differently to flip or turn it |
@@ -541,25 +585,31 @@ Every pixel has a depth (−32768 to 32767). **Lower numbers are nearer.** A pix
 | Command | |
 |---|---|
 | `set_depth([z])` | draw at depth `z` from now on. `set_depth()` is 0 |
-| `set_blend([b])` | how drawn colors mix with the screen, per red / green / blue channel (0–3): `BLEND_NORMAL` replaces, `BLEND_ADD` adds (up to 3), `BLEND_SUB` subtracts from the screen (down to 0), `BLEND_MAX` / `BLEND_MIN` keep the higher / lower, `BLEND_XOR` XORs. `set_blend()` is `BLEND_NORMAL`. `cls()` ignores it |
+| `set_blend([b])` | how drawn colors mix with the screen, per red / green / blue channel (0–3), after the palette and dither: `BLEND_NORMAL` replaces, `BLEND_ADD` adds (up to 3), `BLEND_SUB` subtracts from the screen (down to 0), `BLEND_MAX` / `BLEND_MIN` keep the higher / lower, `BLEND_XOR` XORs. `set_blend()` is `BLEND_NORMAL`. `cls()` ignores it |
 
-### Screen palettes
+### Shades and palettes
 
-A color needs 6 bits, and each pixel of the screen has 8. The other 2 say which of 4 **screen palettes** (0–3) the pixel was drawn in. Each screen palette is a table that says how each of the 64 colors looks on screen, the way tiles on 16-bit consoles picked one of several sub-palettes. Until a cart changes them, every table shows each color as itself.
+Everything a cart draws is a **shade**, 0 (darkest) to 255 (lightest), and tiles are made of shades too. A **palette** is 4 of the 64 colors, and says what the shades look like: shades 0, 85, 170 and 255 (`SHADE_0` … `SHADE_3`) are its 4 colors. A shade in between is **dithered** between the two colors either side, with a 10 × 10 ordered pattern: the closer the shade is to the lighter color, the more of the pattern's 100 pixels take it. So 256 shades make smooth ramps and gradients out of 4 colors.
 
-Changing a table changes everything already drawn in that palette, at once and for free: nothing is redrawn, so no dots are used. That makes **palette cycling** possible: paint a waterfall in bands of four blues, rotate which blue each band shows every few frames, and the water flows. It also gives whole-screen flashes, fades and day/night, and lets a cart cycle the river's colors without touching the same colors in its sprites (draw those in another screen palette).
+- **The dither pattern** is tied to the world (screen position plus camera) for shapes, so neighbouring shapes in one shade line up and a scrolling background doesn't shimmer; for tiles it is tied to the tile's own pixels, so a sprite looks the same wherever it is drawn.
+- **16 palettes** come from the cart's palette file, `palettes/pal-0.g64` (see the [palette editor](#palette-editor)). `pal(p)` picks one for everything drawn after it; a cart starts in palette 0. Drawing the same tiles in another palette recolors them: a red and a blue enemy from one sprite, a hit flash, day and night.
+- **Palette cycling:** a cart doesn't change palette colors while it runs. Colors are animated by drawing in another palette: give the lava four palettes with the same 4 colors, each turned one step, and draw it in palette `4 + (frame_count() / 8) mod 4`. Only what is drawn in it changes. See [carts/examples/cycle](carts/examples/cycle/main.gb).
+- **Blending** (`set_blend`) works on the colors, after the palette and dither. `pixel()` reads the color too: compare it with `pal_color(p, i)`.
+- **Palette files in slots:** a cart can have more than one palette file and switch with `load_palette` / `swap_palette` (see [Slots](#slots)): a whole new set of 16 for a night level. Without a palette file a cart uses the default palettes.
 
 | Command | |
 |---|---|
-| `set_screen_pal([p])` | draw in screen palette `p` (0–3) from now on, `cls()` included. `set_screen_pal()` is 0 |
-| `screen_pal(a, b [, p])` | in screen palette `p` (0 if left out), show color `a` as color `b`. `screen_pal()` puts all four back to plain |
-| `screen_pal_get(a [, p])` | the color that color `a` in screen palette `p` shows as |
+| `pal([p])` / `palette([p])` | draw in palette `p` (0–15) from now on, and give back the one in use before. `pal()` gives the one in use |
+| `pal_color(p, i)` | color `i` (0–3) of palette `p`: its index 0–63, as `pixel()` reads it |
 
-- **`pal()` and `screen_pal()`:** `pal(a, b)` changes what is written to the screen from now on; `screen_pal(a, b)` changes how what is on the screen looks, including what was drawn before. Use `pal()` to flash one enemy and `screen_pal()` to flow the water.
-- **Only the 64 colors:** a screen palette can only show one of the 64 colors, so fades go in the palette's steps (4 levels a channel). Colors set aside for cycling are best used for nothing else in that screen palette.
-- **Blending** works on the colors drawn, before any screen palette, and the result is in the screen palette being drawn in. `pixel()` reads the color drawn too.
-- **When the cart stops,** its last picture stays as it looked, and the screen palettes go back to plain. Screenshots show what the screen palettes show.
-- `SCREEN_PALS` is 4. See [carts/examples/cycle](carts/examples/cycle/main.gb).
+Constants: `SHADE_0` (0), `SHADE_1` (85), `SHADE_2` (170), `SHADE_3` (255), `PALETTES` (16).
+
+```
+cls(SHADE_0)
+pal(1) : sprite(12, ex, ey)          ' the red enemy
+pal(8) : sprite(12, fx, fy)          ' the same tile, blue
+pal(0) : rect_fill(0, 200, 400, 40, 128)   ' dithered: half grey 1, half grey 2
+```
 
 ### The font
 
@@ -575,10 +625,10 @@ These use the tileset and map in use: the one swapped in last (slot 0 to start w
 |---|---|
 | `sprite(n, x, y [, w, h, flags])` | draw tile `n` (0–959), or a w×h block of tiles from the sheet (40 per row). Flags: `FLIP_X`, `FLIP_Y` |
 | `sprite_ex(n, x, y, tw, th, dw, dh [, flags])` | a tw×th block of tiles stretched to dw×dh pixels (nearest pixel). Flags as for `sprite` |
-| `tile_pixel(n, x, y)` / `tile_plot(n, x, y, c)` | read / write a tile pixel (−1 = transparent) |
+| `tile_pixel(n, x, y)` / `tile_plot(n, x, y, c)` | read / write a tile pixel: a shade 0–255, or −1, transparent |
 | `map_draw([mx, my, sx, sy, w, h])` | draw map cells `mx,my` .. `+w,+h` at screen `sx,sy`. Empty cells are not drawn |
 | `map_tile(x, y)` / `map_plot(x, y, t)` | read / change a map cell. An empty cell, or one outside the map, reads as −1; `map_plot(x, y, -1)` empties a cell |
-| `map_pixel(px, py)` | the color at pixel (`px`, `py`) of the map, counted from its top-left corner: what `tile_pixel(map_tile(px / 10, py / 10), px mod 10, py mod 10)` would give. −1 where the tile is transparent, the cell is empty, or it's outside the map. The camera doesn't apply: for pixel-perfect collisions in world coordinates |
+| `map_pixel(px, py)` | the shade at pixel (`px`, `py`) of the map, counted from its top-left corner: what `tile_pixel(map_tile(px / 10, py / 10), px mod 10, py mod 10)` would give. −1 where the tile is transparent, the cell is empty, or it's outside the map. The camera doesn't apply: for pixel-perfect collisions in world coordinates |
 | `map_w()` / `map_h()` | the map's size in cells |
 
 Changes a cart makes with `tile_plot` and `map_plot` last until it stops. The next run starts from the cart's files again.
@@ -596,8 +646,9 @@ Each kind of data has 10 slots (0–9). Load files into them, then swap between 
 | `load_sfx` / `swap_sfx` | the same for sound banks, `sfx/name.g64` (`sfx()` and the waves music plays with) |
 | `load_music` / `swap_music` | the same for songs, `music/name.g64`. Swapping stops the song; `music()` starts the new one |
 | `load_font` / `swap_font` | the same for fonts, `fonts/name.g64`: what `text()` and `text_width()` use. With the font slot in use empty, `text()` uses the built-in font |
+| `load_palette` / `swap_palette` | the same for palette files, `palettes/name.g64`: the 16 palettes `pal()` picks from. An empty slot 0 has the default palettes |
 
-When a cart starts, every slot holds the file the file tree put in it (a slotted file that's missing is reported in the shell and skipped). In a cart that hasn't set any slots, slot 0 of each kind holds the file with the default name (`tileset`, `map`, `sfx`, `music`, `font`). An empty slot 0 gets an empty file (for a font, the built-in one). Slot 0 is in use. A file open in an editor is loaded with its unsaved changes, so Ctrl+R runs what you see. Swapping to an empty slot is an error. Emptying the slot in use leaves nothing to draw: `map_tile` reads −1, and `tile_plot` / `map_plot` are errors.
+When a cart starts, every slot holds the file the file tree put in it (a slotted file that's missing is reported in the shell and skipped). In a cart that hasn't set any slots, slot 0 of each kind holds the file with the default name (`tile-0`, `map-0`, `sfx-0`, `mus-0`, `font-0`, `pal-0`, or in older carts `tileset`, `map`, `sfx`, `music`, `font`, `palette`). An empty slot 0 gets an empty file (for a font, the built-in one). Slot 0 is in use. A file open in an editor is loaded with its unsaved changes, so Ctrl+R runs what you see. Swapping to an empty slot is an error. Emptying the slot in use leaves nothing to draw: `map_tile` reads −1, and `tile_plot` / `map_plot` are errors.
 
 ```
 load_map(1, "cave") : load_tileset(1, "cave-tiles")
@@ -645,19 +696,7 @@ The screen is 96,000 pixels, so filling it with a map or a full-screen `rect_fil
 | `cpu()` | how much of this frame's time (1/60 s) has been used so far, as a percentage. Call it just before `flip()` to see the whole frame; over 100 means frames are being dropped |
 | `cart_title()` | the cart's title |
 
-Constants: `SCREEN_W` `SCREEN_H` `TILE_SIZE` `SHEET_COLS` (40) `NTILES` (960) `SLOTS` (10) `MAP_SCREEN_W` (40) `MAP_SCREEN_H` (24) `FONT_W` (6) `FONT_H` (10). (`MAP_W` and `MAP_H` are gone: maps vary in size, so use `map_w()` and `map_h()`.) Named colors:
-
-| Constant | Index | Constant | Index |
-|---|---|---|---|
-| `COL_BLACK` | 0 | `COL_ORANGE` | 56 |
-| `COL_NAVY` | 1 | `COL_BROWN` | 36 |
-| `COL_BLUE` | 3 | `COL_PINK` | 58 |
-| `COL_DARK_GREEN` | 4 | `COL_PURPLE` | 35 |
-| `COL_GREEN` | 12 | `COL_SKY` | 27 |
-| `COL_CYAN` | 15 | `COL_LIME` | 44 |
-| `COL_DARK_GREY` | 21 | `COL_MAGENTA` | 51 |
-| `COL_GREY` | 42 | `COL_YELLOW` | 60 |
-| `COL_RED` | 48 | `COL_WHITE` | 63 |
+Constants: `SCREEN_W` `SCREEN_H` `TILE_SIZE` `SHEET_COLS` (40) `NTILES` (960) `SLOTS` (10) `MAP_SCREEN_W` (40) `MAP_SCREEN_H` (24) `FONT_W` (6) `FONT_H` (10). (`MAP_W` and `MAP_H` are gone: maps vary in size, so use `map_w()` and `map_h()`.) Shades: `SHADE_0` … `SHADE_3` (0, 85, 170, 255) and `PALETTES` (16); see [Shades and palettes](#shades-and-palettes). (The `COL_` color names are gone with screen palettes: a cart draws in shades.)
 
 ### Save data
 
@@ -711,12 +750,12 @@ The examples are in their own folder: `CD examples`, then `DIR`, `RUN depth` and
 
 | Cart | Shows |
 |---|---|
-| [carts/hello](carts/hello/main.gb) | the palette, shapes, text, pad input |
+| [carts/hello](carts/hello/main.gb) | shades and palettes, shapes, text, pad input |
 | [carts/examples/depth](carts/examples/depth/main.gb) | the depth buffer: circles and squares orbiting a planet, drawn in a shuffled order and still sorted by `set_depth`. A turns depth off to compare with plain draw order |
 | [carts/examples/rotate](carts/examples/rotate/main.gb) | sprites of 1×1, 2×2 and 4×4 tiles turning around their centres with `tex_quad`, big and at their real size |
 | [carts/examples/mouse](carts/examples/mouse/main.gb) | grab a bouncing ball and throw it: `mouse_dx` / `mouse_dy` become its speed, the right button pulls it to the pointer, the middle one changes its color and the wheel its size |
 | [carts/examples/cube](carts/examples/cube/main.gb) | a dice cube (a 2×2-tile texture per face) spinning in perspective with `tex_quad_3d`: back-face culling, and a second cube cutting through the first |
-| [carts/examples/cycle](carts/examples/cycle/main.gb) | palette cycling: a waterfall, a lava pool and a rainbow title, drawn once and moved only by changing screen palettes (0 dots a frame). B turns all four palettes to night |
+| [carts/examples/cycle](carts/examples/cycle/main.gb) | palette cycling: a waterfall, a pool and lava drawn from monochrome tiles in palettes that are the same colors turned one step each, so switching palettes makes them flow. B swaps in a night palette file with `load_palette` / `swap_palette` |
 | [carts/examples/net](carts/examples/net/main.gb) | a network game for up to 8: host or join (TCP or UDP), move a square around while the host bounces a ball everyone sees, B waves. Two GooberEngines on one machine can play with `127.0.0.1` |
 | [carts/examples/seedling](carts/examples/seedling/main.gb) | a small game with a tileset, map, sound bank and song. Collisions with `map_tile`, `map_plot`, sound effects over a looping tune, sprite flipping, a following camera, a HUD, and staying inside the dot limit |
 
@@ -866,11 +905,11 @@ GooberEngine finds the runtimes in `$GOOBERENGINE_RUNTIMES`, then in `runtimes/`
 | `src/engine.h` | machine constants and the shared state |
 | `src/compat.h` | the few file calls that differ on Windows and in the browser |
 | `src/platform.c` | window, timing, input, sound device, screenshots (PNG) |
-| `src/video.c` | framebuffer drawing: shapes, text, tiles, map, the dot limit |
+| `src/video.c` | framebuffer drawing: shapes, text, tiles, map, the dot limit; the default palettes, shades and the dither |
 | `src/font.c` | the system font (drawn in the font editor: `carts/default/fonts/font.g64`, `carts/default-font.png`) |
 | `src/code_fonts.c` | the code editor's tiny, small, large and huge fonts, made from `media/mono-1.png` and `carts/font2/fonts/font-0.g64` by `tools/code_fonts.py` |
 | `src/cart.c` | folder cart loading, the sfx / music text formats and the old file formats, compile + run on the GooberBASIC VM |
-| `src/res.c` | resource files (.g64 tilesets and maps), the files open in the editors, the run-time slots |
+| `src/res.c` | resource files (.g64 tilesets, maps and palettes), the files open in the editors, the run-time slots |
 | `src/tree.c` | the file tree, and running each editor beside it |
 | `src/api.c` | the console API native table |
 | `src/shell.c` | the boot shell, the editors' tabs, and switching between shell, editors and running cart |
@@ -878,6 +917,7 @@ GooberEngine finds the runtimes in `$GOOBERENGINE_RUNTIMES`, then in `runtimes/`
 | `src/help.c`, `src/help.txt` | the manual (F1): the viewer, and its pages (`make` turns `help.txt` into `src/help_pages.c`) |
 | `src/tiles_editor.c` | the tile editor |
 | `src/map_editor.c` | the map editor |
+| `src/palette_editor.c` | the palette editor |
 | `src/synth.c` | the sound chip: voices, waves, effects, mixer |
 | `src/sound_editor.c` | the sound editor |
 | `src/music_editor.c` | the music tracker |

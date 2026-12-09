@@ -9,8 +9,10 @@ repeat
   if btn(BTN_UP) then y :- 2 endif
   if btn(BTN_DOWN) then y :+ 2 endif
 
-  cls(COL_NAVY)
-  text("hello from t", 8, 8, COL_WHITE)
-  circle_fill(x, y, 8, COL_YELLOW)
+  pal(8)                          ' the blues
+  cls(SHADE_1)
+  text("hello from t", 8, 8, SHADE_3)
+  pal(3)                          ' the yellows
+  circle_fill(x, y, 8, SHADE_2)
   flip()
 forever

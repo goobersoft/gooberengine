@@ -6,6 +6,10 @@
 ' sprites with flipping, and a camera that follows the player around a
 ' world two screens wide and two screens tall.
 '
+' The tiles are shades, and palettes/pal-0.g64 colors them: the map is drawn
+' in palette 1 (black, green, water blue, sand), the player in palette 2 and
+' the beetles in palette 3, so the same shades come out in different colors.
+'
 ' The dot budget: a cart may draw dot_limit() pixels a frame (100,000 to start
 ' with), and the screen alone is 96,000. So the game never clears the screen
 ' (the map covers all of it), and the map is clipped to below the HUD bar,
@@ -107,14 +111,17 @@ function draw_world()
   local cam_y:int = max(0, min(int(py) - SCREEN_H / 2, WORLD_H * TILE_SIZE - SCREEN_H))
   camera(cam_x, cam_y)
   clip(0, 12, SCREEN_W, SCREEN_H - 12)
+  pal(1)
   map_draw(cam_x / TILE_SIZE, cam_y / TILE_SIZE, (cam_x / TILE_SIZE) * TILE_SIZE, (cam_y / TILE_SIZE) * TILE_SIZE, 41, 25)
 
   local anim:int = (frame_count() / 12) mod 2
+  pal(3)
   for local b:t_beetle = eachin beetles
     local f:int = 0
     if b.dx < 0 then f = FLIP_X endif
     sprite(SPR_BEETLE + anim, b.x - 1, b.y - 1, 1, 1, f)
   next
+  pal(2)
   if hurt = 0 or (hurt / 4) mod 2 = 0
     local frame:int = 0
     if btn(BTN_LEFT) or btn(BTN_RIGHT) or btn(BTN_UP) or btn(BTN_DOWN) then frame = anim endif
@@ -125,15 +132,17 @@ function draw_world()
 endfunction
 
 function draw_hud()
-  rect_fill(0, 0, SCREEN_W, 12, COL_BLACK)
+  pal(1)
+  rect_fill(0, 0, SCREEN_W, 12, SHADE_0)
   sprite(T_SEED, 2, 1)
-  text("seeds " + str(seeds_total - seeds_left) + " / " + str(seeds_total), 15, 1, COL_WHITE)
+  pal(0)
+  text("seeds " + str(seeds_total - seeds_left) + " / " + str(seeds_total), 15, 1, SHADE_3)
   local secs$ = str(frames / 60)
-  text("time " + secs$, SCREEN_W - 4 - text_width("time " + secs$), 1, COL_WHITE)
+  text("time " + secs$, SCREEN_W - 4 - text_width("time " + secs$), 1, SHADE_3)
   if won
     local msg$ = "the garden is full of seedlings!  Z to play again"
-    rect_fill(0, SCREEN_H / 2 - 10, SCREEN_W, 20, COL_BLACK)
-    text(msg$, (SCREEN_W - text_width(msg$)) / 2, SCREEN_H / 2 - 5, COL_WHITE)
+    rect_fill(0, SCREEN_H / 2 - 10, SCREEN_W, 20, SHADE_0)
+    text(msg$, (SCREEN_W - text_width(msg$)) / 2, SCREEN_H / 2 - 5, SHADE_3)
   endif
 endfunction
 

@@ -3,7 +3,11 @@
  * Hardware (v1):
  *   screen   400 x 240 pixels, one byte per pixel
  *   colors  64 fixed colors, 6-bit RGB (2 bits each of red, green, blue)
- *   tiles    a tileset is a 400 x 240 sheet: 960 tiles of 10 x 10 pixels, 40 per row
+ *   palettes a palette file holds 16 palettes of 4 of those colors; pal(p) picks one
+ *   shades   drawing is in shades 0-255: 0, 85, 170, 255 are a palette's 4 colors,
+ *            the shades between are dithered from the two colors either side
+ *   tiles    a tileset is a 400 x 240 sheet: 960 tiles of 10 x 10 pixels, 40 per row,
+ *            each pixel a shade or transparent (tilesets are monochrome)
  *   maps     1-10 screens (40 x 24 cells) each way, one tile number per cell
  *   slots    10 slots each for tilesets, maps, sound banks and songs (load_*, swap_*)
  *   dots     at most dot_limit() pixels drawn per frame (default 100,000)
@@ -48,7 +52,13 @@ const char *ge_version(void);      /* version.c: the compile date, YYYY-MM-DD */
 #define FONT_MAX 20
 #define TEXT_COLS (SCREEN_W / FONT_W)
 #define TEXT_ROWS (SCREEN_H / FONT_H)
-#define CLEAR 0xFF            /* transparent tile pixel */
+#define NSHADES 256           /* a shade is 0-255 */
+#define SHADE_MAX (NSHADES - 1)
+#define CLEAR 0x100           /* transparent tile pixel (the others are shades 0-255) */
+#define NPALS 16              /* a palette file: 16 palettes ... */
+#define PAL_COLORS 4          /* ... of 4 colors each: shades 0, 85, 170 and 255 */
+#define PAL_STEP (SHADE_MAX / (PAL_COLORS - 1))   /* 85: the shades that are a palette's own colors */
+#define DITHER 10             /* the dither pattern repeats every 10 x 10 pixels, like a tile */
 #define FPS 60
 
 /* the pad: a d-pad, three buttons A B C, and Start */
@@ -113,12 +123,15 @@ typedef struct { uint8_t kind, value; } OrderEntry; /* play pattern `value` / ju
  *   sfx/NAME.g64     waves + sfx    load_sfx / swap_sfx
  *   music/NAME.g64   a song         load_music / swap_music
  *   fonts/NAME.g64   a font         load_font / swap_font
+ *   palettes/NAME.g64 16 palettes  load_palette / swap_palette
  * Slot 0 starts out holding the file with the default name (tileset, map,
  * sfx, music, font) when the cart has one, and an empty one when it doesn't
  * (for a font: the built-in one). */
-enum { RES_TILES, RES_MAP, RES_SFX, RES_MUSIC, RES_FONT, NRES };
+enum { RES_TILES, RES_MAP, RES_SFX, RES_MUSIC, RES_FONT, RES_PAL, NRES };
 
-typedef struct { uint8_t t[NTILES][TILE * TILE]; } Tileset;   /* palette index, or CLEAR */
+typedef uint16_t TilePx;                                      /* a shade 0-255, or CLEAR */
+typedef struct { TilePx t[NTILES][TILE * TILE]; } Tileset;
+typedef struct { uint8_t c[NPALS][PAL_COLORS]; } Palette;     /* each a color 0-63, darkest first by habit */
 typedef struct { int w, h; uint16_t *cells; } TileMap;        /* w, h in cells; MAP_EMPTY = no tile */
 typedef struct {
     uint8_t waves[NWAVES][WAVE_LEN];      /* samples 0-15 (7.5 is silence) */
@@ -142,9 +155,9 @@ typedef struct {
 } Doc;
 #define MAX_DOCS 64
 
-extern const char *const res_dir[NRES];      /* "tiles", "maps", "sfx", "music", "fonts" */
+extern const char *const res_dir[NRES];      /* "tiles", "maps", "sfx", "music", "fonts", "palettes" */
 extern const char *const res_ext[NRES];      /* ".g64" for every kind */
-extern const char *const res_default[NRES];  /* "tile-0", "map-0", "sfx-0", "mus-0", "font-0" */
+extern const char *const res_default[NRES];  /* "tile-0", "map-0", "sfx-0", "mus-0", "font-0", "pal-0" */
 extern const char *const res_old_default[NRES];  /* "tileset", "map", "sfx", "music", "font": older carts' */
 extern const char *const res_word[NRES];     /* "tileset", "map", "sound", "music", "font": for messages */
 
@@ -156,6 +169,8 @@ extern TileMap *cur_map;
 extern SoundBank *cur_snd;
 extern Song *cur_song;
 extern Font *cur_font;                       /* what a cart's text() draws with (the shell and editors use sys_font) */
+extern Palette *cur_pal;                     /* what shades are drawn in (NULL: default_palette) */
+extern const Palette default_palette;        /* a new cart's palettes, and what an empty palette slot shows */
 
 /* ---- the loaded cartridge ---- */
 typedef struct {
@@ -180,26 +195,22 @@ extern Cart cart;
 
 /* ---- video.c: framebuffer and drawing ---- */
 extern uint8_t fb[SCREEN_H][SCREEN_W];
-extern const uint32_t palette[NCOLORS];   /* 0xRRGGBB */
-/* A pixel of fb is a color (bits 0-5) and the screen palette it was drawn in
- * (bits 6-7). screen_map turns that byte into the color shown: identity until
- * a cart calls screen_pal(). Everything that shows fb (the window, post-
- * processing, screenshots) goes through it. */
-#define NSCREEN_PALS 4
-extern uint8_t screen_map[256];
-void screen_pal_reset(void);         /* every screen palette shows each color as itself */
-void screen_pal_bake(void);          /* write what is shown into fb, then reset: the picture stays as it looks */
+extern const uint32_t palette[NCOLORS];   /* 0xRRGGBB: a pixel of fb is one of these 64 colors */
+int color_shade(int c);              /* how bright color c is, as a shade 0-255 (old colored tiles become these) */
+int shade_ink(int s, int dx, int dy);   /* the color shade s comes out as in palette ds.pal, at dither position dx, dy */
+const uint8_t *pal_colors(int p);    /* palette p's 4 colors, from cur_pal (or the default palettes) */
+extern int edit_pal;                 /* the palette the editors show tiles in (the palette editor's choice) */
 
 typedef struct {
     int cam_x, cam_y;
     int clip_x0, clip_y0, clip_x1, clip_y1;   /* clip_x1/y1 exclusive */
-    uint8_t pen;
-    uint8_t pal[NCOLORS];        /* drawing color c puts pal[c] on screen (pal(a, b)) */
+    uint8_t pen;                 /* a shade, or for the editors' own drawing a color 0-63 */
+    bool shades;                 /* colors are shades in palette `pal` (a cart); false: colors 0-63 (the editors) */
+    uint8_t pal;                 /* pal(): the palette shades and tiles are drawn in, 0-15 */
     bool count_dots;             /* a cart is drawing: pixels count against the dot limit */
     const Font *font;            /* what draw_char uses; NULL = sys_font */
     int16_t depth;               /* set_depth(): lower is nearer; a pixel is drawn if depth <= zbuf there */
     uint8_t blend;               /* set_blend(): BLEND_NORMAL ... */
-    uint8_t spal;                /* set_screen_pal(): the screen palette drawn in, already << 6 */
 } DrawState;
 
 /* blend modes: how a drawn color combines with the one already on screen,
@@ -445,7 +456,7 @@ char *save_load(const char *key);                          /* malloc'd, NULL if 
 const char *save_store(const char *key, const char *value);   /* "" removes; returns an error or NULL */
 
 /* ---- shell.c ---- */
-enum { MODE_SHELL, MODE_EDITOR, MODE_TILES, MODE_MAP, MODE_SOUND, MODE_MUSIC, MODE_FONT, MODE_SETTINGS, MODE_BROWSE, MODE_HELP };
+enum { MODE_SHELL, MODE_EDITOR, MODE_TILES, MODE_MAP, MODE_SOUND, MODE_MUSIC, MODE_FONT, MODE_PALETTE, MODE_SETTINGS, MODE_BROWSE, MODE_HELP };
 extern int ui_mode;
 void shell_init(void);
 void shell_print(const char *s, int color);
@@ -458,9 +469,9 @@ extern bool shell_quit;
 bool ui_global_key(const KeyEvent *ev);   /* F1 help, F9 tree, F10 settings: true if used */
 void ui_tree_button(void);                /* the file tree's toggle, at the view's top left */
 int ui_draw_tabs(void);                   /* the editors' top bar; returns the x after the tabs */
-#define UI_NICONS 12                      /* the top bar's icons, from media/mono-1.png: shell code tiles map sound music font, save, save all, run, then: */
-#define UI_ICON_MORE 10                   /* cut-off bar text's mark (ui_bar_text) */
-#define UI_ICON_TREE 11                   /* the file tree's button (ui_tree_button) */
+#define UI_NICONS 13                      /* the top bar's icons, from media/mono-1.png: shell code tiles map sound music font palette, save, save all, run, then: */
+#define UI_ICON_MORE 11                   /* cut-off bar text's mark (ui_bar_text) */
+#define UI_ICON_TREE 12                   /* the file tree's button (ui_tree_button) */
 extern const char *const ui_icons[UI_NICONS][10];   /* code_fonts.c; '.' clear '+' button '#' picture 'o' shadow */
 #define STATUS_CLOSE_W (FONT_W + 4)       /* the status message's close button, at the bar's right end */
 bool ui_status_close(int y);              /* draws it on the bar at y; true if clicked */
@@ -482,6 +493,7 @@ void map_doc_changed(void);
 void sound_doc_changed(void);
 void music_doc_changed(void);
 void font_doc_changed(void);
+void palette_doc_changed(void);
 
 /* ---- tiles_editor.c, map_editor.c ---- */
 void tiles_frame(void);
@@ -491,13 +503,14 @@ bool tiles_import(const char *path, const char *name, char *msg, int msglen);   
 /* ---- png.c: reading PNGs ---- */
 uint8_t *png_read_rgba(const char *path, int *w, int *h, char *err, int errlen);   /* malloc'd w*h*4 RGBA, NULL on error */
 uint8_t *png_decode_rgba(const uint8_t *png, size_t n, const char *name, int *w, int *h, char *err, int errlen);   /* the same, from bytes in memory */
-int png_color(const uint8_t *rgba, bool *exact);   /* the palette color nearest an RGBA pixel; CLEAR if it's mostly see-through */
+int png_shade(const uint8_t *rgba, bool *exact);   /* an RGBA pixel's brightness as a shade 0-255 (exact: it was grey); CLEAR if it's mostly see-through */
 bool png_to_tileset(const char *path, Tileset *ts, char *msg, int msglen);  /* msg: what came in, or the error */
 bool png_write_rgba(const char *path, int w, int h, const uint8_t *rgba);   /* platform.c */
 void map_frame(void);
 void sound_frame(void);
 void music_frame(void);
 void font_frame(void);                    /* font_editor.c */
+void palette_frame(void);                 /* palette_editor.c */
 void browse_frame(void);
 void browse_open(void);
 
