@@ -90,6 +90,9 @@ static void cmd_help(void) {
         {"F9", "in an editor: show or hide the cart's files"},
         {"SAVE [name]", "save everything (an untitled cart is saved as untitled)"},
         {"BROWSE", "pick a cart from a list"},
+#ifndef __EMSCRIPTEN__
+        {"BBS [address]", "call a BBS: boards, and carts to get and share"},
+#endif
         {"EXPORT [file]", "zip the cart: carts/<name>.zip, or file"},
         {"EXPORT target", "make a standalone game: LINUX PI WINDOWS WEB ALL"},
         {"EXPORT FONT [file]", "the cart's font as a picture: carts/<name>-<font>.png"},
@@ -640,6 +643,8 @@ void shell_exec(const char *raw) {
             else if (!archive_unpack(arc, name, dir, sizeof dir, err, sizeof err)) shell_print(err, COL_RED);
             else { printf_line(COL_GREEN, "unpacked %s", dir); do_load(dir); }
         }
+    } else if (!strcasecmp(cmd, "bbs")) {
+        bbs_open(arg);
     } else if (!strcasecmp(cmd, "browse") || !strcasecmp(cmd, "carts")) {
         browse_open();
     } else if (!strcasecmp(cmd, "edit")) {

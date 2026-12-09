@@ -443,6 +443,7 @@ bool archive_name(const char *file);                    /* ends in .zip, .tar.gz
 bool archive_find(const char *name, char *out, size_t n);   /* "rocket" or "rocket.zip" -> the archive in the carts folder */
 void archive_cart_name(const char *file, char *out, size_t n);  /* "Rocket (1).zip" -> "Rocket" */
 bool archive_stub(const char *file, CartStub *st);      /* its header.txt, from the cache when the archive is unchanged */
+bool archive_read_stub(const char *file, CartStub *st); /* the same, always read from the file (the BBS server checks uploads) */
 uint8_t *archive_member(const char *file, const char *name, size_t *len, char *err, int errlen);  /* one file of it, malloc'd */
 bool archive_unpack(const char *file, const char *name, char *out_dir, int outlen, char *err, int errlen);
 bool cart_bundled_name(const char *rel);                /* "main.gb", "tiles/x.g64": one of a cart's own files */
@@ -470,7 +471,7 @@ char *save_load(const char *key);                          /* malloc'd, NULL if 
 const char *save_store(const char *key, const char *value);   /* "" removes; returns an error or NULL */
 
 /* ---- shell.c ---- */
-enum { MODE_SHELL, MODE_EDITOR, MODE_TILES, MODE_MAP, MODE_SOUND, MODE_MUSIC, MODE_FONT, MODE_PALETTE, MODE_SETTINGS, MODE_BROWSE, MODE_HELP, MODE_HEADER };
+enum { MODE_SHELL, MODE_EDITOR, MODE_TILES, MODE_MAP, MODE_SOUND, MODE_MUSIC, MODE_FONT, MODE_PALETTE, MODE_SETTINGS, MODE_BROWSE, MODE_HELP, MODE_HEADER, MODE_BBS };
 extern int ui_mode;
 void shell_init(void);
 void shell_print(const char *s, int color);
@@ -527,6 +528,8 @@ void font_frame(void);                    /* font_editor.c */
 void palette_frame(void);                 /* palette_editor.c */
 void browse_frame(void);
 void browse_open(void);
+void bbs_open(const char *arg);           /* bbs.c: BBS [address[:port]]: call a BBS */
+void bbs_frame(void);
 
 /* ---- editor.c ---- */
 bool editor_open(void);          /* the editor shows a file of the cart (main.gb at first) */
@@ -607,6 +610,8 @@ typedef struct {
     int fx_scanlines;                       /* 0-100: 100 makes every scanline gap black (not at 1x) */
     int fx_burn;                            /* 0-FX_BURN_MAX: how slowly lit pixels fade out */
     int fx_bleed;                           /* 0-100: how far each color smears to the right */
+    char bbs_handle[17];                    /* the name the BBS shows on your posts and uploads */
+    char bbs_address[128];                  /* the BBS last called: BBS alone calls it again */
 } Settings;
 #define FX_BURN_MAX 80
 enum { INDENT_SMART, INDENT_AUTO, INDENT_NONE, NINDENTS };

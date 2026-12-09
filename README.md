@@ -119,6 +119,7 @@ For the code editor, GooberBASIC also exports two read-only lookups: `lex_is_key
 | `NEW [name]` | make a cart folder with a starter `main.gb` and open it in the editor. Without a name: a fresh untitled cart |
 | `SAVE [name]` | save everything being edited: code, tiles, map, sound, palettes. On an untitled cart, `SAVE mygame` makes `carts/mygame`, and `SAVE` alone makes `carts/untitled` (asking first if that name is taken) |
 | `BROWSE` | pick a cart from a list: Up/Down, PgUp/PgDn, Home/End or the mouse (the wheel scrolls), Enter (or a second click) runs, L loads |
+| `BBS [address]` | call a [BBS](#the-bbs): read and post on its boards, get carts others put up, upload yours. `BBS` alone calls the last one again. Not in the browser |
 | `EXPORT [file]` | zip the loaded cart folder: `carts/<name>.zip`, or `file` (`.zip` is added; `file.tar.gz` writes a gzipped tar). SAVE first. See [Sharing carts](#sharing-carts) |
 | `EXPORT FONT [file]` | the cart's font, as the font editor has it (unsaved changes too), as a picture: `carts/<cart>-<font>.png`, or `file` (`.png` is added). Its 70 glyphs, 16 to a row in the editor's order, white on transparent, one pixel each |
 | `EXPORT target [folder]` | make a standalone game: `LINUX`, `WINDOWS`, `WEB` or `ALL` (several may be given). Written to `exports/<name>/` unless a folder is given. See [Exporting games](#exporting-games) |
@@ -796,6 +797,47 @@ A cart is shared as one `.zip`. `EXPORT` zips the loaded cart folder, as compres
 - **The stub cache:** `DIR` and `BROWSE` show a zip's title, version and author without unpacking it. They read its `header.txt` once and keep it in `cartcache.txt`, beside the save-data folder (or `$GOOBERENGINE_CACHE`). The entry is used while the zip's size and time stay the same, and read again when they change. A zip whose folder is unpacked is listed by its folder only.
 - **`.gbcart`**, the old one-file text bundle, is gone. To bring one over, unpack it with an older GooberEngine and `EXPORT` it again. `.7z` isn't read yet.
 
+## The BBS
+
+A BBS is a place on the network to share carts and talk about them. Somebody runs one, and anyone who can reach that machine calls it from the shell with `BBS address` (`BBS 192.168.1.20`, or `BBS bbs.example.org:7000` for a port other than 6464). `BBS` alone calls the last one again.
+
+The first time, it asks for your **handle**: the name others see on your posts and uploads (letters, digits, `-` and `_`, up to 16). It and the last address are kept in `settings.txt`. **A handle isn't a password:** anyone can call themselves anything. Owning an upload only means using the same handle, so a BBS is for people who trust each other a little, like a club or a class.
+
+| Screen | Keys |
+|---|---|
+| home | the BBS's welcome, its boards, and **files**. Enter (or a second click) opens one, F goes to files, H changes your handle, Esc hangs up |
+| a board | its posts, newest first. Enter reads one, N writes a new one, Esc goes back |
+| a post | Up/Down/PgUp/PgDn (or the wheel) scroll, R replies, Esc goes back |
+| writing | a subject and the text (up to 4,000 characters). Tab moves between them, Ctrl+S (or Ctrl+Enter) posts, Esc twice throws it away |
+| files | the carts people uploaded. **Enter** gets one, hangs up and loads it. **D** only gets it, and you stay. **U** uploads the loaded cart, after asking |
+
+- **Getting a cart** unpacks it into the carts folder (the one `CD` is in), the same way `IMPORT` does: only a cart's own files are written. If you already have a cart with that name, the new one goes beside it as `rocket-2` (`rocket-3` …), so getting a newer version never overwrites your copy.
+- **Uploading** sends the cart as it is on disk, as `EXPORT` zips it, under its folder's name. SAVE first. Uploading the same name again replaces your earlier upload: that's how you put up a new version, and its download count carries over. A name someone else uploaded is refused, so rename your folder (`SAVE` under a new name) to upload a cart of your own called that.
+- F1 and F10 work as everywhere. The call stays up while the manual or the settings are open.
+
+### Running a BBS
+
+```bash
+./gooberengine --bbs-server ~/my-bbs
+```
+
+That's the whole server: no window, one process, and it answers until you stop it (Ctrl+C). It logs every call, post, upload and download on stdout. A second argument picks the port (6464 by default). Callers on your network use this machine's local address; for callers over the internet, forward the port on your router.
+
+The first run fills the folder with a starting setup. Everything is a plain text file, so you run the BBS with a text editor, even while it's running:
+
+| File | What |
+|---|---|
+| `bbs.txt` | `name = ...` (shown at the top), `motd = ...` (the welcome: one line each, repeat it for more), `max_upload_kb = 4096` (the biggest zipped cart it takes). Read again each time someone calls |
+| `boards/NAME/` | a board. It starts with `general`, `help` and `showcase`. Make a folder to add a board, delete one to remove it |
+| `boards/NAME/about.txt` | the board's one-line description |
+| `boards/NAME/000001.txt` | a post: `author =`, `time =` and `subject =` lines, a blank line, then the text. Delete the file to take a post down |
+| `files/NAME.zip` | an uploaded cart. Drop a cart's zip here to offer it yourself |
+| `files/NAME.txt` | who uploaded it and when, its title, author and version, and how many times it has been got. Delete both files to take a cart down |
+
+Limits: 64 callers at once, a caller is hung up on after 10 minutes of silence, and uploads must be real carts (a zip with a `main.gb`). Everything is checked on the way in, and text is cut down to printable characters.
+
+**The protocol** is lines of text over TCP, so you can talk to a server by hand with `nc localhost 6464`: send `HELLO 1 yourname`, then `BOARDS`, `LIST general`, `FILES` and so on. Each reply is `OK <length>` followed by that many bytes, or `ERR <why>`. [src/bbs.h](src/bbs.h) lists every request.
+
 ## GooberEngine in the browser
 
 `make web` builds the whole engine (shell, editors and all) with Emscripten into `build/web`. It doesn't serve it: the files work from any static web server, for instance `python3 -m http.server 8000 --bind 127.0.0.1 -d build/web`. `make web` zips `runtimes/` into `runtimes.zip` beside them, so `EXPORT` works in the browser too.
@@ -953,6 +995,9 @@ GooberEngine finds the runtimes in `$GOOBERENGINE_RUNTIMES`, then in `runtimes/`
 | `src/archive.c` | zipped carts: `EXPORT`, `.zip` / `.tar.gz` / `.tar` reading and writing, unpacking on LOAD, the stub cache |
 | `src/zlib.c` | deflate and gzip, both ways, without a library |
 | `src/browser.c` | the `BROWSE` cart picker |
+| `src/bbs.h` | the BBS protocol, and sockets that work the same on Linux and Windows |
+| `src/bbs.c` | `BBS`: calling a BBS, its boards and files, on screen |
+| `src/bbs_server.c` | `--bbs-server`: the BBS itself, keeping everything as plain files |
 | `src/export.c` | game export (packing carts into runtimes, the .zip writer) and the player's start-up |
 | `src/version.c` | the version: the date the engine was compiled |
 | `src/web.c` | the browser build's downloads, uploads and dropped files |

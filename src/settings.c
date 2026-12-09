@@ -24,6 +24,8 @@
  *   fx_scanlines = 0-100   100 makes the gaps between lines black (not at 1x)
  *   fx_burn = 0-80         screen burn: lit pixels fade out instead of snapping off
  *   fx_bleed = 0-100       colors smear to the right, like a composite signal
+ *   bbs_handle = name      who you are on a BBS
+ *   bbs_address = host[:port]   the BBS last called (BBS alone calls it again)
  * Lines it doesn't know are kept when it's written. An exported game doesn't
  * read it: its player's settings belong to whoever plays it. */
 #include "engine.h"
@@ -51,7 +53,8 @@ const Font *code_font(void) {
 const Font *ui_font(void) { return settings.ui_font == UI_FONT_BOLD ? &code_font_large : &sys_font; }
 
 static const char *const keys[] = {"theme", "volume", "music_volume", "sfx_volume", "fullscreen", "scale", "indent", "tile_right", "code_font", "ui_font",
-                                   "fx_crt", "fx_tint", "fx_saturation", "fx_scanlines", "fx_burn", "fx_bleed"};
+                                   "fx_crt", "fx_tint", "fx_saturation", "fx_scanlines", "fx_burn", "fx_bleed",
+                                   "bbs_handle", "bbs_address"};
 #define NKEYS (int)(sizeof keys / sizeof keys[0])
 
 static void settings_path(char *out, size_t n) {
@@ -121,6 +124,8 @@ void settings_load(void) {
         else if (!strcasecmp(k, "fx_scanlines")) settings.fx_scanlines = clampi(n, 0, 100);
         else if (!strcasecmp(k, "fx_burn")) settings.fx_burn = clampi(n, 0, FX_BURN_MAX);
         else if (!strcasecmp(k, "fx_bleed")) settings.fx_bleed = clampi(n, 0, 100);
+        else if (!strcasecmp(k, "bbs_handle")) snprintf(settings.bbs_handle, sizeof settings.bbs_handle, "%s", v);
+        else if (!strcasecmp(k, "bbs_address")) snprintf(settings.bbs_address, sizeof settings.bbs_address, "%s", v);
     }
     if (f) fclose(f);
     apply_volume();
@@ -155,6 +160,8 @@ bool settings_save(char *err, int errlen) {
             tile_right_names[settings.tile_right], code_font_names[settings.code_font], ui_font_names[settings.ui_font]);
     fprintf(out, "fx_crt = %d\nfx_tint = %d\nfx_saturation = %d\nfx_scanlines = %d\nfx_burn = %d\nfx_bleed = %d\n",
             settings.fx_crt, settings.fx_tint, settings.fx_saturation, settings.fx_scanlines, settings.fx_burn, settings.fx_bleed);
+    if (settings.bbs_handle[0]) fprintf(out, "bbs_handle = %s\n", settings.bbs_handle);
+    if (settings.bbs_address[0]) fprintf(out, "bbs_address = %s\n", settings.bbs_address);
     if (fclose(out) != 0 || rename(tmp, path) != 0) { snprintf(err, (size_t)errlen, "could not write %s", path); return false; }
     return true;
 }

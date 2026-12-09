@@ -381,6 +381,21 @@ static void cache_save(void) {
     else remove(tmp);
 }
 
+/* the archive's header.txt, read now (no cache): ok if it holds a cart at all */
+bool archive_read_stub(const char *file, CartStub *st) {
+    memset(st, 0, sizeof *st);
+    Members ms = {0};
+    char err[512], prefix[256];
+    if (read_archive(file, &ms, err, sizeof err) && cart_prefix(&ms, prefix, sizeof prefix)) {
+        st->ok = true;
+        const Member *m = member(&ms, prefix, "header.txt");
+        if (!m) m = member(&ms, prefix, "cart.txt");             /* an older cart's name for it */
+        if (m) parse_stub((const char *)m->data, m->len, st);
+    }
+    members_free(&ms);
+    return st->ok;
+}
+
 bool archive_stub(const char *file, CartStub *st) {
     memset(st, 0, sizeof *st);
     char abs[PATH_MAX];
@@ -394,16 +409,7 @@ bool archive_stub(const char *file, CartStub *st) {
             return st->ok;
         }
     /* not cached, or the archive changed: read it */
-    memset(st, 0, sizeof *st);
-    Members ms = {0};
-    char err[512], prefix[256];
-    if (read_archive(abs, &ms, err, sizeof err) && cart_prefix(&ms, prefix, sizeof prefix)) {
-        st->ok = true;
-        const Member *m = member(&ms, prefix, "header.txt");
-        if (!m) m = member(&ms, prefix, "cart.txt");             /* an older cart's name for it */
-        if (m) parse_stub((const char *)m->data, m->len, st);
-    }
-    members_free(&ms);
+    archive_read_stub(abs, st);
     CacheLine *c = NULL;
     for (int i = 0; i < ncache && !c; i++) if (!strcmp(cache[i].path, abs)) c = &cache[i];
     if (!c) {

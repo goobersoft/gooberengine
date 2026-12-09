@@ -218,7 +218,7 @@ edit "help: back from the first place leaves" '{ctrl+end}{enter}cls{f1}{click:10
 edit "help: follow a link"    '{ctrl+end}{enter}cls{f1}{tab}{enter}'; said "help: follow a link" '[help] clip'
 edit "help: back"             '{ctrl+end}{enter}cls{f1}{tab}{enter}{alt+left}{alt+left}y{ctrl+s}'; has "help: back" 'clsy'
 edit "help: search"           '{ctrl+end}{enter}{f1}circle_f{enter}'; said "help: search" '[help] circle, circle_fill'
-out=$($GE --headless --frames 30 --type '{f1}' 2>&1);     said "help: F1 in the shell is the index" '[help] Index: 385 names'
+out=$($GE --headless --frames 30 --type '{f1}' 2>&1);     said "help: F1 in the shell is the index" '[help] Index: 387 names'
 out=$($GE --headless --frames 30 --type 'load{f1}' 2>&1); said "help: F1 in the shell narrows to the command" 'first LOAD (shell)'
 out=$($GE --headless --frames 30 --type 'load{f1}{enter}' 2>&1); said "help: F1 in the shell, Enter" '[help] LOAD'
 out=$($GE --headless --frames 30 --type '{f1}{esc}cls{enter}help{enter}' 2>&1); said "help: Esc from the index, back to the prompt" 'RUN [name]'
@@ -862,6 +862,38 @@ ut 'load keepme{enter}edit{enter}{ctrl+end}{enter}print(6){esc}quit{enter}y'
 grep -qxF 'print(6)' "$UT/keepme/main.gb" && ok || bad "QUIT, Y: main.gb lacks the edit" "$out$(cat "$UT/keepme/main.gb" 2>&1)"
 ut 'edit{enter}x{esc}quit{enter}y';                    said "untitled QUIT, Y" 'not saved: still here'
 ls "${TMPDIR:-/tmp}"/gooberengine-untitled-* >/dev/null 2>&1 && bad "the untitled cart's scratch folder is left behind" || ok
+
+# the BBS: a server in build/bbs, and engines calling it with their own settings and carts folders
+BBSD=$PWD/build/bbs BC=$PWD/build/bbs-carts BBSPORT=6498
+rm -rf "$BBSD" "$BC" && mkdir -p "$BC" && cp -r carts/hello "$BC/"
+$GE --bbs-server "$BBSD" $BBSPORT > build/bbs_server.out 2>&1 &
+bbs_pid=$!
+sleep 0.3
+W='{wait}{wait}{wait}{wait}{wait}'
+bbs() {  # bbs <settings file> <script> [--exec ...]: one call, output in $out
+    s=$1 k=$2; shift 2
+    out=$(GOOBERENGINE_SETTINGS=$PWD/build/$s GOOBERENGINE_CARTS=$BC $GE --headless --frames 120 "$@" --exec "bbs 127.0.0.1:$BBSPORT" --type "$k" 2>&1)
+}
+rm -f build/bbs-a.txt build/bbs-b.txt
+[ -f "$BBSD/bbs.txt" ] && [ -d "$BBSD/boards/general" ] && ok || bad "bbs server: no starting folder" "$(cat build/bbs_server.out)"
+bbs bbs-a.txt "alice{enter}$W";                           said "bbs: handle, then connected" "[bbs] connected to gooberengine bbs as alice"
+grep -qxF 'bbs_handle = alice' build/bbs-a.txt && ok || bad "bbs: handle not kept" "$(cat build/bbs-a.txt)"
+bbs bbs-a.txt "$W{enter}${W}nhello{tab}first post{ctrl+s}$W"; said "bbs: post" "[bbs] posted on general"
+grep -qF 'subject = hello' "$BBSD/boards/general/000001.txt" && ok || bad "bbs: post not on disk"
+bbs bbs-a.txt "$W{enter}${W}n{ctrl+s}$W";                 said "bbs: empty post refused" "a post needs a subject"
+bbs bbs-a.txt "${W}f${W}uy$W" --exec "load hello";        said "bbs: upload" "[bbs] uploaded hello"
+[ -f "$BBSD/files/hello.zip" ] && grep -qxF 'uploader = alice' "$BBSD/files/hello.txt" && ok || bad "bbs: upload not on disk"
+bbs bbs-a.txt "${W}f${W}u$W";                             said "bbs: untitled upload refused" "untitled cart: SAVE name first"
+printf 'bbs_handle = bob\n' > build/bbs-b.txt
+bbs bbs-b.txt "${W}f${W}uy$W" --exec "load hello";        said "bbs: someone else's name refused" "'hello' is alice's"
+bbs bbs-b.txt "${W}f${W}d$W";                             said "bbs: get beside your copy" "in the carts folder as hello-2"
+[ -f "$BC/hello-2/main.gb" ] && ok || bad "bbs: hello-2 not unpacked"
+bbs bbs-b.txt "${W}f${W}{enter}$W";                       said "bbs: get and load" "loaded Hello, Goober"
+grep -qxF 'downloads = 2' "$BBSD/files/hello.txt" && ok || bad "bbs: downloads not counted" "$(cat "$BBSD/files/hello.txt")"
+out=$(GOOBERENGINE_SETTINGS=$PWD/build/bbs-none.txt $GE --headless --frames 5 --exec bbs 2>&1); said "bbs: no address" "usage: BBS address"
+out=$(GOOBERENGINE_SETTINGS=$PWD/build/bbs-a.txt $GE --headless --frames 30 --exec "bbs 127.0.0.1:1" 2>&1); said "bbs: nobody there" "did not answer"
+kill $bbs_pid 2>/dev/null; wait $bbs_pid 2>/dev/null
+grep -qF 'alice uploaded hello' build/bbs_server.out && ok || bad "bbs server: no log" "$(cat build/bbs_server.out)"
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

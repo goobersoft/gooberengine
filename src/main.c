@@ -1,5 +1,6 @@
 /* gooberengine - boots the console into its shell, optionally running a cart. */
 #include "engine.h"
+#include "bbs.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,6 +22,9 @@ static void usage(void) {
             "  --export targets cart [folder]\n"
             "                  make a standalone game, no window: targets are linux, windows,\n"
             "                  web or all (comma separated); folder defaults to exports/<cart>\n"
+            "  --bbs-server folder [port]\n"
+            "                  run a BBS (no window): callers share carts and post on its boards;\n"
+            "                  its files are kept in folder, port defaults to 6464\n"
             "  --help-check    check the manual (F1): every keyword and command has a page\n"
             "  --version\n",
             ge_version());
@@ -55,6 +59,11 @@ int main(int argc, char **argv) {
         if (!strcmp(a, "--check") && more) return cart_check(argv[++i]);
         else if (!strcmp(a, "--export") && i + 2 < argc)
             return cli_export(argv[i + 1], argv[i + 2], i + 3 < argc && argv[i + 3][0] != '-' ? argv[i + 3] : NULL);
+        else if (!strcmp(a, "--bbs-server") && more) {
+            int port = i + 2 < argc && argv[i + 2][0] != '-' ? atoi(argv[i + 2]) : BBS_PORT;
+            if (port < 1 || port > 65535) { fprintf(stderr, "the port is 1-65535\n"); return 2; }
+            return bbs_server_main(argv[i + 1], port);
+        }
         else if (!strcmp(a, "--exec") && more && nexec < 16) execs[nexec++] = argv[++i];
         else if (!strcmp(a, "--scale") && more) { opt.scale = atoi(argv[++i]); scale_given = true; }
         else if (!strcmp(a, "--frames") && more) opt.max_frames = atoi(argv[++i]);
@@ -98,6 +107,7 @@ int main(int argc, char **argv) {
         if (ui_mode == MODE_EDITOR || ui_mode == MODE_TILES || ui_mode == MODE_MAP || ui_mode == MODE_SOUND || ui_mode == MODE_MUSIC || ui_mode == MODE_FONT || ui_mode == MODE_PALETTE || ui_mode == MODE_SETTINGS || ui_mode == MODE_HEADER)
             ui_editor_frame();
         else if (ui_mode == MODE_BROWSE) browse_frame();
+        else if (ui_mode == MODE_BBS) bbs_frame();
         else if (ui_mode == MODE_HELP) help_frame();
         else shell_frame();
         platform_frame();

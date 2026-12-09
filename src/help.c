@@ -501,6 +501,7 @@ void help_open_context(void) {
         case MODE_SETTINGS: page = "settings"; break;
         case MODE_HEADER: page = ":header"; break;
         case MODE_BROWSE: page = ":browse"; break;
+        case MODE_BBS: page = ":bbs"; break;
         default: break;
     }
     show_page(find_page(page), true);

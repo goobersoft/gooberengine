@@ -179,6 +179,21 @@ Goes into a folder of carts inside the carts folder, such as `CD examples`. `CD 
     BROWSE
 Shows the carts here as a list. Up/Down, PgUp/PgDn, Home/End or the mouse pick one (the wheel scrolls). Enter, or a second click, runs it, and L loads it. Esc goes back.
 
+@ :bbs bbs | BBS
+    BBS [address[:port]]
+Calls a BBS: a place on the network where people share carts and talk about them. `BBS` alone calls the last one again. The first time, you pick a handle: the name others see on your posts and uploads. It isn't a password, as anyone can pick any handle.
+
+# Keys
+- home: Enter opens a board or `files`, F goes to files, H changes your handle, Esc hangs up
+- a board: Enter reads a post, N writes one, Esc goes back
+- a post: Up/Down scroll, R replies
+- writing: Tab moves between the subject and the text, Ctrl+S posts, Esc twice throws it away
+- files: Enter gets a cart and loads it, D only gets it, U uploads the loaded cart (SAVE first)
+
+A cart you get goes into the carts folder like {:import|IMPORT}. If you have one with that name already, it goes beside it as `name-2`. Uploading a name again replaces your own earlier upload, but not someone else's.
+
+To run a BBS, start `gooberengine --bbs-server folder` on a machine others can reach. Its boards, posts and carts are plain files in that folder (see the README). Networking isn't there in the browser.
+
 @ :theme | THEME
     THEME [name]
 The colors of the shell, the editors and the file tree: `blue` (the default), `green`, `orange` or `grey`. It is remembered for next time. `THEME` alone shows the one in use. Carts, tiles and the code editor's syntax colors look the same in every theme. The {settings} screen changes it too.
