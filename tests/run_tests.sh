@@ -130,10 +130,11 @@ hasnt() { [ -f "$TC/t/main.gb" ] || { bad "$1: no main.gb"; return; }; grep -qF 
 said() { printf '%s' "$out" | grep -qF -- "$2" && ok || bad "$1: wanted '$2'" "$out"; }
 # Switching editors: NEW lands in the code editor, LOAD in the shell. From the shell, the commands
 # (tiles{enter} ...). In an editor, a click on its icon at y 5 (the icons are 10 px apart, from
-# x 10): shell 15, code 25, tiles 35, map 45, sound 55, music 65, font 75, each 72 more while
-# the file tree (F9) is shown.
-edit "shell icon" '{click:87,5}edit{enter}{ctrl+end}{enter}zz{ctrl+s}'; has "shell icon: back in the editor" 'zz'; hasnt "shell icon: typed in the shell" 'edit'
-# save, save all and run sit at the right end of the bar: x 374, 384, 394 (the screen is 400 wide)
+# x 10): code 15, tiles 25, map 35, sound 45, music 55, font 65. While the file tree (F9) is
+# shown they start at its edge, x 72: code 77, tiles 87, map 97, sound 107, music 117, font 127.
+# The shell's icon is at the right, before save: x 364.
+edit "shell icon" '{click:364,5}edit{enter}{ctrl+end}{enter}zz{ctrl+s}'; has "shell icon: back in the editor" 'zz'; hasnt "shell icon: typed in the shell" 'edit'
+# shell, save, save all and run sit at the right end of the bar: x 364, 374, 384, 394 (the screen is 400 wide)
 edit "save icon" '{ctrl+end}{enter}s1{click:374,5}{esc}';  has "save icon: saves the code" 's1'
 edit "save all icon" '{ctrl+end}{enter}s2{click:384,5}{esc}'; has "save all icon: saves the code" 's2'; said "save all icon: says so" '[top] saved all'
 edit "ctrl+shift+s" '{ctrl+end}{enter}s3{ctrl+shift+s}{esc}'; has "ctrl+shift+s: saves the code" 's3'
@@ -181,7 +182,7 @@ sethas "settings.txt keeps lines it doesn't know" 'mine = kept'
 out=$($GE --headless --frames 60 --type '{f10}{esc}help{enter}' 2>&1); said "F10, Esc: back to the shell" 'RUN [name]'
 rm -f "$ST"
 out=$($GE --headless --frames 40 --exec "load examples/seedling" --type 'edit{enter}{click:30,235}{down}{left}' 2>&1); said "the tree's settings button" '[settings] volume: 9'
-edit "settings: Esc goes back" '{click:97,5}{f10}{esc}{ctrl+end}{enter}zzz{ctrl+s}'; has "settings: Esc goes back" 'zzz'
+edit "settings: Esc goes back" '{click:77,5}{f10}{esc}{ctrl+end}{enter}zzz{ctrl+s}'; has "settings: Esc goes back" 'zzz'
 # ---- help (F1): every keyword, type, command and constant has a page; F1 opens the one under the cursor
 out=$($GE --help-check 2>&1) && ok || bad "help: a page for everything" "$out"
 edit "help: F1 on a command"  '{ctrl+end}{enter}rect_fill{f1}';      said "help: F1 on a command" '[help] rect, rect_fill'
@@ -315,39 +316,44 @@ row() {     # row <name> <tile> <row> <expected>: from the tileset's rows (one p
           out = ""; for (i = 1; i < 20; i += 2) { p = substr(s, i, 2); out = out (p == ".." ? "." : p == "3*" ? "*" : "[" p "]") }; print out }' "$TT" 2>/dev/null)
     [ "$got" = "$4" ] && ok || bad "$1: tile $2 row $3 is '$got', wanted '$4'" "$(cat "$TT" 2>/dev/null)"
 }
-edit "draw"      '{click:107,5}{f9}{click:3,13}{ctrl+s}';                       row "draw: tile 0 is selected at first" 0 0 '*.........'
-edit "flip"      '{click:107,5}{f9}{click:3,13}{h}{ctrl+s}';                    row "flip" 0 0 '.........*'
-edit "select all" '{click:107,5}{f9}{click:3,13}{ctrl+a}{h}{ctrl+s}';         row "select all: H flips the whole sheet" 39 0 '.........*'
+edit "draw"      '{click:87,5}{f9}{click:3,13}{ctrl+s}';                       row "draw: tile 0 is selected at first" 0 0 '*.........'
+edit "flip"      '{click:87,5}{f9}{click:3,13}{h}{ctrl+s}';                    row "flip" 0 0 '.........*'
+# the wheel pans the sheet 40 px a step (6x: a click 3,13 lands 7 sheet pixels further), Shift+wheel
+# across; Ctrl+wheel zooms around the mouse (6x to 4x, from the sheet's top left)
+edit "wheel pans"       '{click:87,5}{f9}{mouse:3,13}{wheel:-1}{click:3,13}{ctrl+s}';  row "wheel pans up and down" 0 7 '*.........'
+edit "shift+wheel pans" '{click:87,5}{f9}{mouse:3,13}{down:left shift}{wheel:-1}{up:left shift}{click:3,13}{ctrl+s}'; row "shift+wheel pans across" 0 0 '.......*..'
+edit "ctrl+wheel zooms" '{click:87,5}{f9}{mouse:0,10}{down:left ctrl}{wheel:-1}{up:left ctrl}{click:5,13}{ctrl+s}'; row "ctrl+wheel zooms" 0 0 '.*........'
+edit "select all" '{click:87,5}{f9}{click:3,13}{ctrl+a}{h}{ctrl+s}';         row "select all: H flips the whole sheet" 39 0 '.........*'
 row "select all" 0 0 '..........'; said "select all" 'selected all 960 tiles'
-edit "turn"      '{click:107,5}{f9}{click:3,13}{t}{ctrl+s}';                    row "turn" 0 0 '.........*'
-edit "fill"      '{click:107,5}{f9}{f}{click:3,13}{ctrl+s}';                    row "fill" 0 9 '**********'
+edit "turn"      '{click:87,5}{f9}{click:3,13}{t}{ctrl+s}';                    row "turn" 0 0 '.........*'
+edit "fill"      '{click:87,5}{f9}{f}{click:3,13}{ctrl+s}';                    row "fill" 0 9 '**********'
 row "fill stays in the tile" 1 0 '..........'
-edit "line"      '{click:107,5}{f9}{l}{click:3,19}{drag:57,19}{mouse:57,19}{ctrl+s}'; row "line" 0 1 '**********'
+edit "line"      '{click:87,5}{f9}{l}{click:3,19}{drag:57,19}{mouse:57,19}{ctrl+s}'; row "line" 0 1 '**********'
 row "line" 0 0 '..........'
-edit "stroke stops at the edge" '{click:107,5}{f9}{click:3,19}{drag:117,19}{mouse:117,19}{ctrl+s}'
+edit "stroke stops at the edge" '{click:87,5}{f9}{click:3,19}{drag:117,19}{mouse:117,19}{ctrl+s}'
 row "stroke stops at the edge" 0 1 '**********'; row "stroke stops at the edge" 1 1 '..........'
-edit "tile undo" '{click:107,5}{f9}{click:3,13}{click:15,13}{ctrl+z}{ctrl+s}';   row "tile undo" 0 0 '*.........'
-edit "paste"     '{click:107,5}{f9}{click:3,13}{ctrl+c}{right}{ctrl+v}{ctrl+s}'; row "paste" 1 0 '*.........'
+edit "tile undo" '{click:87,5}{f9}{click:3,13}{click:15,13}{ctrl+z}{ctrl+s}';   row "tile undo" 0 0 '*.........'
+edit "paste"     '{click:87,5}{f9}{click:3,13}{ctrl+c}{right}{ctrl+v}{ctrl+s}'; row "paste" 1 0 '*.........'
 # a picture another program copied (tests/clip.png, 12x3: white, white / a grey (shade 100) / red at (11,2), made grey: shade 76)
 export GOOBERENGINE_CLIPBOARD_PNG=$PWD/tests/clip.png
-edit "paste picture" '{click:107,5}{f9}{right}{ctrl+v}{ctrl+s}';   row "paste picture" 1 0 '**........'; row "paste picture" 1 1 '[1A].........'
+edit "paste picture" '{click:87,5}{f9}{right}{ctrl+v}{ctrl+s}';   row "paste picture" 1 0 '**........'; row "paste picture" 1 1 '[1A].........'
 row "paste picture: on into the next tile" 2 2 '.[1c]........'; said "paste picture" 'pasted a 12x3 picture: 1 colored pixel made grey (by brightness)'
-edit "copy here wins" '{click:107,5}{f9}{click:3,13}{ctrl+c}{right}{ctrl+v}{ctrl+s}'; row "copy here wins over a picture" 1 0 '*.........'
+edit "copy here wins" '{click:87,5}{f9}{click:3,13}{ctrl+c}{right}{ctrl+v}{ctrl+s}'; row "copy here wins over a picture" 1 0 '*.........'
 unset GOOBERENGINE_CLIPBOARD_PNG
-edit "color"    '{click:107,5}{f9}{click:368,93}{click:3,13}{ctrl+s}';         row "color" 0 0 '[10].........'
-edit "right click picks" '{click:107,5}{f9}{click:368,93}{click:3,13}{click:368,61}{rclick:3,13}{mouse:3,13}{click:9,13}{ctrl+s}'
+edit "color"    '{click:87,5}{f9}{click:368,93}{click:3,13}{ctrl+s}';         row "color" 0 0 '[10].........'
+edit "right click picks" '{click:87,5}{f9}{click:368,93}{click:3,13}{click:368,61}{rclick:3,13}{mouse:3,13}{click:9,13}{ctrl+s}'
 row "right click picks" 0 0 '[10][10]........'
-edit "middle click picks" '{click:107,5}{f9}{click:3,13}{click:368,104}{mclick:3,13}{mouse:3,13}{click:9,13}{ctrl+s}'
+edit "middle click picks" '{click:87,5}{f9}{click:3,13}{click:368,104}{mclick:3,13}{mouse:3,13}{click:9,13}{ctrl+s}'
 row "middle click picks" 0 0 '**........'
-edit "far tile"  '{click:107,5}{f9}{down}{down}{down}{right}{right}{click:123,173}{ctrl+s}'; row "far tile" 122 0 '*.........'
+edit "far tile"  '{click:87,5}{f9}{down}{down}{down}{right}{right}{click:123,173}{ctrl+s}'; row "far tile" 122 0 '*.........'
 [ "$(head -1 "$TT")" = '!23' ] && ok || bad "a tileset is saved only as big as it's used" "$(head -1 "$TT")"
-edit "select on sheet" '{click:107,5}{f9}{click:185,15}{click:183,13}{ctrl+s}';  row "select on sheet" 3 0 '*.........'
+edit "select on sheet" '{click:87,5}{f9}{click:185,15}{click:183,13}{ctrl+s}';  row "select on sheet" 3 0 '*.........'
 row "selecting doesn't paint" 3 1 '..........'
-edit "preview is only shown" '{click:107,5}{f9}{click:3,13}{click:314,50}{ctrl+s}'; row "preview is only shown" 0 0 '*.........'
+edit "preview is only shown" '{click:87,5}{f9}{click:3,13}{click:314,50}{ctrl+s}'; row "preview is only shown" 0 0 '*.........'
 row "preview is only shown" 0 4 '..........'
-edit "move window" '{click:107,5}{f9}{click:300,16}{drag:100,120}{mouse:100,120}{click:263,13}{click:261,13}{ctrl+s}'
+edit "move window" '{click:87,5}{f9}{click:300,16}{drag:100,120}{mouse:100,120}{click:263,13}{click:261,13}{ctrl+s}'
 row "move window: the sheet under it" 4 0 '...*......'
-edit "tiles unsaved" '{click:107,5}{f9}{click:3,13}{esc}new t2{enter}';       said "tiles unsaved" 'unsaved changes in the tiles'
+edit "tiles unsaved" '{click:87,5}{f9}{click:3,13}{esc}new t2{enter}';       said "tiles unsaved" 'unsaved changes in the tiles'
 
 # a running cart's map_plot / tile_plot last only for that run
 rm -rf "$TC" && mkdir -p "$TC/r"
@@ -362,46 +368,51 @@ maprow() {  # maprow <name> <y> <expected cells, space separated: two characters
     got=$(awk -v l=$(( $2 + 2 )) 'NR == l { s = $0; sub(/(\.\.)+$/, "", s); out = ""; for (i = 1; i <= length(s); i += 2) out = out (i > 1 ? " " : "") substr(s, i, 2); print out }' "$MT" 2>/dev/null)
     [ "$got" = "$3" ] && ok || bad "$1: map row $2 is '$got', wanted '$3'" "$(head -4 "$MT" 2>/dev/null)"
 }
-edit "map pen"    '{click:117,5}{f9}{click:5,15}{drag:25,15}{mouse:25,15}{ctrl+s}';           maprow "map pen: tile 0 at first" 0 "00 00 00"
-edit "map rect"   '{click:117,5}{f9}{r}{click:15,25}{drag:35,35}{mouse:35,35}{ctrl+s}'
+edit "map pen"    '{click:97,5}{f9}{click:5,15}{drag:25,15}{mouse:25,15}{ctrl+s}';           maprow "map pen: tile 0 at first" 0 "00 00 00"
+edit "map rect"   '{click:97,5}{f9}{r}{click:15,25}{drag:35,35}{mouse:35,35}{ctrl+s}'
 maprow "map rect" 1 ".. 00 00 00"; maprow "map rect" 2 ".. 00 00 00"
-edit "map fill"   '{click:117,5}{f9}{f}{click:55,55}{ctrl+s}';                                maprow "map fill" 95 "$(printf '00 %.0s' $(seq 159))00"
-edit "map erase"  '{click:117,5}{f9}{click:5,15}{e}{click:5,15}{click:15,15}{ctrl+s}';        maprow "map erase" 0 ""
-edit "map picker" '{click:117,5}{f9}{tab}{click:47,25}{click:5,15}{ctrl+s}';                  maprow "map picker" 0 "04"
-edit "map block"  '{click:117,5}{f9}{tab}{click:17,25}{drag:27,35}{mouse:27,35}{click:5,15}{ctrl+s}'
+edit "map fill"   '{click:97,5}{f9}{f}{click:55,55}{ctrl+s}';                                maprow "map fill" 95 "$(printf '00 %.0s' $(seq 159))00"
+edit "map erase"  '{click:97,5}{f9}{click:5,15}{e}{click:5,15}{click:15,15}{ctrl+s}';        maprow "map erase" 0 ""
+edit "map picker" '{click:97,5}{f9}{tab}{click:47,25}{click:5,15}{ctrl+s}';                  maprow "map picker" 0 "04"
+edit "map block"  '{click:97,5}{f9}{tab}{click:17,25}{drag:27,35}{mouse:27,35}{click:5,15}{ctrl+s}'
 maprow "map block" 0 "01 02"; maprow "map block" 1 "0F 0G"
-edit "map tile 0" '{click:117,5}{f9}{]}{[}{click:5,15}{ctrl+s}';                              maprow "map tile 0" 0 "00"
-edit "map pan"    '{click:117,5}{f9}{right}{right}{click:5,15}{ctrl+s}';                      maprow "map pan" 0 ".. .. 00"
-edit "map undo"   '{click:117,5}{f9}{click:5,15}{click:15,15}{ctrl+z}{ctrl+s}';               maprow "map undo" 0 "00"
-edit "map resize" '{click:117,5}{f9}{ctrl+right}{ctrl+down}{ctrl+down}{ctrl+up}{ctrl+s}'
+edit "map tile 0" '{click:97,5}{f9}{]}{[}{click:5,15}{ctrl+s}';                              maprow "map tile 0" 0 "00"
+edit "map pan"    '{click:97,5}{f9}{right}{right}{click:5,15}{ctrl+s}';                      maprow "map pan" 0 ".. .. 00"
+edit "map wheel"  '{click:97,5}{f9}{mouse:5,15}{wheel:-1}{click:5,15}{ctrl+s}';               maprow "map wheel pans down 4 cells" 4 "00"; maprow "map wheel" 0 ""
+edit "map shift wheel" '{click:97,5}{f9}{mouse:5,15}{down:left shift}{wheel:-1}{up:left shift}{click:5,15}{ctrl+s}'; maprow "map shift+wheel pans across" 0 ".. .. .. .. 00"
+# zoomed all the way out (Ctrl+wheel at the top left: a cell a pixel) the whole map fits, and still pans
+edit "map pans zoomed out" '{click:97,5}{f9}{mouse:0,10}{down:left ctrl}{wheel:-1}{wheel:-1}{wheel:-1}{up:left ctrl}{down:left shift}{wheel:1}{up:left shift}{click:45,15}{ctrl+s}'
+maprow "map pans zoomed out" 5 ".. .. .. .. .. 00"
+edit "map undo"   '{click:97,5}{f9}{click:5,15}{click:15,15}{ctrl+z}{ctrl+s}';               maprow "map undo" 0 "00"
+edit "map resize" '{click:97,5}{f9}{ctrl+right}{ctrl+down}{ctrl+down}{ctrl+up}{ctrl+s}'
 [ "$(head -1 "$MT")" = 44 ] && [ "$(sed -n 2p "$MT" | wc -c)" = 401 ] && ok || bad "map resize: wanted 5 x 5 screens" "$(head -c 300 "$MT")"
-edit "map unsaved" '{click:117,5}{f9}{click:5,15}{esc}new t2{enter}';                         said "map unsaved" 'unsaved changes in the map'
+edit "map unsaved" '{click:97,5}{f9}{click:5,15}{esc}new t2{enter}';                         said "map unsaved" 'unsaved changes in the map'
 # the tile editor's selection is the map's pen, and a tile picked in the map is selected there
-edit "tiles pen"  '{click:107,5}{f9}{click:185,15}{click:45,5}{click:5,15}{ctrl+s}';                  maprow "tiles pen: tile 3 from the tile editor" 0 "03"
-edit "tiles block pen" '{click:107,5}{f9}{click:65,15}{mouse:65,15}{down:left shift}{click:125,75}{mouse:125,75}{up:left shift}{click:45,5}{click:5,15}{ctrl+s}'
+edit "tiles pen"  '{click:87,5}{f9}{click:185,15}{click:35,5}{click:5,15}{ctrl+s}';                  maprow "tiles pen: tile 3 from the tile editor" 0 "03"
+edit "tiles block pen" '{click:87,5}{f9}{click:65,15}{mouse:65,15}{down:left shift}{click:125,75}{mouse:125,75}{up:left shift}{click:35,5}{click:5,15}{ctrl+s}'
 maprow "tiles block pen: a 2x2 stamp" 0 "01 02"; maprow "tiles block pen: a 2x2 stamp" 1 "0F 0G"
-edit "tiles block drag" '{click:107,5}{f9}{click:65,15}{mouse:65,15}{down:left shift}{click:125,75}{mouse:125,75}{up:left shift}{click:45,5}{click:5,15}{drag:45,15}{mouse:45,15}{ctrl+s}'
+edit "tiles block drag" '{click:87,5}{f9}{click:65,15}{mouse:65,15}{down:left shift}{click:125,75}{mouse:125,75}{up:left shift}{click:35,5}{click:5,15}{drag:45,15}{mouse:45,15}{ctrl+s}'
 maprow "tiles block drag: steps a block at a time" 0 "01 02 01 02 01 02"; maprow "tiles block drag" 1 "0F 0G 0F 0G 0F 0G"
 # Shift+click outside the selection grows it to take that tile in, and keeps growing while dragged (here
 # from tile 0 to a 3x2 block); a Shift+click inside it paints, and the selection stays as it is
-edit "tiles region" '{click:107,5}{f9}{down:left shift}{click:65,45}{drag:125,75}{mouse:125,75}{up:left shift}{click:45,5}{click:5,15}{ctrl+s}'
+edit "tiles region" '{click:87,5}{f9}{down:left shift}{click:65,45}{drag:125,75}{mouse:125,75}{up:left shift}{click:35,5}{click:5,15}{ctrl+s}'
 maprow "tiles region: a 3x2 stamp" 0 "00 01 02"; maprow "tiles region: a 3x2 stamp" 1 "0E 0F 0G"
 # a plain click outside the block selects just that tile again
-edit "tiles click resets" '{click:107,5}{f9}{down:left shift}{click:65,75}{mouse:65,75}{up:left shift}{click:185,15}{mouse:185,15}{click:45,5}{click:5,15}{ctrl+s}'
+edit "tiles click resets" '{click:87,5}{f9}{down:left shift}{click:65,75}{mouse:65,75}{up:left shift}{click:185,15}{mouse:185,15}{click:35,5}{click:5,15}{ctrl+s}'
 maprow "tiles click resets: tile 3, 1x1" 0 "03"; maprow "tiles click resets: tile 3, 1x1" 1 ""
 # off the sheet (zoomed out, so the background shows) Ctrl or Shift + click goes back to tile 0, 1x1;
 # a plain click there leaves the selection alone (here a 2x2 from tile 3)
-edit "tiles off sheet ctrl" '{click:107,5}{f9}{click:185,15}{mouse:185,15}{down:left shift}{click:245,75}{mouse:245,75}{up:left shift}{-}{-}{down:left ctrl}{click:20,30}{mouse:20,30}{up:left ctrl}{click:45,5}{click:5,15}{ctrl+s}'
+edit "tiles off sheet ctrl" '{click:87,5}{f9}{click:185,15}{mouse:185,15}{down:left shift}{click:245,75}{mouse:245,75}{up:left shift}{-}{-}{down:left ctrl}{click:20,30}{mouse:20,30}{up:left ctrl}{click:35,5}{click:5,15}{ctrl+s}'
 maprow "tiles off sheet ctrl: tile 0, 1x1" 0 "00"; maprow "tiles off sheet ctrl: tile 0, 1x1" 1 ""
-edit "tiles off sheet shift" '{click:107,5}{f9}{click:185,15}{mouse:185,15}{down:left shift}{click:245,75}{mouse:245,75}{up:left shift}{-}{-}{down:left shift}{click:20,30}{mouse:20,30}{up:left shift}{click:45,5}{click:5,15}{ctrl+s}'
+edit "tiles off sheet shift" '{click:87,5}{f9}{click:185,15}{mouse:185,15}{down:left shift}{click:245,75}{mouse:245,75}{up:left shift}{-}{-}{down:left shift}{click:20,30}{mouse:20,30}{up:left shift}{click:35,5}{click:5,15}{ctrl+s}'
 maprow "tiles off sheet shift: tile 0, 1x1" 0 "00"
-edit "tiles off sheet plain" '{click:107,5}{f9}{click:185,15}{mouse:185,15}{down:left shift}{click:245,75}{mouse:245,75}{up:left shift}{-}{-}{click:20,30}{mouse:20,30}{click:45,5}{click:5,15}{ctrl+s}'
+edit "tiles off sheet plain" '{click:87,5}{f9}{click:185,15}{mouse:185,15}{down:left shift}{click:245,75}{mouse:245,75}{up:left shift}{-}{-}{click:20,30}{mouse:20,30}{click:35,5}{click:5,15}{ctrl+s}'
 maprow "tiles off sheet plain: still 2x2" 0 "03 04"; maprow "tiles off sheet plain: still 2x2" 1 "0H 0I"
-GOOBERENGINE_CLIPBOARD_PNG=$PWD/tests/clip.png edit "paste picture: it selects" '{click:107,5}{f9}{ctrl+v}{click:45,5}{click:5,15}{ctrl+s}'
+GOOBERENGINE_CLIPBOARD_PNG=$PWD/tests/clip.png edit "paste picture: it selects" '{click:87,5}{f9}{ctrl+v}{click:35,5}{click:5,15}{ctrl+s}'
 maprow "paste picture: the 2x1 it covers is the pen" 0 "00 01"
-edit "tiles shift inside" '{click:107,5}{f9}{down:left shift}{click:65,75}{mouse:65,75}{click:3,13}{mouse:3,13}{up:left shift}{ctrl+s}{click:45,5}{click:5,15}{ctrl+s}'
+edit "tiles shift inside" '{click:87,5}{f9}{down:left shift}{click:65,75}{mouse:65,75}{click:3,13}{mouse:3,13}{up:left shift}{ctrl+s}{click:35,5}{click:5,15}{ctrl+s}'
 maprow "tiles shift inside: still 2x2" 0 "00 01"; maprow "tiles shift inside: still 2x2" 1 "0E 0F"; row "tiles shift inside: it paints" 0 0 '*.........'
-edit "map picks for tiles" '{click:117,5}{f9}{tab}{click:15,35}{mouse:15,35}{click:35,5}{click:63,73}{ctrl+s}';    row "map picks for tiles: tile 41 is selected" 41 0 '*.........'
+edit "map picks for tiles" '{click:97,5}{f9}{tab}{click:15,35}{mouse:15,35}{click:25,5}{click:63,73}{ctrl+s}';    row "map picks for tiles: tile 41 is selected" 41 0 '*.........'
 
 # with Seedling's map: an unchanged save is byte-for-byte the same; right-click picks;
 # select + copy makes a brush; a run sees unsaved edits
@@ -423,7 +434,7 @@ said "map run unsaved" 'c -1'
 # separator above every section but the first:
 # code, main.gb, tiles, tileset, maps, map, sfx, sfx, music, music. + is at x 66 ----
 rm -rf "$TC" && mkdir -p "$TC"
-out=$(GOOBERENGINE_CARTS=$TC $GE --headless --frames 200 --exec "new t" --type '{click:117,5}{click:66,57}{click:77,15}{ctrl+s}' 2>&1)
+out=$(GOOBERENGINE_CARTS=$TC $GE --headless --frames 200 --exec "new t" --type '{click:97,5}{click:66,57}{click:77,15}{ctrl+s}' 2>&1)
 [ -f "$TC/t/maps/map-1.g64" ] && [ ! -f "$TC/t/maps/map-0.g64" ] && ok || bad "tree +: a new map" "$out$(ls -R "$TC/t")"
 out=$(GOOBERENGINE_CARTS=$TC $GE --headless --frames 200 --exec "load t" --type 'edit{enter}{click:66,15}x = 2{ctrl+s}{click:20,25}' 2>&1)
 grep -qxF 'x = 2' "$TC/t/code-1.gb" 2>/dev/null && ok || bad "tree +: a new .gb file" "$out"
@@ -442,14 +453,14 @@ said "tree: open a map from the tile editor" '[map] saved maps/map-1.g64'
 # folding: a click on a section's name folds its files away (rows move up), again brings them back
 edit "tree fold"     '{click:20,15}{click:30,36}{ctrl+s}';               said "tree fold: the rows move up" '[tiles] saved tiles/tile-0.g64'
 edit "tree unfold"   '{click:20,15}{click:20,15}{click:30,25}{ctrl+end}{enter}zzz{ctrl+s}'; has "tree unfold" 'zzz'
-edit "tree + unfolds" '{click:117,5}{click:20,57}{click:66,57}{ctrl+s}'
+edit "tree + unfolds" '{click:97,5}{click:20,57}{click:66,57}{ctrl+s}'
 [ -f "$TC/t/maps/map-1.g64" ] && ok || bad "tree + on a folded section: a new map" "$out$(ls -R "$TC/t")"
 # right-click a file: rename (type, Enter) or delete (y). Rows here: code, main.gb, extra.gb,
 # tiles, tileset (slot 0), tiles-1, maps, map (slot 0), map-1 (from y 11, 10 px each, 1 px more above a section); the menu's
 # two lines follow the row
 rm -rf "$TC" && mkdir -p "$TC" && cp -r tests/carts/slots "$TC/s" && printf 'x = 1\n' > "$TC/s/extra.gb"
 out=$(GOOBERENGINE_CARTS=$TC $GE --headless --frames 200 --exec "load s" \
-      --type 'tiles{enter}{rclick:30,56}{click:30,66}{backspace}{backspace}{backspace}cave{enter}{click:97,5}{rclick:30,35}{click:30,45}{backspace}{backspace}{backspace}{backspace}{backspace}lib{enter}{rclick:30,97}{click:30,117}y{rclick:30,25}' 2>&1)
+      --type 'tiles{enter}{rclick:30,56}{click:30,66}{backspace}{backspace}{backspace}cave{enter}{click:77,5}{rclick:30,35}{click:30,45}{backspace}{backspace}{backspace}{backspace}{backspace}lib{enter}{rclick:30,97}{click:30,117}y{rclick:30,25}' 2>&1)
 said "tree rename" 'renamed tileset to tilecave'
 [ -f "$TC/s/tiles/tilecave.g64" ] && [ ! -f "$TC/s/tiles/tileset.g64" ] && ok || bad "tree rename: the file moves" "$(ls -R "$TC/s")"
 grep -qxF 'slot tiles 0 = tilecave' "$TC/s/header.txt" 2>/dev/null && ok || bad "tree rename: the slot goes with the file" "$(cat "$TC/s/header.txt" 2>&1)"
@@ -513,25 +524,25 @@ out=$($GE --headless --frames 10 build/bad_sfx 2>&1); said "sfx range" 'sfx: 64 
 # speed-1 (two characters: 0L is 48) length-1 loop loop, then 32 steps of pitch wave volume effect (C-4 = o, so a rest is o000)
 ST=$TC/t/sfx/sfx-0.g64
 sfxhas() { grep -q -- "$2" "$ST" 2>/dev/null && ok || bad "$1: sfx/sfx.g64 has no '$2'" "$(cat "$ST" 2>/dev/null)"; }
-edit "notes"       '{click:127,5}{f9}zx{ctrl+s}';                                 sfxhas "notes" '^0Lv00o050q050o000'
-edit "volume"      '{click:127,5}{f9}z{left}7{ctrl+s}';                           sfxhas "volume" '^0Lv00o070'
-edit "effect"      '{click:127,5}{f9}z{left}{tab}{ctrl+s}';                       sfxhas "effect" '^0Lv00o051'
-edit "octave"      '{click:127,5}{f9}{]}z{ctrl+s}';                               sfxhas "octave" '^0Lv00A050'
-edit "oct click"   '{click:127,5}{f9}{click:324,15}z{ctrl+s}';                     sfxhas "oct click" '^0Lv00A050'
-edit "oct rclick"  '{click:127,5}{f9}{click:324,15}{rclick:324,15}z{ctrl+s}';      sfxhas "oct rclick" '^0Lv00o050'
-edit "wave pen"   '{click:127,5}{f9}.z{ctrl+s}';                                 sfxhas "wave pen" '^0Lv00o150'
-edit "length"      '{click:127,5}{f9}zxc{left}{ctrl+l}{ctrl+s}';                  sfxhas "length" '^0L200o050q050s050'
-edit "loop"        '{click:127,5}{f9}z{ctrl+b}{right}{right}{ctrl+e}{ctrl+s}';    sfxhas "loop" '^0Lv14o050'
-edit "loop drag"   '{click:127,5}{f9}z{click:111,150}{drag:76,150}{ctrl+s}';       sfxhas "loop drag" '^0Lv15o050'
-edit "loop clear"  '{click:127,5}{f9}z{click:111,150}{drag:76,150}{rclick:90,150}{ctrl+s}'; sfxhas "loop clear" '^0Lv00o050'
-edit "speed"       '{click:127,5}{f9}z{-}{-}{ctrl+s}';                            sfxhas "speed" '^0Jv00o050'
-edit "speed shift" '{click:127,5}{f9}z{shift+-}{ctrl+s}';                          sfxhas "speed shift" '^0Fv00o050'
-edit "next sfx"    '{click:127,5}{f9}{pgdn}z{ctrl+s}';                            sfxhas "next sfx" '^!71$'; sfxhas "next sfx 2" '^0Lv00o050'
-edit "draw pitch"  '{click:127,5}{f9}{click:71,57}{ctrl+s}';                      sfxhas "draw pitch" '^0Lv00u050'
-edit "draw wave"   '{click:127,5}{f9}{click:67,223}{ctrl+s}';                     sfxhas "draw wave" '^0fffffffffffffff0000000000000000$'
-edit "sound undo"  '{click:127,5}{f9}z{ctrl+z}{ctrl+s}'
+edit "notes"       '{click:107,5}{f9}zx{ctrl+s}';                                 sfxhas "notes" '^0Lv00o050q050o000'
+edit "volume"      '{click:107,5}{f9}z{left}7{ctrl+s}';                           sfxhas "volume" '^0Lv00o070'
+edit "effect"      '{click:107,5}{f9}z{left}{tab}{ctrl+s}';                       sfxhas "effect" '^0Lv00o051'
+edit "octave"      '{click:107,5}{f9}{]}z{ctrl+s}';                               sfxhas "octave" '^0Lv00A050'
+edit "oct click"   '{click:107,5}{f9}{click:324,15}z{ctrl+s}';                     sfxhas "oct click" '^0Lv00A050'
+edit "oct rclick"  '{click:107,5}{f9}{click:324,15}{rclick:324,15}z{ctrl+s}';      sfxhas "oct rclick" '^0Lv00o050'
+edit "wave pen"   '{click:107,5}{f9}.z{ctrl+s}';                                 sfxhas "wave pen" '^0Lv00o150'
+edit "length"      '{click:107,5}{f9}zxc{left}{ctrl+l}{ctrl+s}';                  sfxhas "length" '^0L200o050q050s050'
+edit "loop"        '{click:107,5}{f9}z{ctrl+b}{right}{right}{ctrl+e}{ctrl+s}';    sfxhas "loop" '^0Lv14o050'
+edit "loop drag"   '{click:107,5}{f9}z{click:111,150}{drag:76,150}{ctrl+s}';       sfxhas "loop drag" '^0Lv15o050'
+edit "loop clear"  '{click:107,5}{f9}z{click:111,150}{drag:76,150}{rclick:90,150}{ctrl+s}'; sfxhas "loop clear" '^0Lv00o050'
+edit "speed"       '{click:107,5}{f9}z{-}{-}{ctrl+s}';                            sfxhas "speed" '^0Jv00o050'
+edit "speed shift" '{click:107,5}{f9}z{shift+-}{ctrl+s}';                          sfxhas "speed shift" '^0Fv00o050'
+edit "next sfx"    '{click:107,5}{f9}{pgdn}z{ctrl+s}';                            sfxhas "next sfx" '^!71$'; sfxhas "next sfx 2" '^0Lv00o050'
+edit "draw pitch"  '{click:107,5}{f9}{click:71,57}{ctrl+s}';                      sfxhas "draw pitch" '^0Lv00u050'
+edit "draw wave"   '{click:107,5}{f9}{click:67,223}{ctrl+s}';                     sfxhas "draw wave" '^0fffffffffffffff0000000000000000$'
+edit "sound undo"  '{click:107,5}{f9}z{ctrl+z}{ctrl+s}'
 [ "$(sed -n 1p "$ST") $(sed -n 10p "$ST")" = "!70 0Lv00$(printf 'o000%.0s' $(seq 32))" ] && ok || bad "sound undo: sfx.g64 still has an sfx" "$(cat "$ST")"
-edit "sound unsaved" '{click:127,5}{f9}z{esc}new t2{enter}';                      said "sound unsaved" 'unsaved changes in the sound'
+edit "sound unsaved" '{click:107,5}{f9}z{esc}new t2{enter}';                      said "sound unsaved" 'unsaved changes in the sound'
 rm -rf "$TC" && mkdir -p "$TC" && cp -r carts/examples/seedling "$TC/s"
 GOOBERENGINE_CARTS=$TC $GE --headless --frames 20 --exec "load s" --type 'sound{enter}{ctrl+s}' > /dev/null 2>&1
 cmp -s carts/examples/seedling/sfx/sfx.g64 "$TC/s/sfx/sfx.g64" && ok || bad "sfx round trip" "$(diff carts/examples/seedling/sfx/sfx.g64 "$TC/s/sfx/sfx.g64" | head)"
@@ -555,42 +566,42 @@ fi
 MU=$TC/t/music/mus-0.g64
 mushas() { grep -qxF -- "$2" "$MU" 2>/dev/null && ok || bad "$1: music.g64 has no line '$2'" "$(head -12 "$MU" 2>/dev/null)"; }
 muhead() { [ "$(head -2 "$MU" 2>/dev/null | tr '\n' ' ')" = "$2" ] && ok || bad "$1: music.g64 starts '$(head -2 "$MU" 2>/dev/null | tr '\n' ' ')', wanted '$2'"; }
-edit "mus note"    '{click:137,5}{f9}z{ctrl+s}';                               mushas "mus note" 'o050'
+edit "mus note"    '{click:117,5}{f9}z{ctrl+s}';                               mushas "mus note" 'o050'
 muhead "mus tracks" '!0L000 00 '
-edit "mus wave"    '{click:137,5}{f9}z{up}{right}n{ctrl+s}';                   mushas "mus wave" 'og50'
-edit "mus vol"     '{click:137,5}{f9}z{up}{right}{right}7{ctrl+s}';            mushas "mus vol" 'o070'
-edit "mus fx"      '{click:137,5}{f9}z{up}{right}{right}{right}v{ctrl+s}';     mushas "mus fx" 'o052'
-edit "mus off"     '{click:137,5}{f9}1{ctrl+s}';                               mushas "mus off" '===='
-edit "mus track"   '{click:137,5}{f9}{tab}q{ctrl+s}';                          mushas "mus track" '....A050'
-edit "mus order"   '{click:137,5}{f9}{ctrl+right}{ctrl+up}{ctrl+up}z{ctrl+s}'; muhead "mus order" '!0L110 0001 '
+edit "mus wave"    '{click:117,5}{f9}z{up}{right}n{ctrl+s}';                   mushas "mus wave" 'og50'
+edit "mus vol"     '{click:117,5}{f9}z{up}{right}{right}7{ctrl+s}';            mushas "mus vol" 'o070'
+edit "mus fx"      '{click:117,5}{f9}z{up}{right}{right}{right}v{ctrl+s}';     mushas "mus fx" 'o052'
+edit "mus off"     '{click:117,5}{f9}1{ctrl+s}';                               mushas "mus off" '===='
+edit "mus track"   '{click:117,5}{f9}{tab}q{ctrl+s}';                          mushas "mus track" '....A050'
+edit "mus order"   '{click:117,5}{f9}{ctrl+right}{ctrl+up}{ctrl+up}z{ctrl+s}'; muhead "mus order" '!0L110 0001 '
 [ "$(sed -n 69p "$MU")" = o050 ] && ok || bad "mus order pattern: pattern 1 row 0 is '$(sed -n 69p "$MU")'"
-edit "mus jump"    '{click:137,5}{f9}{ctrl+right}{ctrl+j}{ctrl+s}';            muhead "mus jump" '!0L100 0010 '
-edit "mus speed"   '{click:137,5}{f9}-{ctrl+s}';                               muhead "mus speed" '!0K000 00 '
-edit "mus length"  '{click:137,5}{f9}{pagedown}{up}{ctrl+l}{ctrl+s}'
+edit "mus jump"    '{click:117,5}{f9}{ctrl+right}{ctrl+j}{ctrl+s}';            muhead "mus jump" '!0L100 0010 '
+edit "mus speed"   '{click:117,5}{f9}-{ctrl+s}';                               muhead "mus speed" '!0K000 00 '
+edit "mus length"  '{click:117,5}{f9}{pagedown}{up}{ctrl+l}{ctrl+s}'
 [ "$(tail -1 "$MU")" = 7 ] && ok || bad "mus length: Ctrl+L on row 7 ends the pattern at 8 rows" "$(tail -3 "$MU")"
-edit "mus length again" '{click:137,5}{f9}{pagedown}{up}{ctrl+l}{ctrl+l}{ctrl+s}'
+edit "mus length again" '{click:117,5}{f9}{pagedown}{up}{ctrl+l}{ctrl+l}{ctrl+s}'
 [ "$(tail -1 "$MU")" = '*' ] && ok || bad "mus length again: all 64 rows" "$(tail -3 "$MU")"
-edit "mus speed cell" '{click:137,5}{f9}2={ctrl+s}';                          [ "$(sed -n 4p "$MU")" = '~~0M' ] && ok || bad "mus speed cell: row 0 is '$(sed -n 4p "$MU")'"
-edit "mus pattern speed" '{click:137,5}{f9}{ctrl+=}{ctrl+s}'
+edit "mus speed cell" '{click:117,5}{f9}2={ctrl+s}';                          [ "$(sed -n 4p "$MU")" = '~~0M' ] && ok || bad "mus speed cell: row 0 is '$(sed -n 4p "$MU")'"
+edit "mus pattern speed" '{click:117,5}{f9}{ctrl+=}{ctrl+s}'
 [ "$(tail -2 "$MU" | tr '\n' ' ')" = '* 0M ' ] && ok || bad "mus pattern speed: wanted lengths *, speeds 0M" "$(tail -3 "$MU")"
-edit "mus pattern speed off" '{click:137,5}{f9}{ctrl+=}{ctrl+0}{ctrl+s}'
+edit "mus pattern speed off" '{click:117,5}{f9}{ctrl+=}{ctrl+0}{ctrl+s}'
 [ "$(wc -l < "$MU")" = 69 ] && [ "$(tail -1 "$MU")" = '*' ] && ok || bad "mus pattern speed off: a lengths line (64 rows), no speeds line" "$(tail -3 "$MU")"
-edit "mus 64 rows" '{click:137,5}{f9}{end}{ctrl+l}z{ctrl+s}'
+edit "mus 64 rows" '{click:117,5}{f9}{end}{ctrl+l}z{ctrl+s}'
 [ "$(sed -n 67p "$MU") $(tail -1 "$MU")" = 'o050 *' ] && ok || bad "mus 64 rows: row 63 and the length are '$(sed -n 67p "$MU") $(tail -1 "$MU")'" "$(tail -3 "$MU")"
-edit "mus undo"    '{click:137,5}{f9}z{ctrl+z}{ctrl+s}'
+edit "mus undo"    '{click:117,5}{f9}z{ctrl+z}{ctrl+s}'
 [ "$(sed 1,2d "$MU" | grep -vcE '^(\.*|\*)$')" = 0 ] && ok || bad "mus undo: music.g64 still has notes" "$(cat "$MU")"
 # the piano roll (Ctrl+P), tree hidden: columns 5 px from x 66 (after the strip on the left), a pitch every 6 px up from y 224;
 # with no notes it opens on pitches 13-46, so C-4 (24, 'o') is the lane around y 155
-edit "roll draw"   '{click:137,5}{f9}{ctrl+p}{click:68,155}{drag:83,155}{ctrl+s}'
+edit "roll draw"   '{click:117,5}{f9}{ctrl+p}{click:68,155}{drag:83,155}{ctrl+s}'
 [ "$(sed -n 4p "$MU") $(sed -n 8p "$MU")" = "o050 ====" ] && ok || bad "roll draw: rows 0 and 4 are '$(sed -n 4p "$MU") $(sed -n 8p "$MU")'" "$(head -10 "$MU")"
 [ "$(sed -n 5,7p "$MU" | grep -vcE '^(\.*|\*)$')" = 0 ] && ok || bad "roll draw: rows 1-3 carry the note on" "$(head -10 "$MU")"
-edit "roll pitch"  '{click:137,5}{f9}{ctrl+p}{click:68,149}{ctrl+s}';          mushas "roll pitch" 'p050'
-edit "roll erase"  '{click:137,5}{f9}{ctrl+p}{click:68,155}{drag:83,155}{rclick:76,100}{ctrl+s}'
+edit "roll pitch"  '{click:117,5}{f9}{ctrl+p}{click:68,149}{ctrl+s}';          mushas "roll pitch" 'p050'
+edit "roll erase"  '{click:117,5}{f9}{ctrl+p}{click:68,155}{drag:83,155}{rclick:76,100}{ctrl+s}'
 [ "$(sed 1,2d "$MU" | grep -vcE '^(\.*|\*)$')" = 0 ] && ok || bad "roll erase: music.g64 still has notes" "$(head -10 "$MU")"
-edit "roll undo"   '{click:137,5}{f9}{ctrl+p}{click:68,155}{drag:83,155}{ctrl+z}{ctrl+s}'
+edit "roll undo"   '{click:117,5}{f9}{ctrl+p}{click:68,155}{drag:83,155}{ctrl+z}{ctrl+s}'
 [ "$(sed 1,2d "$MU" | grep -vcE '^(\.*|\*)$')" = 0 ] && ok || bad "roll undo: one stroke, one undo" "$(head -10 "$MU")"
-edit "roll keys"   '{click:137,5}{f9}{ctrl+p}{right}{right}c{ctrl+s}';         [ "$(sed -n 6p "$MU")" = s050 ] && ok || bad "roll keys: row 2 is '$(sed -n 6p "$MU")'"
-edit "mus unsaved" '{click:137,5}{f9}z{esc}new t2{enter}';                     said "mus unsaved" 'unsaved changes in the music'
+edit "roll keys"   '{click:117,5}{f9}{ctrl+p}{right}{right}c{ctrl+s}';         [ "$(sed -n 6p "$MU")" = s050 ] && ok || bad "roll keys: row 2 is '$(sed -n 6p "$MU")'"
+edit "mus unsaved" '{click:117,5}{f9}z{esc}new t2{enter}';                     said "mus unsaved" 'unsaved changes in the music'
 rm -rf "$TC" && mkdir -p "$TC" && cp -r carts/examples/seedling "$TC/s"
 GOOBERENGINE_CARTS=$TC $GE --headless --frames 20 --exec "load s" --type 'music{enter}{ctrl+s}' > /dev/null 2>&1
 cmp -s carts/examples/seedling/music/music.g64 "$TC/s/music/music.g64" && ok || bad "music round trip" "$(diff carts/examples/seedling/music/music.g64 "$TC/s/music/music.g64" | head)"
@@ -637,30 +648,30 @@ unzip -l build/fontcart.zip 2>/dev/null | grep -q ' font/fonts/alt.g64$' && ok |
 # a row: its top bit (32, "w") is the leftmost pixel. a-z hold the letters as drawn: the capitals ----
 FT=$TC/t/fonts/font-0.g64
 glyph() { local n=$(( $2 > 90 ? $2 - 56 : $2 - 30 )); got=$(sed -n "${n}p" "$FT" 2>/dev/null); [ "$got" = "$3" ] && ok || bad "$1: character $2 is '$got', wanted '$3'" "$(head -3 "$FT" 2>/dev/null)"; }
-edit "font default"   '{click:147,5}{ctrl+s}';                                    glyph "font default" 97 00sy+yyy00
+edit "font default"   '{click:127,5}{ctrl+s}';                                    glyph "font default" 97 00sy+yyy00
 [ "$(head -1 "$FT")" = 59 ] && [ "$(wc -l < "$FT")" = 71 ] && ok || bad "the built-in font is 59 then 70 lines" "$(head -2 "$FT")"
-edit "font draw"      '{click:147,5}{f9}a{del}{click:331,19}{ctrl+s}';            glyph "font draw" 97 w000000000
-edit "font erase"     '{click:147,5}{f9}a{rclick:343,43}{ctrl+s}';                glyph "font erase" 97 00cy+yyy00
-edit "font padding is drawable" '{click:147,5}{f9}a{del}{click:391,127}{ctrl+s}'; glyph "font padding is drawable" 97 0000000001
-edit "font stroke"    '{click:147,5}{f9}z{del}{click:331,19}{drag:331,127}{mouse:331,127}{ctrl+s}'; glyph "font stroke" 122 wwwwwwwwww
-edit "font type picks" '{click:147,5}{f9}!{del}{ctrl+s}';                         glyph "font type picks" 33 0000000000
-edit "font: A picks a"  '{click:147,5}{f9}A{del}{ctrl+s}';                        glyph "font: A picks a" 97 0000000000
-edit "font grid"      '{click:147,5}{f9}{click:19,23}{del}{ctrl+s}';               glyph "font grid" 33 0000000000
-edit "font built-in"  '{click:147,5}{f9}a{del}{ctrl+d}{ctrl+s}';                  glyph "font built-in" 97 00sy+yyy00
-edit "font copy"      '{click:147,5}{f9}b{ctrl+c}a{ctrl+v}{ctrl+s}';               glyph "font copy" 97 00YyYyyY00
-edit "font nudge"     '{click:147,5}{f9}a{shift+right}{ctrl+s}';                  glyph "font nudge" 97 00ehvhhh00
-edit "font undo"      '{click:147,5}{f9}a{del}{ctrl+z}{ctrl+s}';                  glyph "font undo" 97 00sy+yyy00
-edit "font size"      '{click:147,5}{f9}{ctrl+right}{ctrl+right}{ctrl+down}{ctrl+s}'
+edit "font draw"      '{click:127,5}{f9}a{del}{click:331,19}{ctrl+s}';            glyph "font draw" 97 w000000000
+edit "font erase"     '{click:127,5}{f9}a{rclick:343,43}{ctrl+s}';                glyph "font erase" 97 00cy+yyy00
+edit "font padding is drawable" '{click:127,5}{f9}a{del}{click:391,127}{ctrl+s}'; glyph "font padding is drawable" 97 0000000001
+edit "font stroke"    '{click:127,5}{f9}z{del}{click:331,19}{drag:331,127}{mouse:331,127}{ctrl+s}'; glyph "font stroke" 122 wwwwwwwwww
+edit "font type picks" '{click:127,5}{f9}!{del}{ctrl+s}';                         glyph "font type picks" 33 0000000000
+edit "font: A picks a"  '{click:127,5}{f9}A{del}{ctrl+s}';                        glyph "font: A picks a" 97 0000000000
+edit "font grid"      '{click:127,5}{f9}{click:19,23}{del}{ctrl+s}';               glyph "font grid" 33 0000000000
+edit "font built-in"  '{click:127,5}{f9}a{del}{ctrl+d}{ctrl+s}';                  glyph "font built-in" 97 00sy+yyy00
+edit "font copy"      '{click:127,5}{f9}b{ctrl+c}a{ctrl+v}{ctrl+s}';               glyph "font copy" 97 00YyYyyY00
+edit "font nudge"     '{click:127,5}{f9}a{shift+right}{ctrl+s}';                  glyph "font nudge" 97 00ehvhhh00
+edit "font undo"      '{click:127,5}{f9}a{del}{ctrl+z}{ctrl+s}';                  glyph "font undo" 97 00sy+yyy00
+edit "font size"      '{click:127,5}{f9}{ctrl+right}{ctrl+right}{ctrl+down}{ctrl+s}'
 [ "$(head -1 "$FT")" = 7a ] && ok || bad "font size: 8 x 11 is '7a'" "$(head -1 "$FT")"
 glyph "font size keeps the glyphs (8 wide: two characters a row)" 97 0000s0y0+0y0y0y0000000
-edit "font smaller"   '{click:147,5}{f9}{ctrl+left}{ctrl+left}{ctrl+left}{ctrl+up}{ctrl+up}{ctrl+up}{ctrl+up}{ctrl+up}{ctrl+up}{ctrl+up}{ctrl+s}'
+edit "font smaller"   '{click:127,5}{f9}{ctrl+left}{ctrl+left}{ctrl+left}{ctrl+up}{ctrl+up}{ctrl+up}{ctrl+up}{ctrl+up}{ctrl+up}{ctrl+up}{ctrl+s}'
 [ "$(head -1 "$FT")" = 33 ] && ok || bad "font size stops at 4 x 4" "$(head -1 "$FT")"
 said "font size limit" 'a font is 4 x 4 to 20 x 20'
 glyph "font smaller cuts the glyphs" 97 00sw
-edit "font size undo" '{click:147,5}{f9}{ctrl+right}{ctrl+z}{ctrl+s}'
+edit "font size undo" '{click:127,5}{f9}{ctrl+right}{ctrl+z}{ctrl+s}'
 [ "$(head -1 "$FT")" = 59 ] && ok || bad "font size undo" "$(head -1 "$FT")"
-edit "font unsaved"   '{click:147,5}{f9}a{del}{esc}new t2{enter}';                said "font unsaved" 'unsaved changes in the font'
-edit "font run"       '{click:147,5}{f9}a{del}{ctrl+r}';                          said "font run" 't stopped'
+edit "font unsaved"   '{click:127,5}{f9}a{del}{esc}new t2{enter}';                said "font unsaved" 'unsaved changes in the font'
+edit "font run"       '{click:127,5}{f9}a{del}{ctrl+r}';                          said "font run" 't stopped'
 
 # ---- polish: pal, save data, BROWSE, EXPORT / IMPORT ----
 out=$($GE --headless --frames 5 --shot build/pal.png tests/carts/pal 2>&1); said "pal" 'pal 0 1 0 13 1111 48 58 63 48'
@@ -890,10 +901,28 @@ bbs bbs-b.txt "${W}f${W}d$W";                             said "bbs: get beside 
 [ -f "$BC/hello-2/main.gb" ] && ok || bad "bbs: hello-2 not unpacked"
 bbs bbs-b.txt "${W}f${W}{enter}$W";                       said "bbs: get and load" "loaded Hello, Goober"
 grep -qxF 'downloads = 2' "$BBSD/files/hello.txt" && ok || bad "bbs: downloads not counted" "$(cat "$BBSD/files/hello.txt")"
-out=$(GOOBERENGINE_SETTINGS=$PWD/build/bbs-none.txt $GE --headless --frames 5 --exec bbs 2>&1); said "bbs: no address" "usage: BBS address"
+rm -f build/bbs-none.txt   # no handle yet: the handle screen comes first, so nothing goes out on the network
+out=$(GOOBERENGINE_SETTINGS=$PWD/build/bbs-none.txt $GE --headless --frames 5 --exec bbs 2>&1); said "bbs: no address calls goobersoft's" "calling bbs.goobersoft.com"
 out=$(GOOBERENGINE_SETTINGS=$PWD/build/bbs-a.txt $GE --headless --frames 30 --exec "bbs 127.0.0.1:1" 2>&1); said "bbs: nobody there" "did not answer"
+# passwords: alice claims her handle, then only her password (or the key made from it) is alice
+bbs bbs-a.txt "${W}h{tab}hunter22{enter}$W";               said "bbs: claim a handle" "the handle is yours here now"
+grep -qx 'bbs_key = [0-9a-f]\{64\}' build/bbs-a.txt && ok || bad "bbs: key not kept" "$(cat build/bbs-a.txt)"
+[ -f "$BBSD/users/alice.txt" ] && ! grep -rqF hunter22 "$BBSD" build/bbs-a.txt && ok || bad "bbs: no claim on disk, or the password is there"
+bbs bbs-a.txt "$W";                                        said "bbs: the owner calls again" "connected to gooberengine bbs as alice"
+printf '%s' "$out" | grep -qF "no password" && bad "bbs: owner called as unclaimed" "$out" || ok
+printf 'bbs_handle = alice\n' > build/bbs-c.txt
+bbs bbs-c.txt "$W";                                        said "bbs: claimed handle needs its password" "alice is claimed"
+bbs bbs-c.txt "${W}wrong{enter}$W";                        said "bbs: wrong password" "wrong password for alice"
+grep -q bbs_key build/bbs-c.txt && bad "bbs: a refused key was kept" "$(cat build/bbs-c.txt)" || ok
+bbs bbs-c.txt "${W}hunter22{enter}$W";                     said "bbs: right password" "connected to gooberengine bbs as alice"
+bbs bbs-c.txt "${W}f${W}uy$W" --exec "load hello";         said "bbs: owner updates the upload" "[bbs] uploaded hello"
+bbs bbs-a.txt "${W}h{tab}newpass{enter}$W";                said "bbs: change the password" "password changed for alice"
+bbs bbs-c.txt "$W";                                        said "bbs: the old password stops working" "wrong password for alice"
+printf 'bbs_handle = bob\n' > build/bbs-b.txt
+bbs bbs-b.txt "${W}h{tab}{tab}$(printf '{bs}%.0s' 1 2 3)alice{enter}$W"; said "bbs: taking a claimed handle mid-call" "alice is claimed"
 kill $bbs_pid 2>/dev/null; wait $bbs_pid 2>/dev/null
 grep -qF 'alice uploaded hello' build/bbs_server.out && ok || bad "bbs server: no log" "$(cat build/bbs_server.out)"
+grep -qF 'alice changed the password' build/bbs_server.out && grep -qF 'gave the wrong password for alice' build/bbs_server.out && ok || bad "bbs server: passwords not logged" "$(cat build/bbs_server.out)"
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

@@ -4,7 +4,8 @@
  * tree, so the editor works like a paint program:
  *
  *   - the whole tileset is the canvas. Middle-drag (or Space + drag) pans it,
- *     and the wheel zooms it around the mouse.
+ *     as does the wheel (up and down; Shift+wheel across), and Ctrl+wheel
+ *     zooms it around the mouse.
  *   - the selected tile (or a block of tiles), boxed in yellow, is the only
  *     part that can be painted: a stroke stops at its edge. Clicking outside
  *     it selects the tile clicked instead; Shift+click there grows the
@@ -60,6 +61,7 @@ enum { A_FLIPX, A_FLIPY, A_TURN, NACTS, A_CLEAR = NACTS };   /* clearing has a k
 static const char act_keys[NACTS] = {'H', 'V', 'T'};
 static const char *const act_names[NACTS] = {"flip across (H)", "flip up-down (V)", "turn clockwise (T)"};
 static const int zooms[] = {1, 2, 3, 4, 6, 8, 12, 16};
+#define WHEEL_STEP 40            /* screen pixels the wheel pans the sheet a step */
 #define NZOOM 8
 #define START_ZOOM 4                /* 6x: a tile is 60 screen pixels */
 #define PREVIEW 82                  /* the preview window's starting size */
@@ -819,7 +821,12 @@ static void mouse(void) {
 
     /* the background */
     if (in.mouse_y < TOP || in.mouse_y >= BOT) return;
-    if (in.wheel) { zoom_at(in.wheel > 0 ? 1 : -1, in.mouse_x, in.mouse_y); clamp_pan(); }
+    if (in.wheel) {                   /* Ctrl+wheel zooms; the wheel pans up and down, Shift+wheel across */
+        if (ctrl_held()) zoom_at(in.wheel > 0 ? 1 : -1, in.mouse_x, in.mouse_y);
+        else if (shift_held()) T.ox += in.wheel * WHEEL_STEP;
+        else T.oy += in.wheel * WHEEL_STEP;
+        clamp_pan();
+    }
     if (btn == 3 || (btn == 1 && space)) {
         T.drag = 3;
         T.pan_btn = btn;
@@ -899,11 +906,9 @@ static void draw_background(int *hx, int *hy) {
         }
     }
     draw_rect(T.ox - 1, T.oy - 1, SHEET_W * z + 2, SHEET_H * z + 2, UI_RGB(1, 2, 3), false);
-    if (T.grid && z >= 6)               /* a faint pixel grid where painting happens, the same at tile edges */
-    {
-        for (int k = 1; k < nw; k++) draw_line(bx0 + k * z, by0, bx0 + k * z, by0 + bth - 1, UI_RGB(1, 1, 1));
-        for (int k = 1; k < nh; k++) draw_line(bx0, by0 + k * z, bx0 + btw - 1, by0 + k * z, UI_RGB(1, 1, 1));
-    }
+    if (T.grid && z >= 6)               /* a black dot at each pixel corner where painting happens, the same at tile edges */
+        for (int j = 1; j < nh; j++)
+            for (int k = 1; k < nw; k++) draw_plot(bx0 + k * z, by0 + j * z, COL_BLACK);
     draw_rect(bx0 - 1, by0 - 1, btw + 2, bth + 2, COL_YELLOW, false);
     if (z >= 2 && *hx >= 0)              /* the pixel the mouse would paint */
         draw_rect(bx0 + *hx * z - 1, by0 + *hy * z - 1, z + 2, z + 2, COL_WHITE, false);
@@ -1067,7 +1072,7 @@ static void draw(void) {
         snprintf(line, sizeof line, "tile %d (col %d row %d) x%d%s", ht, ht % SHEET_COLS, ht / SHEET_COLS, zooms[T.zoom],
                  T.tool == T_PICK ? "" : "  click: select  Shift: add");
         ui_bar_text(line, x, by, BAR_END, UI_RGB(2, 3, 3));
-    } else ui_bar_text("Ctrl+click: tile 0  middle drag: pan  wheel: zoom", x, by, BAR_END, UI_RGB(1, 2, 2));
+    } else ui_bar_text("Ctrl+click: tile 0  middle drag, wheel: pan  Ctrl+wheel: zoom", x, by, BAR_END, UI_RGB(1, 2, 2));
 }
 
 void tiles_frame(void) {

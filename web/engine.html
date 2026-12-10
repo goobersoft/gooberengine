@@ -32,7 +32,8 @@
 <input type="file" id="file" accept=".zip,.tar.gz,.tgz,.tar" style="display:none">
 <script>
   // Carts and save data live in the browser (IndexedDB), under /persist.
-  // The example carts are copied there the first time; after that they're yours to edit.
+  // The example carts are copied there, and updated when a new release changes them
+  // (a copy you edited is kept beside the new one as <name>-old).
   var statusEl = document.getElementById("status");
   function status(t) { statusEl.textContent = t; }
 
@@ -46,17 +47,70 @@
     });
   }
   function exists(FS, p) { try { FS.stat(p); return true; } catch (e) { return false; } }
-  // copy each bundled cart that isn't saved yet; a folder of carts (examples/) that is
-  // already there is looked into, so carts added to it later still appear. A cart that
-  // is there is never touched, so changes made to it are kept.
-  function addMissing(FS, from, to) {
+  // a fingerprint of a cart folder: FNV-1a over every file's path and bytes, in name order
+  // (editor scratch files like .unsaved/.saving are left out)
+  function treeHash(FS, dir) {
+    var h = 0x811c9dc5;
+    function mix(bytes) { for (var i = 0; i < bytes.length; i++) h = Math.imul(h ^ bytes[i], 16777619) >>> 0; }
+    function walk(d, rel) {
+      FS.readdir(d).filter(function (n) { return n !== "." && n !== ".."; }).sort().forEach(function (n) {
+        if (/\.(unsaved|saving)$/.test(n)) return;
+        var p = d + "/" + n;
+        mix(new TextEncoder().encode(rel + n + "\0"));
+        if (FS.isDir(FS.stat(p).mode)) walk(p, rel + n + "/");
+        else mix(FS.readFile(p));
+      });
+    }
+    walk(dir, "");
+    return h.toString(16);
+  }
+  function freeName(FS, base) {
+    var p = base, i = 2;
+    while (exists(FS, p)) p = base + i++;
+    return p;
+  }
+  // Copy each bundled cart that isn't saved yet; a folder of carts (examples/) that is
+  // already there is looked into, so carts added to it later still appear.
+  // manifest[path] is the fingerprint of the bundled cart last installed at that path.
+  // When the bundled cart changes (a new release), a saved copy that still matches the
+  // manifest is replaced; one that was changed (or that predates the manifest) is moved
+  // to <name>-old first, so edits are never lost.
+  function syncBundled(FS, from, to, manifest) {
     FS.readdir(from).forEach(function (n) {
       if (n === "." || n === "..") return;
       var a = from + "/" + n, b = to + "/" + n;
       if (!FS.isDir(FS.stat(a).mode)) return;
-      if (!exists(FS, b)) copyTree(FS, a, b);
-      else if (!exists(FS, a + "/main.gb") && FS.isDir(FS.stat(b).mode)) addMissing(FS, a, b);
+      if (!exists(FS, a + "/main.gb")) {                  // a folder of carts
+        if (!exists(FS, b) || FS.isDir(FS.stat(b).mode)) syncBundled(FS, a, b, manifest);
+        return;
+      }
+      var fresh = treeHash(FS, a);
+      if (exists(FS, b)) {
+        if (manifest[b] === fresh) return;                // already this version
+        var mine = treeHash(FS, b);
+        if (mine === fresh) { manifest[b] = fresh; return; }
+        if (manifest[b] !== mine) {                       // edited, or from before the manifest
+          var keep = freeName(FS, b + "-old");
+          FS.rename(b, keep);
+          console.log("kept your copy of " + b + " as " + keep);
+        } else removeTree(FS, b);
+      }
+      copyTree(FS, a, b);
+      manifest[b] = fresh;
     });
+  }
+  function removeTree(FS, p) {
+    if (FS.isDir(FS.stat(p).mode)) {
+      FS.readdir(p).forEach(function (n) { if (n !== "." && n !== "..") removeTree(FS, p + "/" + n); });
+      FS.rmdir(p);
+    } else FS.unlink(p);
+  }
+  var MANIFEST = "/persist/bundled.json";
+  function updateBundled(FS) {
+    var manifest = {};
+    try { manifest = JSON.parse(FS.readFile(MANIFEST, { encoding: "utf8" })); } catch (e) {}
+    syncBundled(FS, "/bundled-carts", "/persist/carts", manifest);
+    FS.writeFile(MANIFEST, JSON.stringify(manifest));
   }
 
   var syncing = false;
@@ -99,7 +153,7 @@
       var FS = Module.FS;
       FS.mkdirTree("/persist/carts");
       FS.mkdirTree("/persist/saves");
-      addMissing(FS, "/bundled-carts", "/persist/carts");     // new example carts appear, yours are kept
+      updateBundled(FS);     // new and updated example carts appear; your changes are kept
       persist();
       status("click the screen (or press a key) to start the sound");
     },

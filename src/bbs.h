@@ -8,8 +8,13 @@
  *              end with a byte count, and that many bytes follow the line.
  *   reply      "OK <len>\n" and len bytes, or "ERR <why>\n"
  *
- *   HELLO 1 <handle>       first: the protocol version and who you are (again to change it)
- *                          -> the BBS's name on the first line, its welcome after
+ *   HELLO 2 <handle> [key] first: the protocol version and who you are (again to change it).
+ *                          The key is a password's (bbs_key_of): a claimed handle needs
+ *                          its own, and a key on a handle nobody has claimed claims it
+ *                          -> the BBS's name, then "owner" (the key is the handle's),
+ *                             "claimed" (it is now) or "open" (no one's), then the welcome.
+ *                          (HELLO 1 <handle> still works, with no key: name, then welcome)
+ *   PASSWD <key>           a new password for your handle, once HELLO proved it yours
  *   BOARDS                 -> a line a board: name \t posts \t newest post's time \t about
  *   LIST <board>           -> a line a post, newest first: id \t time \t author \t subject
  *   READ <board> <id>      -> author \t time \t subject, a newline, then the text
@@ -23,23 +28,34 @@
  *
  * Times are seconds since 1970 (UTC). Text is printable ASCII: anything else
  * is turned into '?' on the way in, so the console's font can show it all.
- * Handles are not passwords: anyone can call themselves anything, and owning
- * an upload is only owning the handle. */
+ *
+ * Passwords: owning an upload is owning the handle, and a handle with a
+ * password is owned by whoever knows it. The console never sends the password:
+ * it sends a key made from it (PBKDF2-SHA-256 of the password, salted with the
+ * handle), and keeps that key in settings.txt. The server keeps only a salted
+ * hash of the key, in users/HANDLE.txt. The line isn't encrypted, so someone
+ * watching it could copy a key and use that handle, but never learn the
+ * password. A handle without a password is anyone's, as before. */
 #ifndef GE_BBS_H
 #define GE_BBS_H
 
-#define BBS_PROTO 1
+#define BBS_PROTO 2
 #define BBS_PORT 6464
+#define BBS_DEFAULT "bbs.goobersoft.com"   /* the one BBS alone calls */
 #define BBS_LINE_MAX 512
 #define BBS_HANDLE_MAX 16          /* letters, digits, - and _ */
 #define BBS_SUBJECT_MAX 60
 #define BBS_POST_MAX 4000          /* bytes of text in a post */
 #define BBS_UPLOAD_MAX (4u << 20)  /* a server's default cap on an uploaded cart's .zip */
 #define BBS_NAME_MAX 40            /* a cart's name on the server */
+#define BBS_PASSWORD_MAX 64        /* characters in a password, as typed */
+#define BBS_KEY_HEX 64             /* a key in hex: SHA256_LEN bytes */
+#define BBS_KEY_ROUNDS 100000      /* PBKDF2 rounds: a guess at a stolen key costs this many */
 
 int bbs_server_main(const char *dir, int port);   /* bbs_server.c: runs until killed; returns an exit code */
 bool bbs_handle_ok(const char *h);
 void bbs_clean_text(char *s, bool newlines);      /* anything not printable (or a newline, if allowed) -> '?' */
+void bbs_key_of(const char *handle, const char *password, char key[BBS_KEY_HEX + 1]);   /* bbs.c */
 
 /* ---- sockets: the same calls on Linux and Windows; none in the browser ---- */
 #if defined(__EMSCRIPTEN__)

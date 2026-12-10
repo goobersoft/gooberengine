@@ -1,6 +1,7 @@
 /* BBS: call a BBS (bbs.h) from the console. Its boards to read and post on,
  * and its files: carts others uploaded, to get and load, and yours to put up.
  *
+ *   handle    your handle, and its password: Tab between them, Enter calls (or changes them)
  *   home      the welcome, then the boards and "files": Enter opens one, H your handle, Esc hangs up
  *   posts     a board's posts, newest first: Enter reads, N writes a new one
  *   read      a post: Up/Down scroll, R replies
@@ -10,9 +11,14 @@
  * The socket never blocks a frame: it is read and written once a frame, and
  * one request is out at a time. A cart that comes down is unpacked into the
  * carts folder like IMPORT does (only a cart's own files are written), next to
- * what is there: rocket, then rocket-2 if rocket is taken. */
+ * what is there: rocket, then rocket-2 if rocket is taken.
+ *
+ * A password never leaves this file as typed: it becomes a key (bbs_key_of),
+ * which is what goes to the BBS and into settings.txt. The handle and key are
+ * only saved once a BBS has taken them. */
 #include "engine.h"
 #include "bbs.h"
+#include "sha256.h"
 #include <SDL2/SDL_scancode.h>
 #include <ctype.h>
 #include <stdarg.h>
@@ -22,6 +28,16 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include <time.h>
+
+/* salted with the handle, so one password makes a different key for each handle */
+void bbs_key_of(const char *handle, const char *password, char key[BBS_KEY_HEX + 1]) {
+    char salt[64];
+    int n = snprintf(salt, sizeof salt, "gooberengine-bbs:");
+    for (const char *p = handle; *p && n < (int)sizeof salt - 1; p++) salt[n++] = (char)tolower((unsigned char)*p);
+    uint8_t k[SHA256_LEN];
+    pbkdf2_sha256(password, strlen(password), salt, (size_t)n, BBS_KEY_ROUNDS, k);
+    hex_of(k, sizeof k, key);
+}
 
 #ifdef BBS_NO_SOCKETS
 void bbs_open(const char *arg) { (void)arg; shell_print("the BBS needs networking, which the browser doesn't have", COL_ORANGE); }
@@ -38,7 +54,7 @@ void bbs_frame(void) { ui_mode = MODE_SHELL; }
 #define MAX_LINES 2000
 
 enum { V_HANDLE, V_CALLING, V_HOME, V_POSTS, V_READ, V_COMPOSE, V_FILES };
-enum { R_NONE, R_HELLO, R_BOARDS, R_LIST, R_READ, R_POST, R_FILES, R_GET, R_PUT, R_BYE };
+enum { R_NONE, R_HELLO, R_BOARDS, R_LIST, R_READ, R_POST, R_FILES, R_GET, R_PUT, R_PASSWD, R_BYE };
 
 typedef struct { char name[48], about[128]; int posts; long long time; } Board;
 typedef struct { int id; long long time; char author[BBS_HANDLE_MAX + 1], subject[BBS_SUBJECT_MAX + 1]; } Post;
@@ -77,7 +93,12 @@ static struct {
     bool discard;               /* Esc once with text written: Esc again throws it away */
     /* handle */
     char handle[BBS_HANDLE_MAX + 1];
+    char password[BBS_PASSWORD_MAX + 1];
+    int hfield;                 /* 0: the handle is being typed, 1: the password */
     int back;                   /* the view the handle screen goes back to */
+    char try_handle[BBS_HANDLE_MAX + 1], try_key[BBS_KEY_HEX + 1];   /* what HELLO says: saved once it's taken */
+    char new_key[BBS_KEY_HEX + 1];   /* PASSWD's, saved once it's taken */
+    bool owner;                 /* the BBS knows the handle's password is ours */
     /* files */
     bool load_after;            /* the cart coming down is loaded once it's in (Enter, not D) */
     bool confirm_put;           /* U asks first */
@@ -154,6 +175,10 @@ static void requestf(int kind, const char *fmt, ...) {
 
 static void on_reply(int kind, bool ok, char *body, size_t len);
 
+static void hello(void) {
+    requestf(R_HELLO, "HELLO %d %s%s%s", BBS_PROTO, B.try_handle, B.try_key[0] ? " " : "", B.try_key);
+}
+
 static void call(void) {
     hang_up_quietly();
     bbs_sock_init();
@@ -179,9 +204,7 @@ static void call(void) {
     if (r != 0 && !BBS_E_INPROGRESS(bbs_sock_err())) { bbs_sock_close(B.s); leave("the BBS did not answer", COL_RED); return; }
     B.open = B.connecting = true;
     B.view = V_CALLING;
-    char line[64];
-    snprintf(line, sizeof line, "HELLO %d %s", BBS_PROTO, settings.bbs_handle);
-    request(R_HELLO, line, NULL, 0);              /* goes out once the call connects */
+    hello();                                       /* goes out once the call connects */
 }
 
 /* the reply to the request out, once it has all come */
@@ -330,37 +353,71 @@ static void wrap(const char *text, int cols) {
 }
 
 static void got_get(const char *zip, size_t len);
+static void open_handle(int back, int field);
+
+/* HELLO was turned down: a wrong or missing password asks for it again */
+static void hello_refused(const char *why) {
+    bool password = strstr(why, "password") && !strstr(why, "too many");
+    if (B.view == V_CALLING) {                    /* turned away at the door */
+        if (password) {
+            hang_up_quietly();                    /* Enter calls again */
+            open_handle(V_CALLING, 1);
+            status(COL_RED, "%s", why);
+            return;
+        }
+        char msg[300];
+        snprintf(msg, sizeof msg, "%s: %s", B.host, why);
+        leave(msg, COL_RED);
+        return;
+    }
+    /* a new handle, mid-call: the BBS still has the old one */
+    char tried[BBS_HANDLE_MAX + 1];
+    snprintf(tried, sizeof tried, "%s", B.try_handle);
+    snprintf(B.try_handle, sizeof B.try_handle, "%s", settings.bbs_handle);
+    snprintf(B.try_key, sizeof B.try_key, "%s", settings.bbs_key);
+    if (password && ui_mode == MODE_BBS) {
+        open_handle(B.view, 1);
+        snprintf(B.handle, sizeof B.handle, "%s", tried);
+    }
+    status(COL_RED, "%s", why);
+}
 
 static void on_reply(int kind, bool ok, char *body, size_t len) {
     if (!ok) {
-        if (kind == R_HELLO && B.view == V_CALLING) {    /* turned away at the door */
-            char msg[300];
-            snprintf(msg, sizeof msg, "%s: %s", B.host, body);
-            leave(msg, COL_RED);
-            return;
-        }
+        if (kind == R_HELLO) { hello_refused(body); return; }
         status(COL_RED, "%s", body);
         return;
     }
     char *rest = body;
     switch (kind) {
         case R_HELLO: {
-            char *name = next_line(&rest);
+            char *name = next_line(&rest), *state = next_line(&rest);
             snprintf(B.name, sizeof B.name, "%s", name ? name : B.host);
             snprintf(B.motd, sizeof B.motd, "%s", rest);
+            B.owner = state && (!strcmp(state, "owner") || !strcmp(state, "claimed"));
+            /* the BBS took them: keep them */
+            char err[256];
+            if (strcmp(settings.bbs_handle, B.try_handle) || strcmp(settings.bbs_key, B.try_key)) {
+                snprintf(settings.bbs_handle, sizeof settings.bbs_handle, "%s", B.try_handle);
+                snprintf(settings.bbs_key, sizeof settings.bbs_key, "%s", B.try_key);
+                settings_save(err, sizeof err);
+            }
+            const char *how = !state ? "" : !strcmp(state, "claimed") ? ": the handle is yours here now"
+                            : !strcmp(state, "open") ? " (no password: H sets one)" : "";
             if (B.view == V_CALLING) {
-                char addr[160];
-                snprintf(addr, sizeof addr, B.port == BBS_PORT ? "%s" : "%s:%d", B.host, B.port);
-                if (strcmp(settings.bbs_address, addr)) {
-                    char err[256];
-                    snprintf(settings.bbs_address, sizeof settings.bbs_address, "%s", addr);
-                    settings_save(err, sizeof err);
-                }
                 B.view = V_HOME;
                 B.sel[V_HOME] = B.top[V_HOME] = 0;
-                status(ui_col(COL_SKY), "connected to %s as %s", B.name, settings.bbs_handle);
-            } else status(ui_col(COL_SKY), "you are %s now", settings.bbs_handle);
+                status(ui_col(COL_SKY), "connected to %s as %s%s", B.name, settings.bbs_handle, how);
+            } else status(!strcmp(how, ": the handle is yours here now") ? COL_GREEN : ui_col(COL_SKY), "you are %s now%s", settings.bbs_handle, how);
             requestf(R_BOARDS, "BOARDS");
+            break;
+        }
+        case R_PASSWD: {
+            char err[256];
+            snprintf(settings.bbs_key, sizeof settings.bbs_key, "%s", B.new_key);
+            snprintf(B.try_key, sizeof B.try_key, "%s", B.new_key);
+            settings_save(err, sizeof err);
+            status(COL_GREEN, "password changed for %s", settings.bbs_handle);
             break;
         }
         case R_BOARDS: {
@@ -502,8 +559,10 @@ static void put_cart(void) {
 
 /* ---------------------------------------------------------------- opening */
 
-static void open_handle(int back) {
-    snprintf(B.handle, sizeof B.handle, "%s", settings.bbs_handle);
+static void open_handle(int back, int field) {
+    snprintf(B.handle, sizeof B.handle, "%s", B.try_handle);
+    memset(B.password, 0, sizeof B.password);
+    B.hfield = field;
     B.back = back;
     B.view = V_HANDLE;
 }
@@ -511,8 +570,10 @@ static void open_handle(int back) {
 void bbs_open(const char *arg) {
     char host[128] = "";
     int port = BBS_PORT;
-    if (!arg || !*arg) arg = settings.bbs_address;
-    if (!*arg) { shell_print("usage: BBS address[:port] (a BBS someone runs: see HELP BBS)", COL_RED); return; }
+    if (!arg || !*arg) {
+        arg = BBS_DEFAULT;
+        shell_print("calling " BBS_DEFAULT " (BBS address calls another)", ui_col(COL_SKY));
+    }
     if (sscanf(arg, "%127s %d", host, &port) < 1) return;
     char *colon = strchr(host, ':');
     if (colon) { *colon = 0; port = atoi(colon + 1); }
@@ -525,9 +586,11 @@ void bbs_open(const char *arg) {
     B.name[0] = B.motd[0] = B.status[0] = 0;
     memset(B.sel, 0, sizeof B.sel);
     memset(B.top, 0, sizeof B.top);
-    B.discard = B.confirm_put = false;
+    B.discard = B.confirm_put = B.owner = false;
+    snprintf(B.try_handle, sizeof B.try_handle, "%s", settings.bbs_handle);
+    snprintf(B.try_key, sizeof B.try_key, "%s", settings.bbs_key);
     ui_mode = MODE_BBS;
-    if (!bbs_handle_ok(settings.bbs_handle)) open_handle(V_CALLING);   /* who you are, before the first call */
+    if (!bbs_handle_ok(settings.bbs_handle)) open_handle(V_CALLING, 0);   /* who you are, before the first call */
     else call();
 }
 
@@ -610,11 +673,39 @@ static const char *right_bar(void) {
 
 /* ---------------------------------------------------------------- views */
 
+/* Enter on the handle screen: call with them, change them, or change the password */
+static void handle_enter(void) {
+    if (!bbs_handle_ok(B.handle)) { status(COL_RED, "a handle is 1-%d letters, digits, - and _", BBS_HANDLE_MAX); B.hfield = 0; return; }
+    if (B.back != V_CALLING && B.req != R_NONE) return;
+    bool same = !strcasecmp(B.handle, settings.bbs_handle);
+    char key[BBS_KEY_HEX + 1] = "";
+    if (B.password[0]) bbs_key_of(B.handle, B.password, key);
+    else if (same) snprintf(key, sizeof key, "%s", settings.bbs_key);   /* empty: keep the one there is */
+    memset(B.password, 0, sizeof B.password);
+    if (B.back != V_CALLING && same && B.owner && key[0] && strcmp(key, settings.bbs_key)) {
+        snprintf(B.new_key, sizeof B.new_key, "%s", key);
+        B.view = B.back;
+        status(ui_col(COL_SKY), "changing the password...");
+        requestf(R_PASSWD, "PASSWD %s", key);
+        return;
+    }
+    snprintf(B.try_handle, sizeof B.try_handle, "%s", B.handle);
+    snprintf(B.try_key, sizeof B.try_key, "%s", key);
+    if (B.back == V_CALLING) { call(); return; }
+    B.view = B.back;
+    hello();
+}
+
 static void view_handle(void) {
-    for (int i = 0; i < in.nevents; i++) {
+    for (int i = 0; i < in.nevents && B.view == V_HANDLE && ui_mode == MODE_BBS; i++) {
         const KeyEvent *ev = &in.events[i];
         if (ev->type == EV_TEXT && !(ev->mod & (MOD_CTRL | MOD_ALT))) {
             for (const char *p = ev->text; *p; p++) {
+                if (B.hfield == 1) {               /* a password is taken as typed */
+                    size_t n = strlen(B.password);
+                    if (n < BBS_PASSWORD_MAX && *p >= 32 && *p <= 126) { B.password[n] = *p; B.password[n + 1] = 0; }
+                    continue;
+                }
                 size_t n = strlen(B.handle);
                 int c = ui_input_case((unsigned char)*p);
                 if (n < BBS_HANDLE_MAX && (isalnum(c) || c == '-' || c == '_')) { B.handle[n] = (char)c; B.handle[n + 1] = 0; }
@@ -622,32 +713,55 @@ static void view_handle(void) {
             continue;
         }
         if (ev->type != EV_KEY) continue;
-        if (ev->sc == SDL_SCANCODE_BACKSPACE && B.handle[0]) B.handle[strlen(B.handle) - 1] = 0;
-        else if (ev->sc == SDL_SCANCODE_ESCAPE) {
-            if (B.back == V_CALLING) { leave(NULL, 0); return; }
-            B.view = B.back;
-        } else if (ev->sc == SDL_SCANCODE_RETURN || ev->sc == SDL_SCANCODE_KP_ENTER) {
-            if (!bbs_handle_ok(B.handle)) { status(COL_RED, "a handle is 1-16 letters, digits, - and _"); continue; }
-            char err[256];
-            snprintf(settings.bbs_handle, sizeof settings.bbs_handle, "%s", B.handle);
-            settings_save(err, sizeof err);
-            if (B.back == V_CALLING) { call(); return; }
-            B.view = B.back;
-            requestf(R_HELLO, "HELLO %d %s", BBS_PROTO, settings.bbs_handle);
+        char *s = B.hfield ? B.password : B.handle;
+        switch (ev->sc) {
+            case SDL_SCANCODE_BACKSPACE: if (s[0]) s[strlen(s) - 1] = 0; break;
+            case SDL_SCANCODE_TAB: case SDL_SCANCODE_UP: case SDL_SCANCODE_DOWN: B.hfield = !B.hfield; break;
+            case SDL_SCANCODE_ESCAPE:
+                memset(B.password, 0, sizeof B.password);
+                if (B.back == V_CALLING) { leave(NULL, 0); return; }
+                B.view = B.back;
+                break;
+            case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: handle_enter(); break;
+            default: break;
         }
+    }
+    if (B.view != V_HANDLE || ui_mode != MODE_BBS) return;
+    int y = TOP_Y + 20, py = y + FONT_H + 10, w = 6 * BBS_PASSWORD_MAX / 2 + 8;
+    if (in.mouse_hit[1] && in.mouse_x >= 90 && in.mouse_x < 90 + w) {
+        if (in.mouse_y >= y - 2 && in.mouse_y < y + FONT_H + 2) B.hfield = 0;
+        else if (in.mouse_y >= py - 2 && in.mouse_y < py + FONT_H + 2) B.hfield = 1;
     }
     draw_cls(UI_RGB(0, 0, 1));
     bar("BBS", B.host);
-    int y = TOP_Y + 20;
-    draw_text("your handle", 10, y, COL_WHITE);
-    draw_rect(90, y - 2, 6 * BBS_HANDLE_MAX + 8, FONT_H + 4, COL_BLACK, true);
-    draw_rect(90, y - 2, 6 * BBS_HANDLE_MAX + 8, FONT_H + 4, COL_YELLOW, false);
-    int ex = draw_text(B.handle, 93, y, COL_WHITE);
-    if ((frame_count / 30) % 2 == 0) draw_char(127, ex, y, COL_YELLOW);
-    draw_text("the name others see on your posts and uploads:", 10, y + 24, UI_RGB(1, 2, 2));
-    draw_text("letters, digits, - and _, up to 16.", 10, y + 24 + FONT_H, UI_RGB(1, 2, 2));
-    draw_text("it isn't a password: anyone can pick any handle.", 10, y + 24 + FONT_H * 2, UI_RGB(1, 2, 2));
-    footer("Enter: use it   Esc: back");
+    bool blink = (frame_count / 30) % 2 == 0;
+    const char *labels[2] = {"your handle", "password"};
+    for (int f = 0; f < 2; f++) {
+        int fy = f ? py : y;
+        char shown[BBS_PASSWORD_MAX + 1];
+        if (f) {                                   /* one * a character, as many as fit */
+            size_t n = strlen(B.password), max = BBS_PASSWORD_MAX / 2;
+            memset(shown, '*', n < max ? n : max);
+            shown[n < max ? n : max] = 0;
+        } else snprintf(shown, sizeof shown, "%s", B.handle);
+        draw_text(labels[f], 10, fy, B.hfield == f ? COL_YELLOW : COL_WHITE);
+        draw_rect(90, fy - 2, w, FONT_H + 4, COL_BLACK, true);
+        draw_rect(90, fy - 2, w, FONT_H + 4, B.hfield == f ? COL_YELLOW : UI_RGB(1, 2, 2), false);
+        int ex = draw_text(shown, 93, fy, COL_WHITE);
+        if (B.hfield == f && blink) draw_char(127, ex, fy, COL_YELLOW);
+    }
+    bool mine = B.back != V_CALLING && B.owner && !strcasecmp(B.handle, settings.bbs_handle);
+    const char *about[] = {
+        "your handle is the name others see on your posts",
+        "and uploads: letters, digits, - and _, up to 16.",
+        "",
+        mine ? "it's yours on this BBS: a password typed here" : "a password claims the handle on each BBS you",
+        mine ? "becomes its new one." : "call: no one else can use it there after that.",
+        settings.bbs_key[0] && !strcasecmp(B.handle, settings.bbs_handle) ? "left empty, the password you have is kept."
+                                                                           : "left empty, anyone can use the handle.",
+    };
+    for (int i = 0; i < 6; i++) draw_text(about[i], 10, py + 24 + FONT_H * i, UI_RGB(1, 2, 2));
+    footer("Tab: handle/password   Enter: use them   Esc: back");
 }
 
 static void view_calling(void) {
@@ -698,7 +812,7 @@ static void view_home(void) {
             }
             case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: case SDL_SCANCODE_SPACE: open_home_row(B.sel[V_HOME]); break;
             case SDL_SCANCODE_F: B.sel[V_HOME] = B.nboards; open_home_row(B.nboards); break;
-            case SDL_SCANCODE_H: open_handle(V_HOME); return;
+            case SDL_SCANCODE_H: open_handle(V_HOME, 0); return;
             default: break;
         }
     }

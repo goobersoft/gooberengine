@@ -611,7 +611,7 @@ typedef struct {
     int fx_burn;                            /* 0-FX_BURN_MAX: how slowly lit pixels fade out */
     int fx_bleed;                           /* 0-100: how far each color smears to the right */
     char bbs_handle[17];                    /* the name the BBS shows on your posts and uploads */
-    char bbs_address[128];                  /* the BBS last called: BBS alone calls it again */
+    char bbs_key[65];                       /* the handle's password, as a key (bbs.h): "" if it has none */
 } Settings;
 #define FX_BURN_MAX 80
 enum { INDENT_SMART, INDENT_AUTO, INDENT_NONE, NINDENTS };

@@ -181,16 +181,21 @@ Shows the carts here as a list. Up/Down, PgUp/PgDn, Home/End or the mouse pick o
 
 @ :bbs bbs | BBS
     BBS [address[:port]]
-Calls a BBS: a place on the network where people share carts and talk about them. `BBS` alone calls the last one again. The first time, you pick a handle: the name others see on your posts and uploads. It isn't a password, as anyone can pick any handle.
+Calls a BBS: a place on the network where people share carts and talk about them. `BBS` alone calls GooberSoft's, `bbs.goobersoft.com`. The first time, you pick a handle: the name others see on your posts and uploads.
+
+A handle with no password is anyone's. Give it a password (H, then Tab) and you claim it on that BBS: from then on only that password gets in as you, so no one else can post as you or replace your uploads. With a password set, each BBS you call claims the handle the first time. H with a new password changes it on the BBS you are on. If the password is wrong, the handle screen asks again.
 
 # Keys
-- home: Enter opens a board or `files`, F goes to files, H changes your handle, Esc hangs up
+- the handle screen: Tab moves between the handle and the password, Enter uses them
+- home: Enter opens a board or `files`, F goes to files, H changes your handle or password, Esc hangs up
 - a board: Enter reads a post, N writes one, Esc goes back
 - a post: Up/Down scroll, R replies
 - writing: Tab moves between the subject and the text, Ctrl+S posts, Esc twice throws it away
 - files: Enter gets a cart and loads it, D only gets it, U uploads the loaded cart (SAVE first)
 
 A cart you get goes into the carts folder like {:import|IMPORT}. If you have one with that name already, it goes beside it as `name-2`. Uploading a name again replaces your own earlier upload, but not someone else's.
+
+The password itself never leaves your machine: what is sent, and kept in `settings.txt`, is a key made from it. The line isn't encrypted, though, so don't think of it as bank-grade.
 
 To run a BBS, start `gooberengine --bbs-server folder` on a machine others can reach. Its boards, posts and carts are plain files in that folder (see the README). Networking isn't there in the browser.
 
@@ -257,7 +262,7 @@ The selection is also the {map-editor|map editor}'s brush: pick a tile (or a blo
 - The tools window has 64 shades, from black to white; the palette's 4 colors are its corners and every 21st. Shades between two colors draw dithered. Left click: shade A, right click: shade B; the bar under them is transparent.
 - 1 2 3 4: shade A is one of the palette's 4 colors (0, 85, 170, 255). [ and ]: shade A one darker / lighter (with Shift, 17).
 - , and . (or a click on the palette under the shades, right click to go back): show the tiles in another palette. It is only how they look here, and the map editor shows the same one.
-- Middle click: pick up a shade. Middle drag, or Space + drag: pan. Wheel: zoom.
+- Middle click: pick up a shade. Middle drag, Space + drag, or the wheel (Shift+wheel: across): pan. Ctrl+wheel: zoom.
 - P F L R O I: pencil, fill, line, rectangle, oval, pick a shade
 - While dragging a line, rectangle or oval: Shift keeps it 1:1 (a line snaps to across, up-down or 45 degrees; a rectangle becomes a square, an oval a circle). Ctrl fills a rectangle or oval, or, if it is set to filled, draws just its outline. A right click on the rectangle or oval button sets it to filled (marked with a dot) or back.
 - Fill paints over the pixels of the clicked shade that touch it. A right click on its button (marked with a dot) makes it paint over every pixel of that shade in the yellow box instead; Ctrl+click does the other one, once.
@@ -284,7 +289,7 @@ The brush follows the {tile-editor|tile editor}: the tile selected there (tile 0
 - E: brush = empty (erases). [ / ]: the previous / next tile.
 - T: draw with the next tileset.
 - Ctrl+arrows: add or remove a column or row of screens (1 to 10 each way)
-- wheel, = / -: zoom. Middle drag, Space + drag, arrows: move around.
+- Ctrl+wheel, = / -: zoom. Wheel (Shift+wheel: across), middle drag, Space + drag, arrows: move around, at any zoom.
 - Ctrl+C / X: the selection into the brush. Del: clear the selection.
 - G: guides. Ctrl+Z / Y: undo, redo.
 - Ctrl+S: save `maps/NAME.g64`. Ctrl+R: run. Esc: the shell.

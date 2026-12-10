@@ -410,12 +410,13 @@ void ui_text_panel(const char *s, int bottom, int color) {
     }
 }
 
-/* one tab icon at x, y (ui_icons): pressed (the open editor) it sits a pixel
- * down and right, without its shadow; lit, it is hovered; dirty (unsaved), its picture is red */
-static void draw_icon(int n, int x, int y, bool pressed, bool lit, bool dirty) {
+/* one tab icon at x, y (ui_icons): pressed (the open editor) it is lit up without its
+ * shadow, and, if sink, sits a pixel down and right; lit, it is hovered; dirty (unsaved),
+ * its picture is red */
+static void draw_icon_at(int n, int x, int y, bool pressed, bool sink, bool lit, bool dirty) {
     int body = pressed ? UI_RGB(1, 2, 3) : UI_RGB(0, 0, 1);
     int pic = dirty ? COL_RED : pressed ? COL_BLACK : lit ? COL_WHITE : UI_RGB(2, 3, 3);
-    if (pressed) x++, y++;
+    if (pressed && sink) x++, y++;
     for (int r = 0; r < 10; r++)
         for (int c = 0; c < 10; c++) {
             char p = ui_icons[n][r][c];
@@ -423,6 +424,10 @@ static void draw_icon(int n, int x, int y, bool pressed, bool lit, bool dirty) {
             else if (p == '#') draw_plot(x + c, y + r, pic);
             else if (p == 'o' && !pressed) draw_plot(x + c, y + r, COL_BLACK);
         }
+}
+
+static void draw_icon(int n, int x, int y, bool pressed, bool lit, bool dirty) {
+    draw_icon_at(n, x, y, pressed, true, lit, dirty);
 }
 
 /* s on the bar at y, from x to at most end: cut off, it ends in the "more" mark
@@ -445,13 +450,13 @@ int ui_bar_text(const char *s, int x, int y, int end, int color) {
  * draws it while the tree is open, the editors' top bar while it is shut */
 void ui_tree_button(void) {
     bool over = in.mouse_y >= 0 && in.mouse_y < FONT_H && in.mouse_x >= 0 && in.mouse_x < 10;
-    draw_icon(UI_ICON_TREE, 0, 0, tree_open, over, false);     /* pressed while the tree is open, like a tab */
+    draw_icon_at(UI_ICON_TREE, 0, 0, tree_open, false, over, false);   /* lit while the tree is open, not sunk */
     if (in.mouse_hit[1] && over) tree_open = !tree_open;
 }
 
-/* the editors' top bar: the file tree's button, an icon per editor (and the
- * shell), red while unsaved, the hovered icon's name (or a note: save all's),
- * and save, save all and run at the right if there is room */
+/* the editors' top bar: the file tree's button, an icon per editor, red while
+ * unsaved, the hovered icon's name (or a note: save all's), and at the right
+ * the shell's icon, then save, save all and run if there is room */
 int ui_draw_tabs(void) {
     static const struct { const char *word; int mode, kind; } tabs[] = {
         {"shell", MODE_SHELL, -2}, {"code", MODE_EDITOR, -1}, {"tiles", MODE_TILES, RES_TILES}, {"map", MODE_MAP, RES_MAP},
@@ -459,21 +464,24 @@ int ui_draw_tabs(void) {
         {"palette", MODE_PALETTE, RES_PAL}};
     draw_rect(0, 0, UI_W, FONT_H, UI_RGB(0, 1, 2), true);
     /* the tree button: the open tree's header holds it, so it stays at the screen's top left;
-     * the icons keep their place either way */
-    if (view_x == 0) ui_tree_button();
-    int x = 10;
+     * while the tree is open the icons start at the view's left edge, in its place */
+    int x = 0;
+    if (view_x == 0) ui_tree_button(), x = 10;
     const char *hovered = NULL;
     int ntabs = (int)(sizeof tabs / sizeof tabs[0]), here = -2;
+    /* the shell (tabs[0]) sits at the right, before save, save all and run; the editors from here */
+    int sx = UI_W - 4 * 10 - 1;
     for (int i = 0; i < ntabs; i++) {
+        int ix = i == 0 ? sx : x;
         if (ui_mode == tabs[i].mode) here = tabs[i].kind;
         bool dirty = tabs[i].kind == -1 ? editor_modified() : tabs[i].kind >= 0 && docs_dirty(tabs[i].kind);
-        bool hot = in.mouse_y >= 0 && in.mouse_y < FONT_H && in.mouse_x >= x && in.mouse_x < x + 10;
-        draw_icon(i, x, 0, ui_mode == tabs[i].mode, hot, dirty);
+        bool hot = in.mouse_y >= 0 && in.mouse_y < FONT_H && in.mouse_x >= ix && in.mouse_x < ix + 10;
+        draw_icon(i, ix, 0, ui_mode == tabs[i].mode, hot, dirty);
         if (hot) {
             hovered = tabs[i].word;
             if (in.mouse_hit[1]) ui_switch(tabs[i].mode);
         }
-        x += 10;
+        if (i > 0) x += 10;
     }
     /* save (Ctrl+S), save all (Ctrl+Shift+S), run (Ctrl+R): save and run send the editor its key,
      * so they do just what the key does; not on the settings screen, which has nothing to save.
@@ -481,7 +489,7 @@ int ui_draw_tabs(void) {
     static const struct { const char *word; int sc, mod; } keys[] = {
         {"save ^S", SDL_SCANCODE_S, MOD_CTRL}, {"save all shift ^S", SDL_SCANCODE_S, MOD_CTRL | MOD_SHIFT}, {"run ^R", SDL_SCANCODE_R, MOD_CTRL}};
     int kx = UI_W - 3 * 10 - 1;
-    if (ui_mode != MODE_SETTINGS && x + 3 + text_width("music") + 3 <= kx) {
+    if (ui_mode != MODE_SETTINGS && x + 3 + text_width("music") + 3 <= sx) {
         bool here_dirty = here == -1 ? editor_modified() : here >= 0 && docs_dirty(here);
         bool dirty[3] = {here_dirty, ui_unsaved(), false};
         for (int i = 0; i < 3; i++, kx += 10) {
@@ -494,7 +502,7 @@ int ui_draw_tabs(void) {
             else platform_queue_key(keys[i].sc, keys[i].mod);
         }
     }
-    draw_clip(x, 0, UI_W - 3 * 10 - 1 - x, FONT_H);
+    draw_clip(x, 0, sx - x, FONT_H);
     if (hovered) draw_text(hovered, x + 3, 0, UI_RGB(2, 3, 3));
     else if (frame_count < note_until) draw_text(note, x + 3, 0, note_color);
     draw_clip_reset();

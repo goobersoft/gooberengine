@@ -119,7 +119,7 @@ For the code editor, GooberBASIC also exports two read-only lookups: `lex_is_key
 | `NEW [name]` | make a cart folder with a starter `main.gb` and open it in the editor. Without a name: a fresh untitled cart |
 | `SAVE [name]` | save everything being edited: code, tiles, map, sound, palettes. On an untitled cart, `SAVE mygame` makes `carts/mygame`, and `SAVE` alone makes `carts/untitled` (asking first if that name is taken) |
 | `BROWSE` | pick a cart from a list: Up/Down, PgUp/PgDn, Home/End or the mouse (the wheel scrolls), Enter (or a second click) runs, L loads |
-| `BBS [address]` | call a [BBS](#the-bbs): read and post on its boards, get carts others put up, upload yours. `BBS` alone calls the last one again. Not in the browser |
+| `BBS [address]` | call a [BBS](#the-bbs): read and post on its boards, get carts others put up, upload yours. `BBS` alone calls `bbs.goobersoft.com`. Not in the browser |
 | `EXPORT [file]` | zip the loaded cart folder: `carts/<name>.zip`, or `file` (`.zip` is added; `file.tar.gz` writes a gzipped tar). SAVE first. See [Sharing carts](#sharing-carts) |
 | `EXPORT FONT [file]` | the cart's font, as the font editor has it (unsaved changes too), as a picture: `carts/<cart>-<font>.png`, or `file` (`.png` is added). Its 70 glyphs, 16 to a row in the editor's order, white on transparent, one pixel each |
 | `EXPORT target [folder]` | make a standalone game: `LINUX`, `WINDOWS`, `WEB` or `ALL` (several may be given). Written to `exports/<name>/` unless a folder is given. See [Exporting games](#exporting-games) |
@@ -142,7 +142,7 @@ GooberEngine boots into a new **untitled cart**, so you can start typing code (`
 
 Up/Down recalls history. If anything being edited has unsaved changes, `LOAD`, `NEW` and `RUN name` ask `discard them? (Y/N)` first. Press Y to discard the changes and go ahead, or N (or Esc) to keep them. `QUIT` asks `save changes? (Y/N)` instead: Y saves everything and quits, N quits without saving, and Esc stays in the shell. If the window is closed with unsaved work, it is kept next to each file as `NAME.unsaved` (`main.gb.unsaved`, `tiles/tile-0.g64.unsaved` …).
 
-To switch between the code, tile, map, sound, music, font and palette editors, pick a file in the [file tree](#the-file-tree) or click the icons at the top of any editor (hover over one for its name; the first goes back to the shell, and one drawn in red has unsaved changes). From the shell, `EDIT`, `TILES`, `MAP`, `SOUND`, `MUSIC`, `FONT` and `PALETTE` open them.
+To switch between the code, tile, map, sound, music, font and palette editors, pick a file in the [file tree](#the-file-tree) or click the icons at the top of any editor (hover over one for its name; the one at the right, beside save, save all and run, goes back to the shell; one drawn in red has unsaved changes). From the shell, `EDIT`, `TILES`, `MAP`, `SOUND`, `MUSIC`, `FONT` and `PALETTE` open them.
 
 | Key | |
 |---|---|
@@ -282,7 +282,7 @@ The colors mark keywords, console and core commands, type names, constants, numb
 
 `TILES` edits a tileset: 400 × 240 pixels, 960 tiles. Tiles are monochrome: each pixel is a **shade**, 0 (darkest) to 255 (lightest), or transparent. The editor shows them in one of the cart's [palettes](#shades-and-palettes) (`,` and `.` pick which), but that is only how they look: a cart can draw the same tiles in any palette. As a rule, draw tiles in the palette's 4 colors (0, 85, 170, 255: `SHADE_0` to `SHADE_3`). In-between shades work, but they're meant for effects, and they don't blend exactly with other in-between shades (see Blending under [Shades and palettes](#shades-and-palettes)). That's more than fits beside the file tree, so the editor works like a paint program:
 
-- **The tileset** is where you paint. Middle-drag (or Space + drag) pans it, and the wheel zooms it (1× to 16×, starting at 6×) around the mouse.
+- **The tileset** is where you paint. Middle-drag (or Space + drag) pans it, as does the wheel (up and down; Shift+wheel across), and Ctrl+wheel zooms it (1× to 16×, starting at 6×) around the mouse.
 - **The selection:** a yellow box marks the tile being edited, or a 2×2 or 4×4 block of tiles with **Z**, for sprites bigger than one tile. Only the selection can be painted: a stroke, line, rectangle or fill stops at its edge, so the tiles around it are safe. Click outside it to select another tile; tile 0 is selected when the editor opens and when it opens another tileset. The lines between tiles aren't drawn across it, so a block reads as one picture; at 6× and above a faint pixel grid shows inside it instead.
 - **The map's brush:** the selection is what the map editor paints with. Select a tile, switch to the map (the map icon at the top or the file tree), and the pen draws that tile; select a 2×2 or 4×4 block and one click stamps the whole block.
 - **The preview window** shows the selection by itself, at the biggest size that fits. It's only for looking. Drag it by its title bar, and drag its bottom-right corner to make it bigger or smaller.
@@ -300,7 +300,8 @@ The colors mark keywords, console and core commands, type names, constants, numb
 | Del | clear the block |
 | arrows | move the selection to another tile (the view follows it) |
 | Shift+arrows | nudge the pixels one step (they wrap around) |
-| = / -, mouse wheel | zoom the tileset in / out |
+| = / -, Ctrl+wheel | zoom the tileset in / out (Ctrl+wheel around the mouse) |
+| wheel, Shift+wheel | pan the tileset up and down, across |
 | Home | zoom, view and windows back to where they started |
 | X | swap shades A and B |
 | 1 2 3 4 | shade A is one of the palette's 4 colors: 0, 85, 170, 255 |
@@ -349,8 +350,8 @@ The file is looked for as given, then in the carts folder, then in the cart's fo
 | [ / ] | brush = the previous / next tile |
 | T | draw with the next tileset |
 | Ctrl+arrows | add or remove a column / row of screens |
-| mouse wheel, = / - | zoom in / out (the wheel zooms around the mouse) |
-| middle drag, Space + drag, arrows (Shift: 10 cells), Home | move around the map |
+| Ctrl+wheel, = / - | zoom in / out (Ctrl+wheel zooms around the mouse) |
+| wheel, Shift+wheel, middle drag, Space + drag, arrows (Shift: 10 cells), Home | move around the map, at any zoom (wheel: up and down; Shift+wheel: across) |
 | Ctrl+C / Ctrl+X, Del | copy / cut the selection into the brush, clear the selection |
 | G | guides on/off |
 | Ctrl+Z / Ctrl+Y | undo / redo (64 steps) |
@@ -799,13 +800,20 @@ A cart is shared as one `.zip`. `EXPORT` zips the loaded cart folder, as compres
 
 ## The BBS
 
-A BBS is a place on the network to share carts and talk about them. Somebody runs one, and anyone who can reach that machine calls it from the shell with `BBS address` (`BBS 192.168.1.20`, or `BBS bbs.example.org:7000` for a port other than 6464). `BBS` alone calls the last one again.
+A BBS is a place on the network to share carts and talk about them. Somebody runs one, and anyone who can reach that machine calls it from the shell with `BBS address` (`BBS 192.168.1.20`, or `BBS bbs.example.org:7000` for a port other than 6464). `BBS` alone calls GooberSoft's, `bbs.goobersoft.com:6464`.
 
-The first time, it asks for your **handle**: the name others see on your posts and uploads (letters, digits, `-` and `_`, up to 16). It and the last address are kept in `settings.txt`. **A handle isn't a password:** anyone can call themselves anything. Owning an upload only means using the same handle, so a BBS is for people who trust each other a little, like a club or a class.
+The first time, it asks for your **handle**: the name others see on your posts and uploads (letters, digits, `-` and `_`, up to 16). It is kept in `settings.txt`.
+
+**Passwords.** A handle with no password is anyone's: whoever types it posts as it and owns its uploads. Give your handle a **password** (Tab to the password field, on the first call or with H later) and you claim it on that BBS. After that only the password gets in as you, so no one else can post under your name or replace your carts. With a password set, every BBS you call claims your handle the first time (unless someone there already has). On a BBS where the handle is yours, H with a new password changes it. A wrong password brings the handle screen back. Three wrong ones hang up the call, and an address with 10 wrong ones in 10 minutes has to wait.
+
+- The password never leaves your machine. The console turns it into a **key** (PBKDF2-SHA-256 with 100,000 rounds, salted with the handle), and that key is what goes to the BBS and into `settings.txt` (`bbs_key`). The BBS keeps only a salted hash of the key.
+- The line isn't encrypted. Someone who can watch your network, or read your `settings.txt`, could copy the key and use your handle on these BBSes. They still couldn't learn the password itself, so a password you reuse elsewhere isn't given away. A BBS is still best among people who trust each other a little, like a club or a class.
+- Lost your password? The sysop deletes `users/yourhandle.txt`, and the handle is free to claim again.
 
 | Screen | Keys |
 |---|---|
-| home | the BBS's welcome, its boards, and **files**. Enter (or a second click) opens one, F goes to files, H changes your handle, Esc hangs up |
+| handle | your handle and its password. Tab (or Up/Down, or a click) moves between them, Enter uses them, Esc goes back |
+| home | the BBS's welcome, its boards, and **files**. Enter (or a second click) opens one, F goes to files, H changes your handle or password, Esc hangs up |
 | a board | its posts, newest first. Enter reads one, N writes a new one, Esc goes back |
 | a post | Up/Down/PgUp/PgDn (or the wheel) scroll, R replies, Esc goes back |
 | writing | a subject and the text (up to 4,000 characters). Tab moves between them, Ctrl+S (or Ctrl+Enter) posts, Esc twice throws it away |
@@ -833,10 +841,11 @@ The first run fills the folder with a starting setup. Everything is a plain text
 | `boards/NAME/000001.txt` | a post: `author =`, `time =` and `subject =` lines, a blank line, then the text. Delete the file to take a post down |
 | `files/NAME.zip` | an uploaded cart. Drop a cart's zip here to offer it yourself |
 | `files/NAME.txt` | who uploaded it and when, its title, author and version, and how many times it has been got. Delete both files to take a cart down |
+| `users/HANDLE.txt` | a claimed handle: a salt and a hash of its key, never the password. Delete it to free the handle (for someone who lost their password) |
 
 Limits: 64 callers at once, a caller is hung up on after 10 minutes of silence, and uploads must be real carts (a zip with a `main.gb`). Everything is checked on the way in, and text is cut down to printable characters.
 
-**The protocol** is lines of text over TCP, so you can talk to a server by hand with `nc localhost 6464`: send `HELLO 1 yourname`, then `BOARDS`, `LIST general`, `FILES` and so on. Each reply is `OK <length>` followed by that many bytes, or `ERR <why>`. [src/bbs.h](src/bbs.h) lists every request.
+**The protocol** is lines of text over TCP, so you can talk to a server by hand with `nc localhost 6464`: send `HELLO 2 yourname`, then `BOARDS`, `LIST general`, `FILES` and so on. Each reply is `OK <length>` followed by that many bytes, or `ERR <why>`. [src/bbs.h](src/bbs.h) lists every request.
 
 ## GooberEngine in the browser
 
@@ -998,6 +1007,7 @@ GooberEngine finds the runtimes in `$GOOBERENGINE_RUNTIMES`, then in `runtimes/`
 | `src/bbs.h` | the BBS protocol, and sockets that work the same on Linux and Windows |
 | `src/bbs.c` | `BBS`: calling a BBS, its boards and files, on screen |
 | `src/bbs_server.c` | `--bbs-server`: the BBS itself, keeping everything as plain files |
+| `src/sha256.c` | SHA-256, HMAC and PBKDF2, for BBS passwords |
 | `src/export.c` | game export (packing carts into runtimes, the .zip writer) and the player's start-up |
 | `src/version.c` | the version: the date the engine was compiled |
 | `src/web.c` | the browser build's downloads, uploads and dropped files |

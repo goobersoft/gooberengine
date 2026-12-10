@@ -11,11 +11,14 @@
  *   boards/NAME/000001.txt     a post: author =, time =, subject = lines, a blank line, the text
  *   files/NAME.zip             an uploaded cart
  *   files/NAME.txt             who uploaded it and when, its title, author, version, downloads
+ *   users/HANDLE.txt           a claimed handle: salt =, hash = (of its key), claimed = time.
+ *                              Delete it to let someone who lost their password claim it again
  *
  * One thread, one select() loop: requests are small and the files are local,
  * so each is answered in full before the next is read. */
 #include "engine.h"
 #include "bbs.h"
+#include "sha256.h"
 #include <ctype.h>
 #include <dirent.h>
 #include <stdarg.h>
@@ -60,6 +63,10 @@ int bbs_server_main(const char *dir, int port) {
 #define MAX_LIST 500             /* posts LIST sends: the newest */
 #define MAX_BOARDS 64
 #define MAX_FILES 2000
+#define SALT_LEN 16
+#define MAX_TRIES 3              /* wrong passwords before a caller is hung up on */
+#define MAX_FAILS 10             /* wrong passwords from one address before it waits... */
+#define FAIL_SECS 600            /* ...this long since its first */
 
 typedef struct { char *s; size_t n, cap; } Buf;
 
@@ -90,6 +97,8 @@ typedef struct {
     bbs_sock s;
     char addr[48];
     char handle[BBS_HANDLE_MAX + 1];      /* "" until HELLO */
+    bool owner;                           /* HELLO gave the handle's key (or claimed it) */
+    int tries;                            /* wrong passwords on this call */
     Buf in;                               /* received and not yet handled */
     size_t need;                          /* > 0: the request in `line` waits for this many body bytes */
     char line[BBS_LINE_MAX + 1];
@@ -105,6 +114,7 @@ static struct {
     char motd[2048];
     size_t max_upload;
     Client c[MAX_CLIENTS];
+    struct { char addr[48]; int n; time_t first; } fails[MAX_CLIENTS];   /* wrong passwords by address */
 } S;
 
 /* ---------------------------------------------------------------- files */
@@ -212,6 +222,8 @@ static bool setup_folder(void) {
         write_file(p, cfg, strlen(cfg));
     }
     path_of(p, sizeof p, "files");
+    mkdir(p, 0755);
+    path_of(p, sizeof p, "users");
     mkdir(p, 0755);
     path_of(p, sizeof p, "boards");
     if (!is_dir(p)) {
@@ -541,6 +553,115 @@ static void do_put(Client *c, const char *name, const char *zip, size_t len) {
     logf_(c, "uploaded %s (%lu bytes)", name, (unsigned long)len);
 }
 
+/* ---------------------------------------------------------------- handles and passwords */
+
+static void key_hash(const uint8_t salt[SALT_LEN], const uint8_t key[SHA256_LEN], uint8_t out[SHA256_LEN]) {
+    Sha256 h;
+    sha256_init(&h);
+    sha256_update(&h, salt, SALT_LEN);
+    sha256_update(&h, key, SHA256_LEN);
+    sha256_final(&h, out);
+}
+
+/* a claimed handle's salt and hash; false if nobody has claimed it */
+static bool read_user(const char *handle, uint8_t salt[SALT_LEN], uint8_t hash[SHA256_LEN]) {
+    char p[PATH_MAX + 64], v[2 * SHA256_LEN + 8];
+    path_of(p, sizeof p, "users/%s.txt", handle);
+    char *t = slurp(p, NULL, 1 << 12);
+    if (!t) return false;
+    bool ok = kv(t, "salt", v, sizeof v, false) && hex_to(v, salt, SALT_LEN) &&
+              kv(t, "hash", v, sizeof v, false) && hex_to(v, hash, SHA256_LEN);
+    if (!ok) memset(hash, 0xff, SHA256_LEN);    /* a damaged file still claims the handle: no key matches */
+    free(t);
+    return true;
+}
+
+static bool write_user(const char *handle, const uint8_t key[SHA256_LEN]) {
+    uint8_t salt[SALT_LEN], hash[SHA256_LEN];
+    char sh[2 * SALT_LEN + 1], hh[2 * SHA256_LEN + 1], p[PATH_MAX + 64];
+    if (!random_bytes(salt, sizeof salt)) return false;
+    key_hash(salt, key, hash);
+    hex_of(salt, SALT_LEN, sh);
+    hex_of(hash, SHA256_LEN, hh);
+    Buf b = {0};
+    buf_printf(&b, "salt = %s\nhash = %s\nclaimed = %lld\n", sh, hh, (long long)time(NULL));
+    path_of(p, sizeof p, "users/%s.txt", handle);
+    bool ok = write_file(p, b.s, b.n);
+    free(b.s);
+    return ok;
+}
+
+/* the address's slot in the wrong-password table (a stale or empty one if it has none) */
+static int fail_slot(const char *addr, time_t now) {
+    int free_i = -1;
+    for (int i = 0; i < MAX_CLIENTS; i++) {
+        if (S.fails[i].n && now - S.fails[i].first > FAIL_SECS) S.fails[i].n = 0;
+        if (S.fails[i].n && !strcmp(S.fails[i].addr, addr)) return i;
+        if (!S.fails[i].n && free_i < 0) free_i = i;
+    }
+    if (free_i < 0) {                          /* full: forget the oldest */
+        free_i = 0;
+        for (int i = 1; i < MAX_CLIENTS; i++) if (S.fails[i].first < S.fails[free_i].first) free_i = i;
+    }
+    snprintf(S.fails[free_i].addr, sizeof S.fails[free_i].addr, "%s", addr);
+    S.fails[free_i].n = 0;
+    S.fails[free_i].first = now;
+    return free_i;
+}
+
+static void do_hello(Client *c, char *line) {
+    char cmd[16] = "", ver[16] = "", h[BBS_LINE_MAX] = "", k[BBS_LINE_MAX] = "";
+    sscanf(line, "%15s %15s %511s %511s", cmd, ver, h, k);
+    int proto = atoi(ver);
+    if (proto != 1 && proto != BBS_PROTO) { reply_err(c, "this BBS speaks protocol %d: update gooberengine", BBS_PROTO); c->closing = true; return; }
+    for (char *p = h; *p; p++) *p = (char)tolower((unsigned char)*p);
+    if (!bbs_handle_ok(h)) { reply_err(c, "a handle is 1-%d letters, digits, - and _", BBS_HANDLE_MAX); return; }
+    uint8_t key[SHA256_LEN], salt[SALT_LEN], hash[SHA256_LEN], try_hash[SHA256_LEN];
+    bool has_key = proto >= 2 && k[0];
+    if (has_key && !hex_to(k, key, sizeof key)) { reply_err(c, "a key is %d hex digits", BBS_KEY_HEX); return; }
+    const char *state = "open";
+    if (read_user(h, salt, hash)) {
+        if (!has_key) { reply_err(c, "%s is claimed: it needs its password%s", h, proto < 2 ? " (update gooberengine)" : ""); return; }
+        time_t now = time(NULL);
+        int f = fail_slot(c->addr, now);
+        if (S.fails[f].n >= MAX_FAILS) { reply_err(c, "too many wrong passwords from here: call again later"); c->closing = true; return; }
+        key_hash(salt, key, try_hash);
+        if (!same_bytes(try_hash, hash, SHA256_LEN)) {
+            S.fails[f].n++;
+            logf_(c, "gave the wrong password for %s", h);
+            reply_err(c, "wrong password for %s", h);
+            if (++c->tries >= MAX_TRIES) c->closing = true;
+            return;
+        }
+        state = "owner";
+    } else if (has_key) {
+        if (!write_user(h, key)) { reply_err(c, "the server could not save it"); return; }
+        state = "claimed";
+    }
+    bool first = !c->handle[0], same = !strcmp(c->handle, h);
+    snprintf(c->handle, sizeof c->handle, "%s", h);
+    c->owner = has_key;
+    read_config();
+    Buf w = {0};
+    if (proto >= 2) buf_printf(&w, "%s\n%s\n%s", S.name, state, S.motd);
+    else buf_printf(&w, "%s\n%s", S.name, S.motd);
+    reply_ok(c, w.s, w.n);
+    free(w.s);
+    bool claimed = !strcmp(state, "claimed");
+    if (first) logf_(c, claimed ? "called, claiming the handle" : "called");
+    else if (!same) logf_(c, claimed ? "changed handle, claiming it" : "changed handle");
+    else if (claimed) logf_(c, "claimed the handle");
+}
+
+static void do_passwd(Client *c, const char *k) {
+    uint8_t key[SHA256_LEN];
+    if (!c->owner) { reply_err(c, "only %s's password can change it: HELLO with it first", c->handle); return; }
+    if (!hex_to(k, key, sizeof key)) { reply_err(c, "a key is %d hex digits", BBS_KEY_HEX); return; }
+    if (!write_user(c->handle, key)) { reply_err(c, "the server could not save it"); return; }
+    reply_ok(c, NULL, 0);
+    logf_(c, "changed the password");
+}
+
 /* ---------------------------------------------------------------- requests */
 
 static void hang_up(Client *c) {
@@ -564,20 +685,7 @@ static void handle_line(Client *c, char *line) {
     int n = sscanf(line, "%15s %511s %511s", cmd, a, b);
     if (n < 1) return;
     c->last = time(NULL);
-    if (!strcasecmp(cmd, "HELLO")) {
-        if (atoi(a) != BBS_PROTO) { reply_err(c, "this BBS speaks protocol %d: update gooberengine", BBS_PROTO); c->closing = true; return; }
-        for (char *p = b; *p; p++) *p = (char)tolower((unsigned char)*p);
-        if (!bbs_handle_ok(b)) { reply_err(c, "a handle is 1-%d letters, digits, - and _", BBS_HANDLE_MAX); return; }
-        bool first = !c->handle[0];
-        snprintf(c->handle, sizeof c->handle, "%s", b);
-        read_config();
-        Buf w = {0};
-        buf_printf(&w, "%s\n%s", S.name, S.motd);
-        reply_ok(c, w.s, w.n);
-        free(w.s);
-        logf_(c, first ? "called" : "changed handle");
-        return;
-    }
+    if (!strcasecmp(cmd, "HELLO")) { do_hello(c, line); return; }
     if (!strcasecmp(cmd, "BYE")) { reply_ok(c, NULL, 0); c->closing = true; return; }
     if (!c->handle[0]) { reply_err(c, "say HELLO first"); return; }
     if (!strcasecmp(cmd, "POST") || !strcasecmp(cmd, "PUT")) {
@@ -601,6 +709,7 @@ static void handle_line(Client *c, char *line) {
     else if (!strcasecmp(cmd, "READ")) do_read(c, a, atoi(b));
     else if (!strcasecmp(cmd, "FILES")) do_files(c);
     else if (!strcasecmp(cmd, "GET")) do_get(c, a);
+    else if (!strcasecmp(cmd, "PASSWD")) do_passwd(c, a);
     else reply_err(c, "unknown request '%s'", cmd);
 }
 

@@ -13,7 +13,8 @@
  * editor has open (T switches to the next one).
  *
  * Zoom shows a cell as 20, 10, 5, 2 or 1 pixels; below 5, each tile is drawn
- * as its most common color. Edits go straight into the open map file, so
+ * as its most common color. Ctrl+wheel zooms around the mouse; the wheel pans
+ * up and down, Shift+wheel across, at any zoom. Edits go straight into the open map file, so
  * Ctrl+R runs them without saving. */
 #include "engine.h"
 #include <SDL2/SDL_scancode.h>
@@ -28,6 +29,7 @@
 #define MAX_UNDO 64
 #define PK_Y (VIEW_Y + 10)   /* tile picker: the sheet, below a title line */
 #define PK_H (VIEW_H - 10)
+#define WHEEL_STEP 40        /* screen pixels the wheel pans the map a step */
 
 enum { T_PEN, T_RECT, T_FILL, T_SELECT, NTOOLS };
 static const char *const tool_names[NTOOLS] = {"pen", "rect", "fill", "select"};
@@ -58,6 +60,7 @@ static struct {
     int pk_mx, pk_my, pk_px, pk_py;
     bool panning;
     int pan_mx, pan_my, pan_vx, pan_vy;
+    bool home;                   /* the view goes back to its start next frame (a new map, Home) */
     int tsel, tw, th;            /* the tile editor's selection when the brush last followed it */
     char status[128];
     int status_color;
@@ -109,6 +112,7 @@ static void init(void) {
     M.ready = true;
     M.zoom = 1;
     M.grid = true;
+    M.home = true;
     M.tsel = M.tw = M.th = -1;       /* the first frame takes the tile editor's selection: tile 0 */
 }
 
@@ -127,16 +131,29 @@ static bool in_view(void) { return in.mouse_x >= 0 && in.mouse_y >= VIEW_Y && in
 static bool on_map(int x, int y) { return x >= 0 && y >= 0 && x < MAP->w && y < MAP->h; }
 static uint16_t *cellp(int x, int y) { return &MAP->cells[y * MAP->w + x]; }
 
+/* a map bigger than the view may scroll until its edge is mid-view; one that fits
+ * (zoomed out) may move about, but stays where it can be seen whole */
 static void clamp_view(void) {
     int vw = UI_W * TILE / cs(), vh = VIEW_H * TILE / cs();
     int mw = MAP->w * TILE, mh = MAP->h * TILE;
     int minx = -vw / 2, maxx = mw - vw / 2, miny = -vh / 2, maxy = mh - vh / 2;
-    if (vw >= mw) minx = maxx = (mw - vw) / 2;     /* the whole map fits: centre it */
-    if (vh >= mh) miny = maxy = (mh - vh) / 2;
+    if (mw - vw < minx) minx = mw - vw;           /* the map flush right */
+    if (maxx < 0) maxx = 0;                       /* ... and flush left */
+    if (mh - vh < miny) miny = mh - vh;
+    if (maxy < 0) maxy = 0;
     if (M.vx < minx) M.vx = minx;
     if (M.vx > maxx) M.vx = maxx;
     if (M.vy < miny) M.vy = miny;
     if (M.vy > maxy) M.vy = maxy;
+}
+
+/* the starting view: the map's top left, or the whole map centred if it fits */
+static void home_view(void) {
+    int vw = UI_W * TILE / cs(), vh = VIEW_H * TILE / cs();
+    int mw = MAP->w * TILE, mh = MAP->h * TILE;
+    M.vx = vw >= mw ? (mw - vw) / 2 : 0;
+    M.vy = vh >= mh ? (mh - vh) / 2 : 0;
+    M.home = false;
 }
 
 /* zoom by `dir` steps, keeping the map point under (mx, my) still */
@@ -193,7 +210,7 @@ void map_doc_changed(void) {
     clear_stack(M.undo, &M.nundo);
     clear_stack(M.redo, &M.nredo);
     M.sel = M.stroking = false;
-    M.vx = M.vy = 0;
+    M.home = true;
 }
 
 static void set_cell(int x, int y, int t) { if (on_map(x, y)) *cellp(x, y) = (uint16_t)t; }
@@ -389,7 +406,7 @@ static void key(const KeyEvent *ev) {
         case SDL_SCANCODE_DELETE: case SDL_SCANCODE_BACKSPACE: clear_sel(); return;
         case SDL_SCANCODE_EQUALS: case SDL_SCANCODE_KP_PLUS: zoom_at(1, UI_W / 2, VIEW_Y + VIEW_H / 2); return;
         case SDL_SCANCODE_MINUS: case SDL_SCANCODE_KP_MINUS: zoom_at(-1, UI_W / 2, VIEW_Y + VIEW_H / 2); return;
-        case SDL_SCANCODE_HOME: M.vx = M.vy = 0; clamp_view(); return;
+        case SDL_SCANCODE_HOME: home_view(); return;
         case SDL_SCANCODE_LEFT: M.vx -= step * TILE; break;
         case SDL_SCANCODE_RIGHT: M.vx += step * TILE; break;
         case SDL_SCANCODE_UP: M.vy -= step * TILE; break;
@@ -460,7 +477,14 @@ static bool picker_mouse(void) {
 
 static void mouse(void) {
     if (M.picker && (!picker_mouse() || !in.mouse_hit[1])) return;
-    if (in.wheel && in_view()) zoom_at(in.wheel > 0 ? 1 : -1, in.mouse_x, in.mouse_y);
+    if (in.wheel && in_view()) {      /* Ctrl+wheel zooms; the wheel pans up and down, Shift+wheel across */
+        bool ctrl = in.key[SDL_SCANCODE_LCTRL] || in.key[SDL_SCANCODE_RCTRL];
+        bool shift = in.key[SDL_SCANCODE_LSHIFT] || in.key[SDL_SCANCODE_RSHIFT];
+        if (ctrl) zoom_at(in.wheel > 0 ? 1 : -1, in.mouse_x, in.mouse_y);
+        else if (shift) M.vx -= in.wheel * WHEEL_STEP * TILE / cs();
+        else M.vy -= in.wheel * WHEEL_STEP * TILE / cs();
+        clamp_view();
+    }
 
     /* pan: middle button, or Space + left button */
     bool space = in.key[SDL_SCANCODE_SPACE];
@@ -672,6 +696,7 @@ void map_frame(void) {
         key(ev);
     }
     if (ui_mode != MODE_MAP) return;
+    if (M.home) home_view();
     clamp_view();
     mouse();
     draw();
