@@ -980,7 +980,7 @@ A rect covers the same pixels as {rect_fill}: a 10 wide rect at x = 0 covers 0 t
     if circle_in_circle(bx, by, 2, ax, ay, 6) then explode() endif
     if not in_range(x, 0, SCREEN_W - 1) then wrap() endif
 
-@ left right mid upper lower trim instr replace chr asc hex bin repeat_string lset rset string-functions | String functions
+@ left right mid upper lower trim instr replace chr asc hex bin repeat_string lset rset split join string-functions | String functions
 Positions count from 1.
 - `left(s, n)`, `right(s, n)`: the first / last n characters
 - `mid(s, start [, count])`: from `start`, `count` characters or to the end
@@ -992,8 +992,14 @@ Positions count from 1.
 - `hex(n)`, `bin(n)`: a number in hex / binary
 - `repeat_string(s, n)`: s, n times
 - `lset(s, n)`, `rset(s, n)`: padded with spaces (or cut) to n characters, on the right / left
+- `split(s, sep)`: the pieces of s between each sep, as a `list<string>`
+- `join(list, sep)`: a list of strings or numbers as one string, sep between the items
     name$ = upper(left(name$, 1)) + mid(name$, 2)
     text(rset(str(score), 6), 340, 2)
+    local p:list<string> = split("3,10,7", ",")
+    print(join(p, " + "))           ' 3 + 10 + 7
+- `split` keeps empty pieces: `split("a,,b", ",")` is 3 items, so `join(split(s, sep), sep)` is always s. `split("", sep)` is an empty list; an empty sep gives one piece per character.
+- Nothing is escaped, so pick a separator your items never contain. Numbers are written as {str} writes them.
 See also {len}, {str}, {string|strings}.
 
 ; ---------------------------------------------------------------- the console API
@@ -1329,6 +1335,11 @@ Keeps a value for next time: a high score, settings, progress. `load_data` gives
 - The data is kept outside the cart, so playing never changes the cart.
     best = load_data("best", "0")
     if score > best then save_data("best", score) endif
+- A list goes in one key with {join} and comes back with {split}:
+    save_data("levels", join(beaten, ","))      ' beaten:list<int>
+    for local p:string = eachin split(load_data("levels"), ",")
+      add_last(beaten, int(p))
+    next
 
 @ SCREEN_W SCREEN_H TILE_SIZE SHEET_COLS NTILES SLOTS MAP_SCREEN_W MAP_SCREEN_H FONT_W FONT_H sizes | Size constants
 - `SCREEN_W` 400, `SCREEN_H` 240: the screen
