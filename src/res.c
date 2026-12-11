@@ -966,6 +966,21 @@ void docs_emergency_save(void) {
     }
 }
 
+/* the untitled cart at quit: its changed files go into its scratch folder, to be kept
+ * for the next launch (cart_keep_untitled). They stay unsaved: it has no name yet. */
+void docs_flush(void) {
+    if (!cart.loaded) return;
+    for (int i = 0; i < cart.ndocs; i++) {
+        Doc *d = cart.docs[i];
+        if (!d->dirty) continue;
+        char dir[PATH_MAX + 64], path[PATH_MAX + 128], err[512];
+        snprintf(dir, sizeof dir, "%s/%s", cart.dir, res_dir[d->kind]);
+        mkdir(dir, 0755);
+        res_path(d->kind, d->name, path, sizeof path);
+        if (!write_file(d->kind, path, d->data, err, sizeof err)) fprintf(stderr, "gooberengine: %s\n", err);
+    }
+}
+
 void docs_bind(void) {
     if (in_cart || !cart.loaded) return;
     cur_tiles = doc_active(RES_TILES)->data;

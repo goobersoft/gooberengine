@@ -26,6 +26,8 @@
  *   fx_bleed = 0-100       colors smear to the right, like a composite signal
  *   bbs_handle = name      who you are on a BBS
  *   bbs_key = 64 hex digits     made from the handle's password: what the BBS checks (never the password)
+ *   last_cart = folder | untitled   the cart open at the last quit: it opens at launch
+ *                          (untitled: the one kept in the untitled/ folder beside this file)
  * Lines it doesn't know are kept when it's written. An exported game doesn't
  * read it: its player's settings belong to whoever plays it. */
 #include "engine.h"
@@ -54,7 +56,7 @@ const Font *ui_font(void) { return settings.ui_font == UI_FONT_BOLD ? &code_font
 
 static const char *const keys[] = {"theme", "volume", "music_volume", "sfx_volume", "fullscreen", "scale", "indent", "tile_right", "code_font", "ui_font",
                                    "fx_crt", "fx_tint", "fx_saturation", "fx_scanlines", "fx_burn", "fx_bleed",
-                                   "bbs_handle", "bbs_key",
+                                   "bbs_handle", "bbs_key", "last_cart",
                                    "bbs_address"};   /* no longer kept: listed so a save drops it */
 #define NKEYS (int)(sizeof keys / sizeof keys[0])
 
@@ -66,6 +68,15 @@ static void settings_path(char *out, size_t n) {
     char *slash = strrchr(dir, '/');
     if (slash && slash != dir) *slash = 0;
     snprintf(out, n, "%s/settings.txt", dir);
+}
+
+void settings_folder(char *out, size_t n) {
+    char path[PATH_MAX + 32];
+    settings_path(path, sizeof path);
+    char *slash = strrchr(path, '/');
+    if (slash && slash != path) *slash = 0;
+    else snprintf(path, sizeof path, ".");
+    snprintf(out, n, "%s", path);
 }
 
 int theme_find(const char *name) {
@@ -91,7 +102,7 @@ static void apply_volume(void) {
 }
 
 void settings_load(void) {
-    char path[PATH_MAX + 32], line[512];
+    char path[PATH_MAX + 32], line[4200];
     settings_path(path, sizeof path);
     FILE *f = fopen(path, "r");
     while (f && fgets(line, sizeof line, f)) {
@@ -128,6 +139,7 @@ void settings_load(void) {
         else if (!strcasecmp(k, "bbs_handle")) snprintf(settings.bbs_handle, sizeof settings.bbs_handle, "%s", v);
         else if (!strcasecmp(k, "bbs_key") && strlen(v) == 64 && strspn(v, "0123456789abcdefABCDEF") == 64)
             snprintf(settings.bbs_key, sizeof settings.bbs_key, "%s", v);
+        else if (!strcasecmp(k, "last_cart")) snprintf(settings.last_cart, sizeof settings.last_cart, "%s", v);
     }
     if (f) fclose(f);
     apply_volume();
@@ -135,7 +147,7 @@ void settings_load(void) {
 
 bool settings_save(char *err, int errlen) {
     apply_volume();
-    char path[PATH_MAX + 32], tmp[PATH_MAX + 48], line[512];
+    char path[PATH_MAX + 32], tmp[PATH_MAX + 48], line[4200];
     settings_path(path, sizeof path);
     char dir[PATH_MAX + 32];
     snprintf(dir, sizeof dir, "%s", path);
@@ -146,7 +158,7 @@ bool settings_save(char *err, int errlen) {
     if (!out) { snprintf(err, (size_t)errlen, "could not write %s", path); return false; }
     FILE *in_f = fopen(path, "r");
     while (in_f && fgets(line, sizeof line, in_f)) {  /* keep the lines this doesn't write */
-        char copy[512], *eq;
+        char copy[4200], *eq;
         snprintf(copy, sizeof copy, "%s", line);
         bool ours = false;
         if ((eq = strchr(copy, '='))) {
@@ -164,6 +176,7 @@ bool settings_save(char *err, int errlen) {
             settings.fx_crt, settings.fx_tint, settings.fx_saturation, settings.fx_scanlines, settings.fx_burn, settings.fx_bleed);
     if (settings.bbs_handle[0]) fprintf(out, "bbs_handle = %s\n", settings.bbs_handle);
     if (settings.bbs_key[0]) fprintf(out, "bbs_key = %s\n", settings.bbs_key);
+    if (settings.last_cart[0]) fprintf(out, "last_cart = %s\n", settings.last_cart);
     if (fclose(out) != 0 || rename(tmp, path) != 0) { snprintf(err, (size_t)errlen, "could not write %s", path); return false; }
     return true;
 }

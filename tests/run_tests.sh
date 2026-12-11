@@ -924,5 +924,18 @@ kill $bbs_pid 2>/dev/null; wait $bbs_pid 2>/dev/null
 grep -qF 'alice uploaded hello' build/bbs_server.out && ok || bad "bbs server: no log" "$(cat build/bbs_server.out)"
 grep -qF 'alice changed the password' build/bbs_server.out && grep -qF 'gave the wrong password for alice' build/bbs_server.out && ok || bad "bbs server: passwords not logged" "$(cat build/bbs_server.out)"
 
+# the last project opens at launch; an untitled one with work in it is kept beside settings.txt
+RS=$PWD/build/reopen && rm -rf "$RS" && mkdir -p "$RS/carts"
+reopen() { out=$(GOOBERENGINE_REOPEN=1 GOOBERENGINE_SETTINGS=$RS/settings.txt GOOBERENGINE_CARTS=$RS/carts $GE --headless --frames 40 --type "$1" 2>&1); }
+reopen '{esc}print 4242{enter}'
+grep -qx 'last_cart = untitled' "$RS/settings.txt" && grep -q 4242 "$RS/untitled/main.gb" && ok || bad "reopen: untitled work kept at quit" "$(cat "$RS/settings.txt")"
+reopen '';                       said "reopen: untitled comes back" 'your untitled cart, as you left it'
+reopen 'load hello{enter}';      said "reopen: LOAD asks before dropping it" 'unsaved changes in the untitled cart'
+reopen 'save keepme{enter}';     said "reopen: SAVE name keeps it" 'saved as carts/keepme'
+[ ! -d "$RS/untitled" ] && grep -q 4242 "$RS/carts/keepme/main.gb" && ok || bad "reopen: the kept copy outlived SAVE name" "$(ls "$RS")"
+reopen '';                       said "reopen: a named cart opens" 'loaded keepme'
+out=$(GOOBERENGINE_SETTINGS=$RS/settings.txt GOOBERENGINE_CARTS=$RS/carts $GE --headless --frames 10 2>&1)
+printf '%s' "$out" | grep -qF 'loaded keepme' && bad "reopen: headless opened the last cart" "$out" || ok
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

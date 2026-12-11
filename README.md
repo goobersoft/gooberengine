@@ -136,7 +136,9 @@ For the code editor, GooberBASIC also exports two read-only lookups: `lex_is_key
 | `CLS` | clear the screen |
 | `QUIT` | leave |
 
-GooberEngine boots into a new **untitled cart**, so you can start typing code (`EDIT`) right away. Nothing is written to the carts folder until you save it with `SAVE name` (or `SAVE` alone, which names it `untitled`). Until then Ctrl+S in the editors only reminds you to, `RUN` works as usual, and `EXPORT` asks for a name first. Closing the window with unsaved untitled work keeps it in a scratch folder in `$TMPDIR` and prints where.
+GooberEngine boots into a new **untitled cart**, so you can start typing code (`EDIT`) right away. Nothing is written to the carts folder until you save it with `SAVE name` (or `SAVE` alone, which names it `untitled`). Until then Ctrl+S in the editors only reminds you to, `RUN` works as usual, and `EXPORT` asks for a name first. Closing the window or typing `QUIT` with work in the untitled cart keeps it in an `untitled` folder beside `settings.txt`, and the next launch brings it back, still untitled, until you `SAVE name` it (`LOAD` and `NEW` ask before throwing it away).
+
+The console also reopens your **last project**: whatever cart was open when you quit is loaded again at the next launch (kept as `last_cart` in `settings.txt`). Starting it with a cart on the command line or with `--exec` skips this.
 
 **Themes** recolor the shell, the editors and the file tree: their bars, highlights and backgrounds. Carts, the tileset and map you're editing, and the code editor's syntax colors look the same in every theme. Pick one with `THEME` or on the [settings](#settings) screen.
 
@@ -196,7 +198,7 @@ The **effects** line opens a second page of sliders that change how the screen i
 | bleed | 0–100%: each color smears to the right along its row, like a composite video signal, and dithered shades blend together. The trail is the same length (in console pixels) at every window size. `examples/bleed` shows it off: waterfalls of one-pixel columns that blend into see-through water |
 | reset | every effect off |
 
-Every change takes effect at once and is kept for next time in `settings.txt`, beside the save-data folder. That's `~/.local/share/gooberengine/settings.txt`, `%APPDATA%\GooberEngine\settings.txt` on Windows, the browser's storage on the web, or `$GOOBERENGINE_SETTINGS`. The file is `key = value` lines (`theme`, `volume`, `music_volume`, `sfx_volume`, `fullscreen`, `scale`, `indent`, `tile_right`, `code_font`, `fx_crt`, `fx_tint`, `fx_saturation`, `fx_scanlines`, `fx_burn`, `fx_bleed`), and other lines in it are left alone. Exported games don't read it: the settings belong to the console, not to the games it makes.
+Every change takes effect at once and is kept for next time in `settings.txt`, beside the save-data folder. That's `~/.local/share/gooberengine/settings.txt`, `%APPDATA%\GooberEngine\settings.txt` on Windows, the browser's storage on the web, or `$GOOBERENGINE_SETTINGS`. The file is `key = value` lines (`theme`, `volume`, `music_volume`, `sfx_volume`, `fullscreen`, `scale`, `indent`, `tile_right`, `code_font`, `fx_crt`, `fx_tint`, `fx_saturation`, `fx_scanlines`, `fx_burn`, `fx_bleed`, `last_cart`), and other lines in it are left alone. Exported games don't read it: the settings belong to the console, not to the games it makes.
 
 ## The file tree
 

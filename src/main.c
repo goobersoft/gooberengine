@@ -32,6 +32,38 @@ static void usage(void) {
 
 static void cli_log(const char *line, bool error) { fprintf(error ? stderr : stdout, "%s\n", line); }
 
+/* The last project: at quit, the cart that's open is remembered in settings.txt
+ * (last_cart), and the next launch opens it. An untitled cart with work in it is
+ * kept in a folder beside settings.txt and comes back still untitled. Not when
+ * the command line names a cart or --exec commands, and not headless (tests),
+ * unless GOOBERENGINE_REOPEN is set. */
+static void reopen_last(void) {
+    char err[512];
+    if (!strcmp(settings.last_cart, "untitled")) {
+        if (!cart_kept_untitled()) return;
+        if (cart_restore_untitled(err, sizeof err)) shell_print("your untitled cart, as you left it: SAVE name to keep it", COL_GREEN);
+        else shell_print(err, COL_RED);
+    } else if (settings.last_cart[0]) {
+        char cmd[4200];
+        snprintf(cmd, sizeof cmd, "load %s", settings.last_cart);
+        shell_exec(cmd);                     /* "loaded title", or why not: then the untitled cart stays */
+    }
+}
+
+static void remember_last(void) {
+    char err[512];
+    if (cart.untitled && ui_unsaved()) {     /* work in it (or brought back and not given up): keep it */
+        if (editor_modified()) editor_flush();
+        docs_flush();
+        if (cart_keep_untitled(err, sizeof err)) snprintf(settings.last_cart, sizeof settings.last_cart, "untitled");
+        else { fprintf(stderr, "gooberengine: %s\n", err); return; }
+    } else {
+        cart_forget_untitled();
+        snprintf(settings.last_cart, sizeof settings.last_cart, "%s", cart.loaded && !cart.untitled ? cart.dir : "");
+    }
+    if (!settings_save(err, sizeof err)) fprintf(stderr, "gooberengine: %s\n", err);
+}
+
 static int cli_export(const char *targets, const char *cart_arg, const char *folder) {
     char err[512], t[256];
     if (!cart_load(cart_arg, err, sizeof err)) { fprintf(stderr, "%s\n", err); return 1; }
@@ -81,6 +113,7 @@ int main(int argc, char **argv) {
     if (opt.scale < 1) opt.scale = 1;
     if (opt.scale > 8) opt.scale = 8;
     if (opt.headless && opt.max_frames <= 0) opt.max_frames = 60;
+    opt.reopen = !cartArg && !nexec && (!opt.headless || getenv("GOOBERENGINE_REOPEN"));
 
     settings_load();
     if (!scale_given) opt.scale = settings.scale;
@@ -89,8 +122,11 @@ int main(int argc, char **argv) {
     shell_init();
     {   /* boot into a fresh cart with no name: nothing is written to the carts folder until SAVE name */
         char err[512];
-        if (cart_new_untitled(err, sizeof err)) shell_print("untitled cart: EDIT to edit, F1 for help, SAVE name to keep it", COL_GREY);
-        else shell_print(err, COL_RED);
+        if (!cart_new_untitled(err, sizeof err)) shell_print(err, COL_RED);
+        else {
+            if (opt.reopen) reopen_last();
+            if (cart.untitled && !cart_untitled_restored()) shell_print("untitled cart: EDIT to edit, F1 for help, SAVE name to keep it", COL_GREY);
+        }
     }
     for (int i = 0; i < nexec && !in.quit; i++) {
         char echo[512];
@@ -124,11 +160,13 @@ int main(int argc, char **argv) {
             shell_exec(cmd);
         }
     }
-    if (in.quit && opt.max_frames <= 0) {   /* window closed with unsaved work: keep it beside the cart */
+    bool keep_untitled = opt.reopen && cart.untitled;    /* its work goes to the untitled/ folder instead */
+    if (opt.reopen) remember_last();
+    if (in.quit && opt.max_frames <= 0 && !keep_untitled) {   /* window closed with unsaved work: keep it beside the cart */
         editor_emergency_save();
         docs_emergency_save();
     }
-    if (cart.untitled && in.quit && opt.max_frames <= 0 && ui_unsaved())
+    if (!keep_untitled && cart.untitled && in.quit && opt.max_frames <= 0 && ui_unsaved())
         fprintf(stderr, "gooberengine: the untitled cart's unsaved work is kept in %s\n", cart_scratch_dir());
     else cart_discard_scratch();
     platform_shutdown();

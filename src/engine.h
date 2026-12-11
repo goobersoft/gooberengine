@@ -290,6 +290,7 @@ typedef struct {
     const char *wav;      /* headless: write everything the synth played to this WAV file */
     int scale;
     bool player;          /* an exported game: boots straight into its cart, no shell or editors */
+    bool reopen;          /* the last project opens at launch, and this one is remembered at quit (main.c) */
 } Options;
 extern Options opt;
 
@@ -369,6 +370,12 @@ bool cart_save_as(const char *name, bool overwrite, char *err, int errlen); /* S
 bool cart_exists(const char *name);                         /* a cart folder with this name is in the carts folder */
 void cart_discard_scratch(void);                            /* remove the untitled cart's scratch folder */
 const char *cart_scratch_dir(void);                         /* "" when there is none */
+/* the untitled cart kept between launches: its files in <settings folder>/untitled */
+bool cart_keep_untitled(char *err, int errlen);             /* at quit: copy the scratch folder there */
+bool cart_restore_untitled(char *err, int errlen);          /* at launch: the kept one as the untitled cart */
+bool cart_kept_untitled(void);                              /* there is one to restore */
+void cart_forget_untitled(void);                            /* remove it */
+bool cart_untitled_restored(void);                          /* the untitled cart came back from an earlier launch */
 
 /* ---- res.c: resource files, documents and the run-time slots ---- */
 bool res_parse_legacy_sound(const char *path, SoundBank *b, char *err, int errlen);   /* cart.c: the old sfx .txt */
@@ -399,6 +406,7 @@ bool doc_delete(int kind, const char *name, char *err, int errlen);
 bool docs_dirty(int kind);                      /* kind -1: any */
 bool docs_save_all(int kind, char *msg, int msglen);   /* kind -1: all; msg lists what was saved or the error */
 void docs_emergency_save(void);
+void docs_flush(void);                          /* the untitled cart at quit: write changed files into its scratch folder */
 void docs_bind(void);                           /* point cur_* at the editors' files */
 int docs_list(int kind, const char **names, int max);   /* open and on-disk names, sorted */
 
@@ -612,6 +620,7 @@ typedef struct {
     int fx_bleed;                           /* 0-100: how far each color smears to the right */
     char bbs_handle[17];                    /* the name the BBS shows on your posts and uploads */
     char bbs_key[65];                       /* the handle's password, as a key (bbs.h): "" if it has none */
+    char last_cart[4096];                   /* the cart open at the last quit: its folder, "untitled", or "" */
 } Settings;
 #define FX_BURN_MAX 80
 enum { INDENT_SMART, INDENT_AUTO, INDENT_NONE, NINDENTS };
@@ -632,6 +641,7 @@ const Font *ui_font(void);
 extern Settings settings;
 void settings_load(void);                 /* read settings.txt (before the window opens), and use its sound levels */
 bool settings_save(char *err, int errlen);   /* write settings.txt, and use the sound levels from now on */
+void settings_folder(char *out, size_t n);   /* the folder settings.txt is in */
 void settings_frame(void);                /* settings_screen.c: the settings screen (F10) */
 void settings_open(void);                 /* from wherever you are; settings_frame_close() goes back there */
 void settings_frame_close(void);

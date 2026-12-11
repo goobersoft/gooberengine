@@ -746,6 +746,7 @@ bool cart_create(const char *name, char *err, int errlen) {
  * counts as saved, and SAVE name copies it into the carts folder. */
 
 static char scratch[PATH_MAX];
+static bool restored;                         /* the untitled cart came back from the last launch */
 
 static void remove_tree(const char *dir, int depth) {   /* a cart folder and its resource subfolders */
     DIR *d = opendir(dir);
@@ -768,6 +769,7 @@ void cart_discard_scratch(void) {
     if (!scratch[0]) return;
     remove_dir(scratch);
     scratch[0] = 0;
+    restored = false;
 }
 
 const char *cart_scratch_dir(void) { return scratch; }
@@ -814,6 +816,79 @@ static bool copy_folder(const char *from, const char *to) {     /* its plain fil
     }
     closedir(d);
     return ok;
+}
+
+/* ---- the untitled cart between launches ----
+ * At quit, an untitled cart with work in it is copied to <settings folder>/untitled
+ * (settings.txt's last_cart says "untitled"); the next launch copies it back into
+ * a scratch folder and goes on with it. Still untitled: SAVE name keeps it for good. */
+
+static void kept_dir(char *out, size_t n) {
+    char dir[PATH_MAX];
+    settings_folder(dir, sizeof dir);
+    snprintf(out, n, "%s/untitled", dir);
+}
+
+static bool copy_cart(const char *from, const char *to) {   /* its files, and its resource folders' */
+    if (mkdir(to, 0700) != 0 && !is_dir(to)) return false;
+    DIR *d = opendir(from);
+    if (!d) return false;
+    bool ok = true;
+    struct dirent *e;
+    while (ok && (e = readdir(d))) {
+        char a[PATH_MAX + 260], b[PATH_MAX + 340];
+        if (e->d_name[0] == '.') continue;
+        snprintf(a, sizeof a, "%s/%s", from, e->d_name);
+        snprintf(b, sizeof b, "%s/%s", to, e->d_name);
+        if (is_dir(a)) ok = copy_folder(a, b);
+        else if (is_file(a)) ok = copy_file(a, b);
+    }
+    closedir(d);
+    return ok;
+}
+
+bool cart_kept_untitled(void) {
+    char dir[PATH_MAX + 16], main_gb[PATH_MAX + 32];
+    kept_dir(dir, sizeof dir);
+    snprintf(main_gb, sizeof main_gb, "%s/main.gb", dir);
+    return is_file(main_gb);
+}
+
+void cart_forget_untitled(void) {
+    char dir[PATH_MAX + 16];
+    kept_dir(dir, sizeof dir);
+    remove_dir(dir);
+}
+
+bool cart_untitled_restored(void) { return cart.untitled && restored; }
+
+bool cart_keep_untitled(char *err, int errlen) {
+    char dir[PATH_MAX + 16], settings_dir[PATH_MAX];
+    if (!cart.untitled || !scratch[0]) { snprintf(err, (size_t)errlen, "no untitled cart"); return false; }
+    settings_folder(settings_dir, sizeof settings_dir);
+    for (char *p = settings_dir + 1; *p; p++)           /* the folders on the way, as settings_save makes them */
+        if (*p == '/') { *p = 0; mkdir(settings_dir, 0755); *p = '/'; }
+    mkdir(settings_dir, 0755);
+    kept_dir(dir, sizeof dir);
+    remove_dir(dir);                                     /* the copy from an earlier quit: none of its files linger */
+    if (!copy_cart(scratch, dir)) { snprintf(err, (size_t)errlen, "could not write %s", dir); return false; }
+    return true;
+}
+
+bool cart_restore_untitled(char *err, int errlen) {
+    char dir[PATH_MAX + 16];
+    kept_dir(dir, sizeof dir);
+    if (!cart_new_untitled(err, errlen)) return false;  /* a scratch folder, and a starter for anything the copy lacks */
+    if (!copy_cart(dir, scratch) || !cart_load(scratch, err, errlen)) {
+        char e2[512];
+        cart_new_untitled(e2, sizeof e2);               /* a fresh one instead, so there is still a cart */
+        snprintf(err, (size_t)errlen, "could not restore the untitled cart from %s", dir);
+        return false;
+    }
+    snprintf(cart.name, sizeof cart.name, "untitled");
+    cart.untitled = true;
+    restored = true;
+    return true;
 }
 
 /* SAVE name on the untitled cart: give it a folder in the carts folder. The

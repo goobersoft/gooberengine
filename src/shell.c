@@ -128,7 +128,8 @@ static char pending[1024];
 static const char *pending_no = "kept your changes";   /* what N says */
 static bool pending_save;
 static bool discarding;
-bool ui_unsaved(void) { return editor_modified() || (cart.loaded && docs_dirty(-1)); }
+/* a restored untitled cart counts too: LOAD or NEW would throw it away (QUIT keeps it) */
+bool ui_unsaved(void) { return editor_modified() || (cart.loaded && docs_dirty(-1)) || cart_untitled_restored(); }
 
 /* a message in the editors' top bar, after the icons, for 4 seconds (the
  * editors each have their own status line, but save all is everyone's) */
@@ -182,6 +183,7 @@ static bool confirm_unsaved(const char *cmd, bool save) {
     if (docs_dirty(RES_MUSIC)) parts[n++] = "music";
     if (docs_dirty(RES_FONT)) parts[n++] = "font";
     if (docs_dirty(RES_PAL)) parts[n++] = "palettes";
+    if (!n) parts[n++] = "untitled cart";             /* restored from the last launch, not changed since */
     char list[64] = "";
     for (int i = 0; i < n; i++) {     /* "code", "code and map", "code, tiles and map" */
         if (i) strcat(list, i == n - 1 ? " and " : ", ");
@@ -725,7 +727,7 @@ void shell_exec(const char *raw) {
     } else if (!strcasecmp(cmd, "header")) {
         header_open();
     } else if (!strcasecmp(cmd, "quit") || !strcasecmp(cmd, "exit") || !strcasecmp(cmd, "shutdown")) {
-        if (confirm_unsaved(again, true)) shell_quit = true;
+        if ((cart.untitled && opt.reopen) || confirm_unsaved(again, true)) shell_quit = true;   /* the untitled cart is kept for next time */
     } else if (!strcasecmp(cmd, "tiles")) {
         ui_switch(MODE_TILES);
     } else if (!strcasecmp(cmd, "map")) {
