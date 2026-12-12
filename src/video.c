@@ -141,6 +141,7 @@ void draw_reset(void) {
     ds.shades = false;
     ds.pal = (int8_t)(edit_pal & (NPALS - 1));
     ds.blend = BLEND_NORMAL;
+    ds.bright = 0;
     ds.depth = 0;
     for (int y = 0; y < SCREEN_H; y++) zfill(y, 0, SCREEN_W);
 }
@@ -247,8 +248,21 @@ static inline void put(int x, int y, int c) {
 }
 
 /* a tile pixel: shade s at screen (x, y) */
+/* bright(): a tile pixel's shade s, darker or lighter, b percent of the way
+ * toward 0 (b < 0) or 255 (b > 0): -50 halves every shade, so a texture keeps
+ * its detail as it fades; -100 / 100 make it all shade 0 / 255. */
+static inline int tex_shade(int s) {
+    int b = ds.bright;
+    if (!b) return s;
+    if (b < 0) return (s * (100 + b) + 50) / 100;
+    return s + ((255 - s) * b + 50) / 100;
+}
+
+void draw_set_bright(int b) { ds.bright = (int16_t)(b < -100 ? -100 : b > 100 ? 100 : b); }
+
+/* a pixel of a tile, sprite or map: in the clip, with bright() */
 static inline void put_tex(int x, int y, int s) {
-    if (in_clip(x, y)) plot(x, y, s, ds.depth);
+    if (in_clip(x, y)) plot(x, y, tex_shade(s), ds.depth);
 }
 
 static void hspan(int x0, int x1, int y, int c) {
@@ -592,7 +606,7 @@ void draw_tex_quad(const int px[4], const int py[4], const int *z, int n, int w,
                 double r = floor(depth + 0.5);
                 dz = (int16_t)(r < INT16_MIN ? INT16_MIN : r > INT16_MAX ? INT16_MAX : r);
             }
-            plot(x, y, c, dz);
+            plot(x, y, tex_shade(c), dz);
         }
     }
 }

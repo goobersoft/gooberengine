@@ -59,6 +59,9 @@ static Value a_shade(VM *vm, int argc, Value *args) {
     ds.pen = (uint8_t)(s < 0 ? 0 : s > SHADE_MAX ? SHADE_MAX : s);
     RET_VOID;
 }
+/* bright([b]): tiles, sprites, maps and tex_quads drawn darker (b < 0) or
+ * lighter (b > 0), -100 to 100 percent; bright() is 0, as they are */
+static Value a_bright(VM *vm, int argc, Value *args) { UNUSED; draw_set_bright(OPT_I(0, 0)); RET_VOID; }
 static Value a_plot(VM *vm, int argc, Value *args) { UNUSED; draw_plot(ARG_I(0), ARG_I(1), OPT_I(2, -1)); RET_VOID; }
 /* shade_at(x, y) / pal_at(x, y): the shade and the palette of the pixel on
  * screen at (x, y), through the camera; 0 off the screen */
@@ -535,6 +538,7 @@ static Value a_cart_title(VM *vm, int argc, Value *args) { UNUSED; return v_str(
 NativeDef gb_gfx_natives[] = {
     {"cls", 'v', "|i", a_cls},
     {"shade", 'v', "|i", a_shade},
+    {"bright", 'v', "|i", a_bright},
     {"plot", 'v', "ii|i", a_plot},
     {"shade_at", 'i', "ii", a_shade_at},
     {"pal_at", 'i', "ii", a_pal_at},

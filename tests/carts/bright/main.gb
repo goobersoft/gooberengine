@@ -1,0 +1,20 @@
+' bright: tiles drawn darker or lighter, by sprite, sprite_ex, map and tex_quad_3d
+' tile 7: one column each of shade 0, 85, 170, 255, and a transparent one
+for y = 0 to 9
+    for x = 0 to 9
+        tile_plot(7, x, y, -1)
+    next
+    tile_plot(7, 0, y, 0) : tile_plot(7, 1, y, 85) : tile_plot(7, 2, y, 170) : tile_plot(7, 3, y, 255)
+next
+function row$(x, y)
+    return shade_at(x, y) + "," + shade_at(x + 1, y) + "," + shade_at(x + 2, y) + "," + shade_at(x + 3, y) + "," + shade_at(x + 4, y)
+endfunction
+cls(100)
+sprite(7, 0, 0)
+bright(-50) : sprite(7, 20, 0)
+bright(50) : sprite_ex(7, 40, 0, 1, 1, 10, 10)
+bright(-999) : sprite(7, 60, 0)
+bright(999) : sprite(7, 80, 0)
+bright(-50) : tex_quad_3d(100, 0, 0, 110, 0, 0, 110, 10, 0, 100, 10, 0, 7, 1, 1)
+bright() : sprite(7, 120, 0)
+print("bright " + row$(0, 5) + " " + row$(20, 5) + " " + row$(40, 5) + " " + row$(60, 5) + " " + row$(80, 5) + " " + row$(100, 5) + " " + row$(120, 5))

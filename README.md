@@ -659,6 +659,7 @@ These use the tileset and map in use: the one swapped in last (slot 0 to start w
 |---|---|
 | `sprite(n, x, y [, w, h, flags])` | draw tile `n` (0–959), or a w×h block of tiles from the sheet (40 per row). Flags: `FLIP_X`, `FLIP_Y` |
 | `sprite_ex(n, x, y, tw, th, dw, dh [, flags])` | a tw×th block of tiles stretched to dw×dh pixels (nearest pixel). Flags as for `sprite` |
+| `bright([b])` | draw tiles darker (−100 to 0) or lighter (0 to 100) from now on, a percentage of the way to shade 0 or 255 (−50 halves every shade, so detail stays): `sprite`, `sprite_ex`, `map_draw`, `tex_quad`, `tex_quad_3d`. `bright()` is 0, as drawn |
 | `tile_pixel(n, x, y)` / `tile_plot(n, x, y, c)` | read / write a tile pixel: a shade 0–255, or −1, transparent |
 | `map_draw([mx, my, sx, sy, w, h])` | draw map cells `mx,my` .. `+w,+h` at screen `sx,sy`. Empty cells are not drawn |
 | `map_tile(x, y)` / `map_plot(x, y, t[, p])` | read / change a map cell. An empty cell, or one outside the map, reads as −1; `map_plot(x, y, -1)` empties a cell. `p` is its palette; left out, the cell keeps its own |

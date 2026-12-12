@@ -1034,7 +1034,7 @@ GooberEngine adds these to GooberBASIC. Arguments in brackets are optional. A co
 # Screen
 {cls} {shade} {plot} {shade_at} {line} {rect} {rect_fill_fast} {circle} {text} {print} {text_width} {font_w} {shades} {pal} {pal_color} {palette-cycling|cycling} {rgb} {camera} {clip} {spray} {tex_quad} {set_depth} {blend}
 # Tiles and maps
-{sprite} {sprite_ex} {tile_pixel} {map_draw} {map_tile} {map_pal} {map_pixel} {map_w} {slots}
+{sprite} {sprite_ex} {bright} {tile_pixel} {map_draw} {map_tile} {map_pal} {map_pixel} {map_w} {slots}
 # Limits
 {dot_limit} {dots_used}
 # Sound
@@ -1205,6 +1205,17 @@ In every mode the pixel takes the palette drawn in ({pal}): palettes are only nu
     blend(BLEND_ADD)
     pal(3) : circle_fill(x, y, 20, SHADE_1)   ' a soft light
     blend()
+
+@ bright brightness | bright
+    bright([b])
+Draws tiles darker or lighter from now on: {sprite}, {sprite_ex}, {map_draw} and {tex_quad|tex_quad / tex_quad_3d}. `b` is a percentage, -100 to 100 (outside that it's taken as the nearest end), and `bright()` is 0: tiles as they are. A cart starts at 0.
+
+Below 0 every shade of the tile goes that far of the way down to 0, so it keeps its detail as it fades: at -50 the shades 85, 170 and 255 come out as 43, 85 and 128. Above 0 each goes that far of the way up to 255. At -100 a tile is solid shade 0 (a silhouette), at 100 solid shade 255. Transparent pixels stay transparent.
+
+It moves along the palette, so it looks like darkening when the palette runs from darkest to lightest, as palettes usually do. Shades between the palette's 4 colors are dithered (see {shades}). It doesn't touch the {shade|pen}, {text} or shapes.
+    bright(-int(dist * 5))    ' further: darker
+    tex_quad_3d(...)
+    bright()
 
 @ sprite FLIP_X FLIP_Y | sprite
     sprite(n, x, y [, w, h, flags])

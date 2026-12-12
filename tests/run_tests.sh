@@ -32,6 +32,7 @@ expect "map cells count up from pal()"   tests/carts/map_pal "drawn 5 2 13 after
 expect "map_plot keeps or sets the palette" tests/carts/map_pal "plotted 5/2 4 1 -1"
 expect "pal(-1) map keeps the pixels' own" tests/carts/map_pal "keep 9"
 expect "sprite_ex scales and flips" tests/carts/sprite_ex "sprite_ex 1111"
+expect "bright darkens and lightens tiles" tests/carts/bright "bright 0,85,170,255,100 0,43,85,128,100 128,170,213,255,100 0,0,0,0,100 255,255,255,255,100 0,43,85,128,100 0,85,170,255,100"
 expect "esc stops a loop with no flip" "--type '{esc}' tests/carts/spin" "spin stopped"
 expect "esc leaves the shell running" "--type '{esc}help{enter}' tests/carts/spin" "RUN [name]"   # --frames quits instead
 expect "--frames ends a loop with no flip" tests/carts/spin "spin stopped"
@@ -225,7 +226,7 @@ edit "help: back from the first place leaves" '{ctrl+end}{enter}cls{f1}{click:10
 edit "help: follow a link"    '{ctrl+end}{enter}cls{f1}{tab}{enter}'; said "help: follow a link" '[help] clip'
 edit "help: back"             '{ctrl+end}{enter}cls{f1}{tab}{enter}{alt+left}{alt+left}y{ctrl+s}'; has "help: back" 'clsy'
 edit "help: search"           '{ctrl+end}{enter}{f1}circle_f{enter}'; said "help: search" '[help] circle, circle_fill'
-out=$($GE --headless --frames 30 --type '{f1}' 2>&1);     said "help: F1 in the shell is the index" '[help] Index: 397 names'
+out=$($GE --headless --frames 30 --type '{f1}' 2>&1);     said "help: F1 in the shell is the index" '[help] Index: 399 names'
 out=$($GE --headless --frames 30 --type 'load{f1}' 2>&1); said "help: F1 in the shell narrows to the command" 'first LOAD (shell)'
 out=$($GE --headless --frames 30 --type 'load{f1}{enter}' 2>&1); said "help: F1 in the shell, Enter" '[help] LOAD'
 out=$($GE --headless --frames 30 --type '{f1}{esc}cls{enter}help{enter}' 2>&1); said "help: Esc from the index, back to the prompt" 'RUN [name]'

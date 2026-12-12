@@ -243,6 +243,7 @@ typedef struct {
     const Font *font;            /* what draw_char uses; NULL = sys_font */
     int16_t depth;               /* set_depth(): lower is nearer; a pixel is drawn if depth <= zbuf there */
     uint8_t blend;               /* blend(): BLEND_NORMAL ... */
+    int16_t bright;              /* bright(): -100 to 100 %, tiles drawn darker / lighter; 0 as they are */
 } DrawState;
 
 /* blend modes: how a drawn shade combines with the shade already on screen
@@ -250,6 +251,7 @@ typedef struct {
  * that is -1 (pal(-1)), when it keeps its own. */
 enum { BLEND_NORMAL, BLEND_ADD, BLEND_SUB, BLEND_MAX, BLEND_MIN, BLEND_XOR, BLEND_AVG, NBLENDS };
 #define DEPTH_FAR INT16_MAX
+void draw_set_bright(int b);
 extern int16_t zbuf[SCREEN_H][SCREEN_W];   /* the depth buffer: cls() puts it back to DEPTH_FAR */
 extern DrawState ds;
 extern int dot_limit, dots_used;  /* pixels a cart may draw per frame / drawn since the last flip() */
