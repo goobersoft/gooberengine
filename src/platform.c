@@ -24,6 +24,21 @@ static Uint64 frame_start;          /* when the cart got control back for this f
 static bool perf_shown;             /* F1 in a running cart: the performance panel (below) */
 static SDL_AudioDeviceID audio_dev;
 
+/* ---- the window's icon: media/icon-64.png, built in as icon.c ----
+ * Linux has no icon inside the executable, so this is what its desktops show;
+ * on Windows the .exe's own icon (media/icon.rc) is used too. */
+extern const unsigned char icon_png[];
+extern const size_t icon_png_len;
+static void set_window_icon(void) {
+    char err[128];
+    int w, h;
+    uint8_t *rgba = png_decode_rgba(icon_png, icon_png_len, "icon", &w, &h, err, sizeof err);
+    if (!rgba) return;
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormatFrom(rgba, w, h, 32, w * 4, SDL_PIXELFORMAT_RGBA32);
+    if (s) { SDL_SetWindowIcon(win, s); SDL_FreeSurface(s); }
+    free(rgba);
+}
+
 /* ---- audio: the synth renders straight into SDL's buffer ---- */
 static void audio_callback(void *ud, Uint8 *stream, int len) {
     (void)ud;
@@ -92,6 +107,7 @@ bool platform_init(void) {
     win = SDL_CreateWindow("GooberEngine", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                            SCREEN_W * opt.scale, SCREEN_H * opt.scale, SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
     if (!win) { fprintf(stderr, "gooberengine: could not open a window: %s\n", SDL_GetError()); return false; }
+    set_window_icon();
     ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED);
     if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     if (!ren) { fprintf(stderr, "gooberengine: no renderer: %s\n", SDL_GetError()); return false; }

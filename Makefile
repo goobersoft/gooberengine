@@ -72,6 +72,21 @@ src/help_pages.c: src/help.txt
 	  echo '}};'; \
 	  echo 'const int help_npages = sizeof help_pages / sizeof help_pages[0];'; } > $@
 
+# the window icon (media/icon-64.png) as C bytes, so every build has it without
+# reading a file; kept in the repository like help_pages.c. Windows also gets it
+# as an .ico resource in the .exe (media/icon.rc), so Explorer shows it.
+src/icon.c: media/icon-64.png
+	{ echo '/* made from media/icon-64.png by make: edit that, not this */'; \
+	  echo '#include <stddef.h>'; \
+	  echo 'const unsigned char icon_png[] = {'; xxd -i < $<; echo '};'; \
+	  echo 'const size_t icon_png_len = sizeof icon_png;'; } > $@
+
+media/icon.ico: media/icon-64.png tools/png2ico.py
+	python3 tools/png2ico.py $< $@
+
+build/icon-win.o: media/icon.rc media/icon.ico | build
+	$(MINGW)-windres $< -O coff -o $@
+
 # every cart must compile; then boot the shell and each cart headless for a few frames
 test: gooberengine
 	./tests/run_tests.sh
@@ -125,9 +140,9 @@ runtimes/player-linux-$(ARCH): $(ALL_SRC) $(HDRS) $(SDL_LINUX)/lib/libSDL2.a
 	$(LINUX_CC) $(PLAYER_FLAGS) -I$(SDL_LINUX)/include -D_REENTRANT -o $@ $(ALL_SRC) \
 	      $(SDL_LINUX)/lib/libSDL2.a -lm -ldl -lpthread -lrt -static-libgcc -s
 
-runtimes/player-windows-x86_64.exe: $(ALL_SRC) $(HDRS) $(SDL_WIN)/lib/libSDL2.a
+runtimes/player-windows-x86_64.exe: $(ALL_SRC) $(HDRS) $(SDL_WIN)/lib/libSDL2.a build/icon-win.o
 	mkdir -p runtimes
-	$(MINGW)-gcc $(PLAYER_FLAGS) -I$(SDL_WIN)/include -o $@ $(ALL_SRC) \
+	$(MINGW)-gcc $(PLAYER_FLAGS) -I$(SDL_WIN)/include -o $@ $(ALL_SRC) build/icon-win.o \
 	      -static -L$(SDL_WIN)/lib -lmingw32 -lSDL2main -lSDL2 -mwindows \
 	      -lm -ldinput8 -ldxguid -ldxerr8 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 \
 	      -lshell32 -lsetupapi -lversion -luuid -lcfgmgr32 -lws2_32 -lpthread -s
@@ -208,9 +223,9 @@ $(DIST_LINUX)/gooberengine: $(ALL_SRC) $(HDRS) $(SDL_LINUX)/lib/libSDL2.a
 	$(LINUX_CC) -O2 $(WARN) $(CPPFLAGS) -I$(SDL_LINUX)/include -D_REENTRANT -o $@ $(ALL_SRC) \
 	      $(SDL_LINUX)/lib/libSDL2.a -lm -ldl -lpthread -lrt -static-libgcc -s
 
-$(DIST_WIN)/gooberengine.exe: $(ALL_SRC) $(HDRS) $(SDL_WIN)/lib/libSDL2.a
+$(DIST_WIN)/gooberengine.exe: $(ALL_SRC) $(HDRS) $(SDL_WIN)/lib/libSDL2.a build/icon-win.o
 	mkdir -p $(@D)
-	$(MINGW)-gcc -O2 $(WARN) $(CPPFLAGS) -I$(SDL_WIN)/include -o $@ $(ALL_SRC) \
+	$(MINGW)-gcc -O2 $(WARN) $(CPPFLAGS) -I$(SDL_WIN)/include -o $@ $(ALL_SRC) build/icon-win.o \
 	      -static -L$(SDL_WIN)/lib -lmingw32 -lSDL2main -lSDL2 -mwindows \
 	      -lm -ldinput8 -ldxguid -ldxerr8 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 \
 	      -lshell32 -lsetupapi -lversion -luuid -lcfgmgr32 -lws2_32 -lpthread -s

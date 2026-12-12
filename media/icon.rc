@@ -1,0 +1,2 @@
+/* the Windows .exe icon (Explorer, the taskbar): make links it into the Windows builds */
+1 ICON "media/icon.ico"
