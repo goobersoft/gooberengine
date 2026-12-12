@@ -3,6 +3,7 @@ build/
 gooberengine
 runtimes/
 exports/
+screenshots/
 dist/
 *.gbcart
 screenshot-*.png

@@ -8,6 +8,7 @@
 #include <string.h>
 #include <strings.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 
 Options opt = {.scale = 3};
 Input in;
@@ -596,12 +597,12 @@ static void pump(void) {
                 if (sc == SDL_SCANCODE_F9 && !e.key.repeat) {    /* a GIF: F9 again stops it */
                     if (gif_recording()) gif_finish();
                     else {
-                        char path[PATH_MAX + 64], cwd[PATH_MAX];
+                        char path[64];
 #ifdef __EMSCRIPTEN__
                         snprintf(path, sizeof path, "/tmp/recording-%ld.gif", frame_count);
 #else
-                        if (!realpath(".", cwd)) snprintf(cwd, sizeof cwd, ".");
-                        snprintf(path, sizeof path, "%s/recording-%ld.gif", cwd, frame_count);  /* in full: the shell says where */
+                        mkdir("screenshots", 0755);     /* beside F12's shots; already there is fine */
+                        snprintf(path, sizeof path, "screenshots/recording-%ld.gif", frame_count);
 #endif
                         if (!gif_start(path)) fprintf(stderr, "gooberengine: could not write %s\n", path);
                     }
@@ -612,7 +613,8 @@ static void pump(void) {
                     snprintf(path, sizeof path, "/tmp/screenshot-%ld.png", frame_count);
                     if (save_window_shot(path)) web_offer_download(path);
 #else
-                    snprintf(path, sizeof path, "screenshot-%ld.png", frame_count);
+                    mkdir("screenshots", 0755);
+                    snprintf(path, sizeof path, "screenshots/screenshot-%ld.png", frame_count);
                     if (save_window_shot(path)) fprintf(stderr, "saved %s\n", path);
 #endif
                 }

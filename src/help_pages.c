@@ -40,7 +40,7 @@ const HelpPage help_pages[] = {
     "- F11 (or Alt+Enter): fullscreen\n"
     "- F12: save a screenshot\n"
     "\n"
-    "F9 records what the window shows, effects and all, at the window's scale (like F12), 30 frames a second, as `recording-N.gif` in the folder the engine was started from, beside F12's screenshots. The shell says where it went. A red dot blinks in the window's corner while it records; it isn't in the GIF. F9 again stops it, and it stops by itself after 30 seconds.\n"
+    "F9 records what the window shows, effects and all, at the window's scale (like F12), 30 frames a second, as `recording-N.gif` in a `screenshots` folder inside the folder the engine was started from, beside F12's `screenshot-N.png` files. The shell says where it went. A red dot blinks in the window's corner while it records; it isn't in the GIF. F9 again stops it, and it stops by itself after 30 seconds.\n"
     "\n"
     "In every editor: Ctrl+S saves, Ctrl+R saves and runs, and Esc goes back to the {shell}. In a running cart, Esc stops it, Ctrl+R restarts it from the top, and F1 shows or hides a performance panel across the top: CPU (the share of each frame's time the cart used, averaged over the last second, and the second's worst frame), the dots the last frame drew against the {dot_limit}, and frames per second. Green is fine, yellow is close, red is over. The panel isn't part of the cart's picture: it costs no dots, and {shade_at} and screenshots taken with F12 don't see it.\n"
     "\n"
