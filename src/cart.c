@@ -1092,6 +1092,7 @@ int cart_run(void) {
     int fx[NPFX];
     cart_header_fx(fx);
     postfx_cart(fx);            /* until the cart (and its "press any key") is over */
+    platform_mouse_hide(false);  /* each run starts with the pointer showing */
     in_cart = true;
     gb_poll_hook = cart_poll_stop;      /* Esc gets out of a loop that never flips */
     int code = vm_run(&vm);

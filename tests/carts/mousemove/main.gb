@@ -1,0 +1,11 @@
+' mouse_move sets the position (clamped to the screen) and the jump is not movement
+mouse_move(30, 40)
+print("at " + str(mouse_x()) + "," + str(mouse_y()))
+flip()
+print("d " + str(mouse_dx()) + "," + str(mouse_dy()))
+mouse_move()
+print("center " + str(mouse_x()) + "," + str(mouse_y()))
+mouse_move(-5, 9999)
+print("clamped " + str(mouse_x()) + "," + str(mouse_y()))
+flip()
+print("d2 " + str(mouse_dx()) + "," + str(mouse_dy()))

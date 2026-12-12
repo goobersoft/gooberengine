@@ -295,6 +295,24 @@ void postfx_redraw(uint32_t *out, int pitch, int s) {
     }
 }
 
+/* the way back: where on the bent screen console pixel (x, y) is shown, in
+ * console pixels. bend() has no closed inverse, but it barely moves a point,
+ * so a few steps of "unbend by the bend at the last guess" settle on it. */
+void postfx_unmap_mouse(double *x, double *y) {
+    fx_update();
+    if (!fx.crt) return;
+    double k = fx.crt / 100.0 * 0.22;
+    double tu = *x / SCREEN_W * 2 - 1, tv = *y / SCREEN_H * 2 - 1, u = tu, v = tv;
+    for (int i = 0; i < 20; i++) {
+        double nu = tu / (1 + k * v * v), nv = tv / (1 + k * u * u);
+        bool done = fabs(nu - u) < 1e-9 && fabs(nv - v) < 1e-9;
+        u = nu; v = nv;
+        if (done) break;
+    }
+    *x = (u + 1) / 2 * SCREEN_W;
+    *y = (v + 1) / 2 * SCREEN_H;
+}
+
 void postfx_map_mouse(int *x, int *y) {
     fx_update();
     if (!fx.crt) return;

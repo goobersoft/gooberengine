@@ -79,7 +79,6 @@ global q:int[4]                       ' the grid points piece() is drawing
 
 global px:fixed = 2.5, py:fixed = 1, pz:fixed = 2.5    ' the player's feet
 global vy:fixed, ground:int
-global edge:int                       ' -1 / 1: the pointer was pushed into the left / right edge
 global yaw:fixed = 125, shear:fixed = 0
 global ex:fixed, ey:fixed, ez:fixed                     ' the eye
 global sa:fixed, ca:fixed                               ' sin and cos of yaw
@@ -171,16 +170,13 @@ function blocked:int(x:fixed, y:fixed, z:fixed)
 endfunction
 
 function move_player()
-  ' look: the mouse, or the arrows. With the pointer at the window's edge
-  ' it can't move further, so it keeps turning there.
+  ' look: the mouse, or the arrows. The pointer (hidden) goes back to the
+  ' middle of the screen every frame, so it never reaches the window's edge;
+  ' mouse_dx() / mouse_dy() are how far the hand moved it since then (the
+  ' jump back doesn't count as moving).
   yaw :+ mouse_dx() * MOUSE_TURN
   shear = clamp(shear - mouse_dy() * 1.5, -SHEAR_MAX, SHEAR_MAX)
-  ' (only once it was pushed there: a pointer that starts out at an edge, or
-  ' outside the window, doesn't spin you round)
-  if mouse_x() <= 1 and mouse_dx() < 0 then edge = -1 endif
-  if mouse_x() >= SCREEN_W - 2 and mouse_dx() > 0 then edge = 1 endif
-  if mouse_x() > 1 and mouse_x() < SCREEN_W - 2 then edge = 0 endif
-  yaw :+ edge * TURN
+  mouse_move()
   if btn(BTN_LEFT) then yaw :- TURN endif
   if btn(BTN_RIGHT) then yaw :+ TURN endif
   yaw = wrap(yaw, 0, 1000)
@@ -406,6 +402,8 @@ build()
 setup()
 list_faces()
 dot_limit(800000)                       ' faces overlap: the depth buffer throws a lot away
+mouse_hide()                            ' the crosshair stands in for it
+mouse_move()
 
 repeat
   if btn_hit(BTN_C) then show_stats = not show_stats endif

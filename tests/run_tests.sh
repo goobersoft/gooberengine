@@ -43,6 +43,11 @@ expect "mouse_dx/dy"    "$MOUSE" "m 000 w 0 d 5,-3"
 expect "mouse_btn left"   "$MOUSE" "m 100 "
 expect "mouse_btn right"  "$MOUSE" "m 010 "
 expect "mouse_btn middle" "$MOUSE" "m 001 "
+expect "mouse_hide / mouse_show" tests/carts/mousehide "mouse hide ok"
+expect "mouse_move sets"      tests/carts/mousemove "at 30,40"
+expect "mouse_move: jump is not movement" tests/carts/mousemove "d 0,0"
+expect "mouse_move() centers" tests/carts/mousemove "center 200,120"
+expect "mouse_move clamps"    tests/carts/mousemove "clamped 0,239"
 expect "wheel down is +"  "$MOUSE" "w 2 d"
 expect "wheel up is -"    "$MOUSE" "w -3 d"
 # networking: a host cart and a client cart, in two engines on this machine, over TCP then UDP
@@ -226,7 +231,7 @@ edit "help: back from the first place leaves" '{ctrl+end}{enter}cls{f1}{click:10
 edit "help: follow a link"    '{ctrl+end}{enter}cls{f1}{tab}{enter}'; said "help: follow a link" '[help] clip'
 edit "help: back"             '{ctrl+end}{enter}cls{f1}{tab}{enter}{alt+left}{alt+left}y{ctrl+s}'; has "help: back" 'clsy'
 edit "help: search"           '{ctrl+end}{enter}{f1}circle_f{enter}'; said "help: search" '[help] circle, circle_fill'
-out=$($GE --headless --frames 30 --type '{f1}' 2>&1);     said "help: F1 in the shell is the index" '[help] Index: 399 names'
+out=$($GE --headless --frames 30 --type '{f1}' 2>&1);     said "help: F1 in the shell is the index" '[help] Index: 404 names'
 out=$($GE --headless --frames 30 --type 'load{f1}' 2>&1); said "help: F1 in the shell narrows to the command" 'first LOAD (shell)'
 out=$($GE --headless --frames 30 --type 'load{f1}{enter}' 2>&1); said "help: F1 in the shell, Enter" '[help] LOAD'
 out=$($GE --headless --frames 30 --type '{f1}{esc}cls{enter}help{enter}' 2>&1); said "help: Esc from the index, back to the prompt" 'RUN [name]'

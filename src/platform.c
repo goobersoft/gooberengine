@@ -86,6 +86,46 @@ void platform_set_fullscreen(bool on) {
 }
 bool platform_fullscreen(void) { return fullscreen; }
 
+/* mouse_hide(): what the cart asked for. The pointer is hidden only while a
+ * cart runs, so the shell, the editors and "press any key" always show it. */
+static bool mouse_hide_wanted, mouse_hidden;
+static int last_x, last_y;      /* mouse_motion (below): where the pointer was a frame ago */
+static bool seen;
+/* in a window, mouse_dx()/dy() come from the pointer's place in fractions of a
+ * screen pixel, and what doesn't make a whole pixel waits for the next frame.
+ * Counting whole pixels would lose slow movement for a cart that recenters the
+ * pointer every frame (mouse look): at 4x a hand's 1 window pixel stays on the
+ * centre pixel, reads 0, and mouse_move() puts it back where it was. */
+static float last_fx, last_fy;  /* the pointer a frame ago, in screen pixels (unbent) */
+static float rest_x, rest_y;    /* movement not yet given out as a whole pixel */
+static bool fine_seen;
+void platform_mouse_hide(bool hide) { mouse_hide_wanted = hide; }
+static void apply_mouse_hide(void) {
+    bool hide = in_cart && mouse_hide_wanted;
+    if (hide == mouse_hidden) return;
+    mouse_hidden = hide;
+    SDL_ShowCursor(hide ? SDL_DISABLE : SDL_ENABLE);
+}
+
+/* mouse_move(): puts the pointer on screen pixel (x, y). mouse_x()/mouse_y() say so at once, and
+ * the jump isn't movement: mouse_dx()/dy() count only what the hand does after it (a game that
+ * centers the pointer every frame reads them for mouse look). The window's pointer follows only
+ * while the window has focus, so a cart can't drag it about over other programs. */
+void platform_mouse_move(int x, int y) {
+    x = x < 0 ? 0 : x >= SCREEN_W ? SCREEN_W - 1 : x;
+    y = y < 0 ? 0 : y >= SCREEN_H ? SCREEN_H - 1 : y;
+    in.mouse_x = last_x = x;
+    in.mouse_y = last_y = y;
+    if (!win || !ren || SDL_GetKeyboardFocus() != win) return;
+    double lx = x + 0.5, ly = y + 0.5;      /* the pixel's middle, so the way back lands on it */
+    postfx_unmap_mouse(&lx, &ly);           /* where that pixel is on a bent screen */
+    int wx, wy;
+    SDL_RenderLogicalToWindow(ren, (float)lx, (float)ly, &wx, &wy);
+    SDL_WarpMouseInWindow(win, wx, wy);
+    SDL_RenderWindowToLogical(ren, wx, wy, &last_fx, &last_fy);   /* the jump isn't movement; the rest is kept */
+    fine_seen = true;
+}
+
 void platform_set_scale(int scale) {
     opt.scale = scale;
     if (win && !fullscreen) {
@@ -624,12 +664,25 @@ static void pump(void) {
 
 /* how far the pointer moved since the last frame; the first frame reports 0 */
 static void mouse_motion(void) {
-    static int last_x, last_y;
-    static bool seen;
     in.mouse_dx = seen ? in.mouse_x - last_x : 0;
     in.mouse_dy = seen ? in.mouse_y - last_y : 0;
     last_x = in.mouse_x; last_y = in.mouse_y;
     seen = true;
+    if (opt.headless || opt.script || !win || !ren) return;   /* a script moves in.mouse_x itself, in whole pixels */
+    int wx, wy;
+    float fx, fy;
+    SDL_GetMouseState(&wx, &wy);            /* window pixels, finer than the screen's at 2x and up */
+    SDL_RenderWindowToLogical(ren, wx, wy, &fx, &fy);
+    if (fine_seen) {
+        rest_x += fx - last_fx;
+        rest_y += fy - last_fy;
+    }
+    last_fx = fx; last_fy = fy;
+    fine_seen = true;
+    in.mouse_dx = (int)rest_x;              /* whole pixels, toward 0: the fraction keeps its sign */
+    in.mouse_dy = (int)rest_y;
+    rest_x -= in.mouse_dx;
+    rest_y -= in.mouse_dy;
 }
 
 /* --frames ran out: the screenshot, then quit */
@@ -765,6 +818,7 @@ void platform_frame(void) {
         frame_start = SDL_GetPerformanceCounter();
         return;
     }
+    apply_mouse_hide();
     if (perf) perf_draw();
     present();
     if (gif_over) { gif_over = false; if (gif_recording()) gif_finish(); }   /* it reached 30 seconds */

@@ -416,6 +416,17 @@ static Value a_mouse_btn(VM *vm, int argc, Value *args) { UNUSED; int b = ARG_I(
 static Value a_mouse_wheel(VM *vm, int argc, Value *args) { UNUSED; return v_int(-in.wheel); }
 static Value a_mouse_dx(VM *vm, int argc, Value *args) { UNUSED; return v_int(in.mouse_dx); }
 static Value a_mouse_dy(VM *vm, int argc, Value *args) { UNUSED; return v_int(in.mouse_dy); }
+/* mouse_hide([b]) / mouse_show([b]): the pointer over the window hidden or shown (b defaults to true,
+ * so mouse_show(false) is mouse_hide()); only while the cart runs */
+static Value a_mouse_hide(VM *vm, int argc, Value *args) { UNUSED; platform_mouse_hide(OPT_I(0, 1) != 0); RET_VOID; }
+static Value a_mouse_show(VM *vm, int argc, Value *args) { UNUSED; platform_mouse_hide(OPT_I(0, 1) == 0); RET_VOID; }
+/* mouse_move([x, y]): the pointer to screen pixel (x, y), not by (x, y); mouse_move() centers it */
+static Value a_mouse_move(VM *vm, int argc, Value *args) {
+    UNUSED;
+    if (argc == 1) { vm_error(vm, "mouse_move: give x and y, or nothing to center the mouse"); RET_VOID; }
+    platform_mouse_move(OPT_I(0, SCREEN_W / 2), OPT_I(1, SCREEN_H / 2));
+    RET_VOID;
+}
 
 /* ---- sound ---- */
 
@@ -603,6 +614,9 @@ NativeDef gb_gfx_natives[] = {
     {"mouse_wheel", 'i', "", a_mouse_wheel},
     {"mouse_dx", 'i', "", a_mouse_dx},
     {"mouse_dy", 'i', "", a_mouse_dy},
+    {"mouse_hide", 'v', "|i", a_mouse_hide},
+    {"mouse_show", 'v', "|i", a_mouse_show},
+    {"mouse_move", 'v', "|ii", a_mouse_move},
 
     {"sfx", 'i', "i|i", a_sfx},
     {"note", 'v', "iiii|i", a_note},

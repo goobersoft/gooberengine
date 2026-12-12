@@ -361,6 +361,8 @@ const char *gif_path(void);
 void platform_title(const char *title);
 void platform_set_fullscreen(bool on);
 bool platform_fullscreen(void);
+void platform_mouse_hide(bool hide);  /* mouse_hide(): hide the pointer while the cart runs */
+void platform_mouse_move(int x, int y);   /* mouse_move(): the pointer to screen pixel (x, y) */
 void platform_set_scale(int scale);   /* the window's size: scale x the screen (not in fullscreen) */
 bool platform_take_dropped(char *path, size_t n);   /* a file dropped on the window (or uploaded) */
 void platform_queue_key(int sc, int mod);           /* deliver a key press next frame, as if typed */
@@ -690,6 +692,7 @@ int postfx_scale(int k);                  /* at k screen pixels per console pixe
 void postfx_render(uint32_t *out, int pitch, int s);   /* the frame at s x the screen, ARGB, pitch in bytes */
 void postfx_redraw(uint32_t *out, int pitch, int s);   /* the last frame again, without a new burn step */
 void postfx_map_mouse(int *x, int *y);    /* the console pixel under a pointer on the bent screen */
+void postfx_unmap_mouse(double *x, double *y);   /* the other way: where a console point is on the bent screen */
 void postfx_reset(void);                  /* forget the burn-in (a new picture) */
 /* the effects by number, as settings.txt and header.txt name them ("fx_crt" ...), with their ranges */
 enum { PFX_CRT, PFX_TINT, PFX_SAT, PFX_SCAN, PFX_BURN, PFX_BLEED, NPFX };

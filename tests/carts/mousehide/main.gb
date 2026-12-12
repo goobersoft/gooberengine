@@ -1,0 +1,8 @@
+mouse_hide()
+flip()
+mouse_hide(false)
+mouse_show(false)
+flip()
+mouse_show()
+mouse_hide(true)
+print("mouse hide ok")
