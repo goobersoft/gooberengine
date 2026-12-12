@@ -1,21 +1,24 @@
-' voxel - a little 3D raycaster in a 16 x 16 x 16 world of blocks.
+' voxel - a little 3D world of blocks, 16 x 16 x 16, walked Wolfenstein-style.
 ' Mouse: look around.  Arrows: up / down walk, left / right turn.
 ' Left click walks forward, right click walks back.  A: jump (one block).
-' B: show the rays.  C: hide the stats.
+' C: hide the stats.
 '
-' How it works, each frame:
-'   1. RAYS. Like Wolfenstein, but in 3D: a ray goes out through every 8th
-'      pixel across and down the screen and steps cell by cell through the
-'      grid (a "DDA": always to whichever cell wall it reaches first) until it
-'      enters a solid block. The face it went in through is visible, so it
-'      goes on this frame's list (once: `seen` remembers the frame it was added).
-'      Far-off faces can slip between rays, so a far hit lists its neighbours too.
-'   2. FACES. Each listed face is drawn with tex_quad_3d: its 4 corners turned
+' How it works:
+'   1. FACES. At the start, every face of a block with air beside it is
+'      listed once (list_faces): the world doesn't change, so neither does
+'      the list. Faces between two blocks can never be seen and aren't on it.
+'   2. CULLING. Each frame, a face is skipped if it faces away from the eye
+'      (a block's +x face only shows from x beyond it, and so on) or lies
+'      wholly off one side of the screen (off_view). That's all: there's no
+'      test for faces hidden BEHIND other blocks. (An earlier version cast
+'      rays to find those, but a far-off face seen edge-on is a pixel thin,
+'      rays slip past it, and it flickered in and out.)
+'   3. DRAWING. Each face left is drawn with tex_quad_3d: its 4 corners turned
 '      into the camera's view, projected (screen = centre + p * F / z) and
-'      given their depth. The rays only say WHICH faces to draw; the depth
-'      buffer sorts out which pixel of which face is in front, so the list
-'      needs no sorting and faces may overlap freely.
-'   3. LOOKING UP AND DOWN is Y-shearing, as in old raycasters: the view never
+'      given their depth. The depth buffer sorts out which pixel of which
+'      face is in front, so the faces need no sorting, and hidden ones are
+'      simply drawn over or thrown away pixel by pixel.
+'   4. LOOKING UP AND DOWN is Y-shearing, as in old raycasters: the view never
 '      tilts, the horizon just slides up or down the screen (`shear`).
 '
 ' tex_quad_3d stretches its texture between the corners on screen, and has
@@ -28,7 +31,8 @@
 '
 ' The world is built in build(). Blocks: 1 stone, 2 brick, 3 grass, 4 wood.
 ' Textures are 2 x 2 tiles at tiles 0, 2, 4, 6, 8 (F2): stone, brick, grass,
-' dirt, wood. Texture t, at light 0-2, is drawn in palette 1 + t * 3 + light.
+' dirt, wood. Texture t is drawn in palette 1 + t; each runs darkest to
+' lightest, so bright() can light a face by moving it down its palette.
 strict
 
 const N = 16                          ' the world is N x N x N cells
@@ -36,27 +40,30 @@ const F:fixed = 200.0                 ' focal length: half the screen wide = 90 
 const CX = 200, CY = 120              ' the screen's centre
 const NEAR:fixed = 0.05               ' nothing nearer the eye than this is drawn
 const ZSCALE = 1000                   ' depth buffer units per cell of distance
-const RAY_STEP = 8                    ' a ray every this many pixels
-const MAXF = 4000                     ' most faces in a frame
 const SPLIT:fixed = 2.5               ' faces nearer than this are cut in 4
-const DILATE:fixed = 5.0              ' faces hit further than this bring their neighbours
 
 const STONE = 1, BRICK = 2, GRASS = 3, WOOD = 4
+
+' light, as bright() percentages: each face direction's own (+x, -x, +y, -y,
+' +z, -z), then fog: FOG darker per cell past FOG_START, down to -DARKEST
+global face_light:int[] = [-35, -35, 0, -60, -15, -15]
+const FOG_START:fixed = 2.0, FOG:fixed = 4.5, DARKEST = 85
 
 const TALL:fixed = 0.7                ' the player, feet to head, in cells
 const EYE:fixed = 0.6                 ' feet to eyes
 const RAD:fixed = 0.2                 ' half the player's width
-const GRAV:fixed = 0.012              ' per frame, per frame
-const JUMP:fixed = 0.175              ' up to 1.27 cells: one block and a bit
-const SPEED:fixed = 0.06              ' cells per frame
+const GRAV:fixed = 0.010              ' per frame, per frame
+const JUMP:fixed = 0.150              ' up to 1.13 cells: one block and a bit
+const SPEED:fixed = 0.08              ' cells per frame
 const TURN = 8                        ' arrows: 1000ths of a turn per frame
 const MOUSE_TURN:fixed = 1.5          ' 1000ths of a turn per pixel the mouse moves
 const SHEAR_MAX = 110
 
 global world:int[N * N * N]           ' block at x + z * N + y * N * N, 0 for air
-global seen:int[N * N * N * 6]        ' each face: the frame it was last listed
-global stamp:int
-global hx:int[MAXF], hy:int[MAXF], hz:int[MAXF], hd:int[MAXF], nf:int
+' every face of a block with air beside it: cell and direction
+const MAXFACES = 3000
+global fx:int[MAXFACES], fy:int[MAXFACES], fz:int[MAXFACES], fd:int[MAXFACES], nfaces:int
+global drawn:int                      ' faces on screen this frame
 
 ' a face's corners: for each direction (0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z)
 ' the top-left, top-right and bottom-left corner as 0 / 1 offsets from the
@@ -76,7 +83,7 @@ global edge:int                       ' -1 / 1: the pointer was pushed into the 
 global yaw:fixed = 125, shear:fixed = 0
 global ex:fixed, ey:fixed, ez:fixed                     ' the eye
 global sa:fixed, ca:fixed                               ' sin and cos of yaw
-global show_rays:int, show_stats:int = true
+global show_stats:int = true
 global pieces:int
 
 ' ---------------------------------------------------------------- the world
@@ -205,106 +212,6 @@ function move_player()
   endif
 endfunction
 
-' ---------------------------------------------------------------- rays
-
-' follow one ray from the eye, direction (dx, dy, dz), to the first solid
-' block; list the face it went in through
-function cast(dx:fixed, dy:fixed, dz:fixed, x:int, y:int, z:int)
-  local sx:int = 1, sy:int = 1, sz:int = 1
-  if dx < 0 then sx = -1 : dx = -dx endif
-  if dy < 0 then sy = -1 : dy = -dy endif
-  if dz < 0 then sz = -1 : dz = -dz endif
-  ' how far along the ray one cell is, in each direction ...
-  local tdx:fixed = 10000, tdy:fixed = 10000, tdz:fixed = 10000
-  if dx > 0.0001 then tdx = 1.0 / dx endif
-  if dy > 0.0001 then tdy = 1.0 / dy endif
-  if dz > 0.0001 then tdz = 1.0 / dz endif
-  ' ... and how far to the first cell wall in each
-  local tx:fixed = (x + 1 - ex) * tdx, ty:fixed = (y + 1 - ey) * tdy, tz:fixed = (z + 1 - ez) * tdz
-  if sx < 0 then tx = (ex - x) * tdx endif
-  if sy < 0 then ty = (ey - y) * tdy endif
-  if sz < 0 then tz = (ez - z) * tdz endif
-  local d:int
-  for local i:int = 1 to N * 3
-    if tx < ty and tx < tz
-      x :+ sx
-      if x < 0 or x >= N then return endif
-      tx :+ tdx
-      d = 0 : if sx > 0 then d = 1 endif          ' going +x, in through the -x face
-    elseif ty < tz
-      y :+ sy
-      if y < 0 or y >= N then return endif
-      ty :+ tdy
-      d = 2 : if sy > 0 then d = 3 endif
-    else
-      z :+ sz
-      if z < 0 or z >= N then return endif
-      tz :+ tdz
-      d = 4 : if sz > 0 then d = 5 endif
-    endif
-    if world[x + z * N + y * N * N]
-      add_face(x, y, z, d)
-      ' Far off, a face can be thinner than the gap between rays (the ground,
-      ' seen edge-on): list the faces beside this one in its plane too.
-      ' The distance along the ray is the depth, as dir's forward part is 1.
-      if min(min(tx, ty), tz) > DILATE
-        if d < 2
-          add_near(x, y + 1, z, d) : add_near(x, y - 1, z, d)
-          add_near(x, y, z + 1, d) : add_near(x, y, z - 1, d)
-        elseif d < 4
-          add_near(x + 1, y, z, d) : add_near(x - 1, y, z, d)
-          add_near(x, y, z + 1, d) : add_near(x, y, z - 1, d)
-        else
-          add_near(x + 1, y, z, d) : add_near(x - 1, y, z, d)
-          add_near(x, y + 1, z, d) : add_near(x, y - 1, z, d)
-        endif
-      endif
-      return
-    endif
-  next
-endfunction
-
-' put a face on this frame's list, if it isn't on it yet
-function add_face(x:int, y:int, z:int, d:int)
-  local k:int = (x + z * N + y * N * N) * 6 + d
-  if seen[k] <> stamp and nf < MAXF
-    seen[k] = stamp
-    hx[nf] = x : hy[nf] = y : hz[nf] = z : hd[nf] = d
-    nf :+ 1
-  endif
-endfunction
-
-' the same, for a face beside one a ray hit: only if it's really there,
-' a solid block with air on that side
-function add_near(x:int, y:int, z:int, d:int)
-  if x < 0 or x >= N or y < 0 or y >= N or z < 0 or z >= N then return endif
-  if world[x + z * N + y * N * N] = 0 then return endif
-  local ax:int = x, ay:int = y, az:int = z
-  select d
-    case 0 : ax :+ 1
-    case 1 : ax :- 1
-    case 2 : ay :+ 1
-    case 3 : ay :- 1
-    case 4 : az :+ 1
-    default : az :- 1
-  endselect
-  if block(ax, ay, az) = 0 then add_face(x, y, z, d) endif
-endfunction
-
-function cast_rays()
-  stamp :+ 1
-  nf = 0
-  local x:int = int(floor(ex)), y:int = int(floor(ey)), z:int = int(floor(ez))
-  for local sy:int = 0 to SCREEN_H step RAY_STEP
-    local v:fixed = (CY + shear - sy) / F
-    for local sx:int = 0 to SCREEN_W step RAY_STEP
-      local u:fixed = (sx - CX) / F
-      ' forward + right * u + up * v
-      cast(sa + ca * u, v, ca - sa * u, x, y, z)
-    next
-  next
-endfunction
-
 ' ---------------------------------------------------------------- drawing
 
 ' put corner k of the clipped piece on the screen
@@ -362,6 +269,61 @@ function piece(a:int, b:int, c:int, d:int, t:int, w:int)
   pieces :+ 1
 endfunction
 
+' list every face of a block that has air beside it, in direction d
+' (0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z); the world doesn't change, so once
+' is enough. Outside the world counts as solid (see block), so the outer
+' walls' backs aren't listed, but tops at the very top are.
+function list_faces()
+  nfaces = 0
+  for local y:int = 0 to N - 1
+    for local z:int = 0 to N - 1
+      for local x:int = 0 to N - 1
+        if world[x + z * N + y * N * N]
+          add_if_open(x, y, z, 0, block(x + 1, y, z))
+          add_if_open(x, y, z, 1, block(x - 1, y, z))
+          add_if_open(x, y, z, 2, block(x, y + 1, z))
+          add_if_open(x, y, z, 3, block(x, y - 1, z))
+          add_if_open(x, y, z, 4, block(x, y, z + 1))
+          add_if_open(x, y, z, 5, block(x, y, z - 1))
+        endif
+      next
+    next
+  next
+endfunction
+
+function add_if_open(x:int, y:int, z:int, d:int, beside:int)
+  if beside or nfaces >= MAXFACES then return endif
+  fx[nfaces] = x : fy[nfaces] = y : fz[nfaces] = z : fd[nfaces] = d
+  nfaces :+ 1
+endfunction
+
+' does face d of cell (x, y, z) face the eye? Only if the eye is on its
+' outer side: past x + 1 for the +x face, before x for the -x face ...
+function faces_eye:int(x:int, y:int, z:int, d:int)
+  select d
+    case 0 : return ex > x + 1
+    case 1 : return ex < x
+    case 2 : return ey > y + 1
+    case 3 : return ey < y
+    case 4 : return ez > z + 1
+  endselect
+  return ez < z
+endfunction
+
+' is the quad with camera-space corners (x0..x3, y0..y3, z0..z3) wholly
+' outside one side of the view? Each side of the screen is a plane through
+' the eye; outside the right one is x > z (as x * F / z > CX means x > z).
+' These hold behind the eye too, so they need no near plane.
+function off_view:int(x0:fixed, y0:fixed, z0:fixed, x1:fixed, y1:fixed, z1:fixed, x2:fixed, y2:fixed, z2:fixed, x3:fixed, y3:fixed, z3:fixed)
+  if z0 < NEAR and z1 < NEAR and z2 < NEAR and z3 < NEAR then return true endif
+  if x0 > z0 and x1 > z1 and x2 > z2 and x3 > z3 then return true endif
+  if x0 < -z0 and x1 < -z1 and x2 < -z2 and x3 < -z3 then return true endif
+  local top:fixed = (CY + shear) / F, bot:fixed = (SCREEN_H - CY - shear) / F
+  if y0 > top * z0 and y1 > top * z1 and y2 > top * z2 and y3 > top * z3 then return true endif
+  if y0 < -bot * z0 and y1 < -bot * z1 and y2 < -bot * z2 and y3 < -bot * z3 then return true endif
+  return false
+endfunction
+
 function draw_face(x:int, y:int, z:int, d:int)
   local b:int = world[x + z * N + y * N * N]
   local t:int = b - 1                              ' stone, brick: textures 0, 1
@@ -378,14 +340,18 @@ function draw_face(x:int, y:int, z:int, d:int)
   local ax:fixed = wx * ca - wz * sa, ay:fixed = wy, az:fixed = wx * sa + wz * ca
   local bx:fixed = ux * ca - uz * sa, by:fixed = uy, bz:fixed = ux * sa + uz * ca
   local cx:fixed = vx * ca - vz * sa, cy:fixed = vy, cz:fixed = vx * sa + vz * ca
+  if off_view(ax, ay, az, ax + bx, ay + by, az + bz, ax + bx + cx, ay + by + cy, az + bz + cz, ax + cx, ay + cy, az + cz)
+    return
+  endif
+  drawn :+ 1
 
-  ' light: tops and z faces bright, x faces dimmer, bottoms dark; dimmer far off
-  local light:int = 2
-  if d < 2 then light = 1 elseif d = 3 then light = 0 endif
+  ' light, with bright(): tops full, z faces a little darker, x faces more,
+  ' undersides most; then fog, a little darker for each cell further off
+  local light:fixed = face_light[d]
   local mid:fixed = az + (bz + cz) / 2
-  if mid > 9 then light :- 1 endif
-  if mid > 15 then light :- 1 endif
-  pal(1 + t * 3 + max(light, 0))
+  if mid > FOG_START then light :- (mid - FOG_START) * FOG endif
+  bright(int(max(light, -DARKEST)))
+  pal(1 + t)
 
   ' the grid: point j * 3 + i is at (i / 2) across and (j / 2) down the face
   for local j:int = 0 to 2
@@ -423,11 +389,11 @@ endfunction
 function draw_hud()
   set_depth(-32768)                    ' in front of everything
   pal(0)
-  line(CX - 4, CY, CX + 4, CY, SHADE_3)
-  line(CX, CY - 4, CX, CY + 4, SHADE_3)
+  'line(CX - 4, CY, CX + 4, CY, SHADE_3)
+  'line(CX, CY - 4, CX, CY + 4, SHADE_3)
   if show_stats
     rect_fill(0, 0, SCREEN_W, 11, SHADE_0)
-    text("faces " + nf + "  pieces " + pieces + "  cpu " + cpu() + "%", 3, 1, SHADE_3)
+    text("faces " + drawn + " of " + nfaces + "  pieces " + pieces + "  cpu " + cpu() + "%", 3, 1, SHADE_3)
     local at:string = int(px) + "," + int(py) + "," + int(pz)
     text(at, SCREEN_W - 3 - text_width(at), 1, SHADE_2)
   endif
@@ -438,10 +404,10 @@ endfunction
 
 build()
 setup()
+list_faces()
 dot_limit(800000)                       ' faces overlap: the depth buffer throws a lot away
 
 repeat
-  if btn_hit(BTN_B) then show_rays = not show_rays endif
   if btn_hit(BTN_C) then show_stats = not show_stats endif
   move_player()
 
@@ -449,22 +415,12 @@ repeat
   sa = sin(yaw) : ca = cos(yaw)
 
   draw_sky()                            ' rect_fill_fast also resets the depth buffer
-  cast_rays()
   pieces = 0
-  for local i:int = 0 to nf - 1
-    draw_face(hx[i], hy[i], hz[i], hd[i])
+  drawn = 0
+  for local i:int = 0 to nfaces - 1
+    if faces_eye(fx[i], fy[i], fz[i], fd[i]) then draw_face(fx[i], fy[i], fz[i], fd[i]) endif
   next
-
-  if show_rays
-    pal(0)
-    set_depth(-32768)
-    for local y:int = 0 to SCREEN_H step RAY_STEP
-      for local x:int = 0 to SCREEN_W step RAY_STEP
-        plot(x, y, SHADE_3)
-      next
-    next
-    set_depth()
-  endif
+  bright()                              ' the HUD as it is
   draw_hud()
   flip()
 forever
