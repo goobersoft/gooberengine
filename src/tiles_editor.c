@@ -54,11 +54,9 @@
 #define GRIP 6
 
 enum { T_PENCIL, T_FILL, T_LINE, T_RECT, T_OVAL, T_PICK, NTOOLS };
-static const char tool_keys[NTOOLS] = {'P', 'F', 'L', 'R', 'O', 'I'};
 static bool has_alt(int t) { return t == T_FILL || t == T_RECT || t == T_OVAL; }
 static const char *const tool_names[NTOOLS] = {"pencil (P)", "fill (F)", "line (L), Shift: snap to 45", "rect (R)", "oval (O)", "pick a color (I)"};
 enum { A_FLIPX, A_FLIPY, A_TURN, NACTS, A_CLEAR = NACTS };   /* clearing has a key (Del), not a button */
-static const char act_keys[NACTS] = {'H', 'V', 'T'};
 static const char *const act_names[NACTS] = {"flip across (H)", "flip up-down (V)", "turn clockwise (T)"};
 static const int zooms[] = {1, 2, 3, 4, 6, 8, 12, 16};
 #define WHEEL_STEP 40            /* screen pixels the wheel pans the sheet a step */
@@ -960,9 +958,17 @@ static void draw_preview(void) {
     draw_clip_reset();
 }
 
-static void button(int x, int y, int w, char label, bool on, bool hover) {
-    draw_rect(x, y, w, 10, on ? UI_RGB(1, 2, 3) : hover ? UI_RGB(0, 1, 2) : UI_RGB(0, 0, 1), true);
-    draw_char(label, x + (w - FONT_INK_W) / 2, y, on ? COL_BLACK : UI_RGB(2, 3, 3));
+/* a tool or action button: icon n of the tool icons (UI_ICON_TILE_TOOLS on), whose '.'
+ * is the button; on (the tool in use), it is lit and loses its shadow */
+static void button(int x, int y, int n, bool on, bool hover) {
+    int body = on ? UI_RGB(1, 2, 3) : hover ? UI_RGB(0, 1, 2) : UI_RGB(0, 0, 1);
+    int pic = on ? COL_BLACK : hover ? COL_WHITE : UI_RGB(2, 3, 3);
+    const char *const *icon = ui_icons[UI_ICON_TILE_TOOLS + n];
+    for (int r = 0; r < 10; r++)
+        for (int c = 0; c < 10; c++) {
+            char p = icon[r][c];
+            draw_plot(x + c, y + r, p == '#' ? pic : p == 'o' && !on ? COL_BLACK : body);
+        }
 }
 
 static void draw_tools_window(void) {
@@ -973,8 +979,8 @@ static void draw_tools_window(void) {
     for (int i = 0; i < NTOOLS; i++) {
         w = tool_btn(i, &x, &y);
         bool hover = live && inside(x, y, w, 10);
-        button(x, y, w, tool_keys[i], T.tool == i, hover);
-        if (T.alt[i]) draw_rect(x + w - 2, y + 8, 2, 2, T.tool == i ? COL_BLACK : UI_RGB(2, 3, 3), true);
+        button(x, y, i, T.tool == i, hover);
+        if (T.alt[i]) draw_rect(x + w - 4, y + w - 2, 3, 1, T.tool == i ? COL_BLACK : COL_WHITE, true);   /* under the picture */
         if (hover && i == T_FILL) {
             T.hint = T.alt[i] ? "fill all of a color  Ctrl: just touching  right: swap" : "fill (F)  Ctrl: all of the color  right: swap";
         } else if (hover && has_alt(i)) {
@@ -988,7 +994,7 @@ static void draw_tools_window(void) {
     for (int i = 0; i < NACTS; i++) {
         w = act_btn(i, &x, &y);
         bool hover = live && inside(x, y, w, 10);
-        button(x, y, w, act_keys[i], false, hover);
+        button(x, y, NTOOLS + i, false, hover);
         if (hover) T.hint = act_names[i];
     }
     int px, py;

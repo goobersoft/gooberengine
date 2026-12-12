@@ -9,8 +9,7 @@
  *
  * Color arguments are shades 0-255, drawn in the palette pal() picked: 0, 85,
  * 170 and 255 are its 4 colors, and the shades between are dithered. Where a
- * color is optional, leaving it out uses the pen (see pen(), which takes a real
- * 0-3 along the palette's 4 colors, not a shade). */
+ * color is optional, leaving it out uses the pen, which shade() sets. */
 #include "engine.h"
 #include "vm.h"
 #include <SDL2/SDL.h>
@@ -25,16 +24,16 @@ extern bool cart_flipped, cart_stopped;
 
 /* ---- the VM's hooks into the platform ---- */
 
-/* called by delay(): keep the window alive and honour Esc / close */
+/* called by delay(): keep the window alive and honour Esc / Ctrl+R / close */
 void gfx_pump_events(void) {
     if (!in_cart) return;
     platform_frame();
     frame_count--;     /* a delay is not a frame */
-    if (in.quit || in.escape) { cart_stopped = true; vm_exit(gb_vm, 0); }
+    if (in.quit || in.escape || in.restart) { cart_stopped = true; vm_exit(gb_vm, 0); }
 }
 
 /* called by the VM on loop back-edges: a cart spinning in a loop with no
- * flip() can still be stopped with Esc. Looks at most every 50 ms. */
+ * flip() can still be stopped with Esc (or restarted with Ctrl+R). Looks at most every 50 ms. */
 void cart_poll_stop(void) {
     static Uint32 last;
     Uint32 now = SDL_GetTicks();
@@ -52,18 +51,19 @@ static int need_shade(VM *vm, const char *what, int s) {
     if (s < 0 || s > SHADE_MAX) vm_error(vm, "%s: a shade is 0-%d, got %d", what, SHADE_MAX, s);
     return s;
 }
-#define ARG_R(n) (r_to_d(args[n].as.RF))
-/* pen(c): c is a real 0-3 along the palette's 4 colors (1.5 is halfway between
- * colors 1 and 2); the pen keeps it as the nearest shade, c * 85 */
-static Value a_pen(VM *vm, int argc, Value *args) {
+/* shade(s): sets the pen to a shade 0-255 directly, the range cls() takes; past either end it stops there.
+ * shade() alone is shade(255), the pen a cart starts with */
+static Value a_shade(VM *vm, int argc, Value *args) {
     UNUSED;
-    double c = ARG_R(0);
-    if (!(c >= 0 && c <= PAL_COLORS - 1)) vm_error(vm, "pen: a color is 0-%d, got %g", PAL_COLORS - 1, c);
-    ds.pen = (uint8_t)(c * PAL_STEP + 0.5);
+    int s = OPT_I(0, SHADE_MAX);
+    ds.pen = (uint8_t)(s < 0 ? 0 : s > SHADE_MAX ? SHADE_MAX : s);
     RET_VOID;
 }
 static Value a_plot(VM *vm, int argc, Value *args) { UNUSED; draw_plot(ARG_I(0), ARG_I(1), OPT_I(2, -1)); RET_VOID; }
-static Value a_pixel(VM *vm, int argc, Value *args) { UNUSED; return v_int(draw_pixel(ARG_I(0), ARG_I(1))); }
+/* shade_at(x, y) / pal_at(x, y): the shade and the palette of the pixel on
+ * screen at (x, y), through the camera; 0 off the screen */
+static Value a_shade_at(VM *vm, int argc, Value *args) { UNUSED; return v_int(draw_shade_at(ARG_I(0), ARG_I(1))); }
+static Value a_pal_at(VM *vm, int argc, Value *args) { UNUSED; return v_int(draw_pal_at(ARG_I(0), ARG_I(1))); }
 static Value a_line(VM *vm, int argc, Value *args) {
     UNUSED;
     draw_line(ARG_I(0), ARG_I(1), ARG_I(2), ARG_I(3), OPT_I(4, -1));
@@ -149,16 +149,19 @@ static int need_pal(VM *vm, const char *what, int p) {
 
 /* pal(p) / palette(p): draw in palette p (0-15) of the palette file in use from
  * now on: shapes, text, sprites and the map. Returns the palette drawn in
- * before; pal() alone returns the one in use. Cycling which palette a part of
+ * before; pal() alone is pal(0), back to the palette a cart starts in. pal(-1)
+ * draws in no palette: each pixel drawn keeps its own, and only its shade
+ * changes. Cycling which palette a part of
  * the picture is drawn in (lava, a waterfall) animates its colors */
 static Value a_pal(VM *vm, int argc, Value *args) {
     UNUSED;
     int was = ds.pal;
-    if (argc > 0) ds.pal = (uint8_t)need_pal(vm, "pal", ARG_I(0));
+    int p = argc > 0 ? ARG_I(0) : 0;
+    ds.pal = (int8_t)(p == -1 ? -1 : need_pal(vm, "pal", p));
     return v_int(was);
 }
 
-/* pal_color(p, i): the color (0-63, as pixel() reads it) that is color i (0-3) of palette p */
+/* pal_color(p, i): the color (0-63) that is color i (0-3) of palette p */
 static Value a_pal_color(VM *vm, int argc, Value *args) {
     UNUSED;
     int p = need_pal(vm, "pal_color", ARG_I(0)), i = ARG_I(1);
@@ -188,10 +191,10 @@ static Value a_set_depth(VM *vm, int argc, Value *args) {
     RET_VOID;
 }
 
-static Value a_set_blend(VM *vm, int argc, Value *args) {
+static Value a_blend(VM *vm, int argc, Value *args) {
     UNUSED;
     int b = OPT_I(0, BLEND_NORMAL);
-    if (b < 0 || b >= NBLENDS) vm_error(vm, "set_blend: %d is not a blend mode (use the BLEND_ constants)", b);
+    if (b < 0 || b >= NBLENDS) vm_error(vm, "blend: %d is not a blend mode (use the BLEND_ constants)", b);
     ds.blend = (uint8_t)b;
     RET_VOID;
 }
@@ -295,16 +298,27 @@ static Value a_map_draw(VM *vm, int argc, Value *args) {
 /* an empty cell (or one outside the map) reads as -1; tile 0 is a tile */
 static Value a_map_tile(VM *vm, int argc, Value *args) {
     UNUSED;
-    uint16_t t = map_cell(cur_map, ARG_I(0), ARG_I(1));
-    return v_int(t == MAP_EMPTY ? -1 : t);
+    return v_int(cell_tile(map_cell(cur_map, ARG_I(0), ARG_I(1))));
+}
+
+/* map_pal(x, y): the palette of cell (x, y), 0-15, counted up from pal() when the
+ * map is drawn; -1 for an empty cell or one outside the map */
+static Value a_map_pal(VM *vm, int argc, Value *args) {
+    UNUSED;
+    uint16_t c = map_cell(cur_map, ARG_I(0), ARG_I(1));
+    return v_int(c == MAP_EMPTY ? -1 : cell_pal(c));
 }
 
 static Value a_map_plot(VM *vm, int argc, Value *args) {
     UNUSED;
     int x = ARG_I(0), y = ARG_I(1), t = ARG_I(2);
     if (t != -1) need_tile(vm, "map_plot", t);
+    int p = argc > 3 ? need_pal(vm, "map_plot", ARG_I(3)) : -1;   /* left out: the cell keeps its palette */
     if (!cur_map) vm_error(vm, "map_plot: map slot %d is empty (load_map(%d, \"name\") first)", rt_current(RES_MAP), rt_current(RES_MAP));
-    if (x >= 0 && y >= 0 && x < cur_map->w && y < cur_map->h) cur_map->cells[y * cur_map->w + x] = t < 0 ? MAP_EMPTY : (uint16_t)t;
+    if (x >= 0 && y >= 0 && x < cur_map->w && y < cur_map->h) {
+        uint16_t *c = &cur_map->cells[y * cur_map->w + x];
+        *c = make_cell(t, p >= 0 ? p : cell_pal(*c));
+    }
     RET_VOID;
 }
 
@@ -315,8 +329,8 @@ static Value a_map_pixel(VM *vm, int argc, Value *args) {
     UNUSED;
     int px = ARG_I(0), py = ARG_I(1);
     if (px < 0 || py < 0 || !cur_tiles) return v_int(-1);
-    uint16_t t = map_cell(cur_map, px / TILE, py / TILE);
-    if (t == MAP_EMPTY || t >= NTILES) return v_int(-1);
+    int t = cell_tile(map_cell(cur_map, px / TILE, py / TILE));
+    if (t < 0 || t >= NTILES) return v_int(-1);
     TilePx c = cur_tiles->t[t][(py % TILE) * TILE + px % TILE];
     return v_int(c == CLEAR ? -1 : c);
 }
@@ -511,7 +525,7 @@ static Value a_flip(VM *vm, int argc, Value *args) {
     net_poll();
     platform_frame();
     dots_used = 0;              /* a new frame, a new dot budget */
-    if (in.quit || in.escape) { cart_stopped = true; vm_exit(vm, 0); }
+    if (in.quit || in.escape || in.restart) { cart_stopped = true; vm_exit(vm, 0); }
     RET_VOID;
 }
 static Value a_frame_count(VM *vm, int argc, Value *args) { UNUSED; return v_int((int32_t)frame_count); }
@@ -520,10 +534,10 @@ static Value a_cart_title(VM *vm, int argc, Value *args) { UNUSED; return v_str(
 
 NativeDef gb_gfx_natives[] = {
     {"cls", 'v', "|i", a_cls},
-    {"pen", 'v', "f", a_pen},
-    {"color", 'v', "f", a_pen},     /* an alias of pen */
+    {"shade", 'v', "|i", a_shade},
     {"plot", 'v', "ii|i", a_plot},
-    {"pixel", 'i', "ii", a_pixel},
+    {"shade_at", 'i', "ii", a_shade_at},
+    {"pal_at", 'i', "ii", a_pal_at},
     {"line", 'v', "iiii|i", a_line},
     {"rect", 'v', "iiii|i", a_rect},
     {"rect_fill", 'v', "iiii|i", a_rect_fill},
@@ -542,7 +556,7 @@ NativeDef gb_gfx_natives[] = {
     {"pal_color", 'i', "ii", a_pal_color},
     {"clip", 'v', "|iiii", a_clip},
     {"set_depth", 'v', "|i", a_set_depth},
-    {"set_blend", 'v', "|i", a_set_blend},
+    {"blend", 'v', "|i", a_blend},
     {"spray", 'v', "iiiii|i", a_spray},
     {"tex_quad", 'v', "iiiiiiiiiii", a_tex_quad},
     {"tex_quad_3d", 'v', "iiiiiiiiiiiiiii", a_tex_quad_3d},
@@ -553,7 +567,8 @@ NativeDef gb_gfx_natives[] = {
     {"tile_plot", 'v', "iiii", a_tile_plot},
     {"map_draw", 'v', "|iiiiii", a_map_draw},
     {"map_tile", 'i', "ii", a_map_tile},
-    {"map_plot", 'v', "iii", a_map_plot},
+    {"map_plot", 'v', "iii|i", a_map_plot},
+    {"map_pal", 'i', "ii", a_map_pal},
     {"map_pixel", 'i', "ii", a_map_pixel},
     {"map_w", 'i', "", a_map_w},
     {"map_h", 'i', "", a_map_h},
@@ -613,6 +628,7 @@ ConstDef gb_gfx_consts[] = {
     {"SHADE_0", 0}, {"SHADE_1", PAL_STEP}, {"SHADE_2", 2 * PAL_STEP}, {"SHADE_3", 3 * PAL_STEP},
     {"BLEND_NORMAL", BLEND_NORMAL}, {"BLEND_ADD", BLEND_ADD}, {"BLEND_SUB", BLEND_SUB},
     {"BLEND_MAX", BLEND_MAX}, {"BLEND_MIN", BLEND_MIN}, {"BLEND_XOR", BLEND_XOR},
+    {"BLEND_HIGH", BLEND_MAX}, {"BLEND_LOW", BLEND_MIN}, {"BLEND_AVG", BLEND_AVG},
     {"NOISE", WAVE_NOISE}, {"INSTRUMENT", WAVE_INSTR}, {"VOICES", NVOICES},
 
     {"BTN_LEFT", BTN_LEFT}, {"BTN_RIGHT", BTN_RIGHT}, {"BTN_UP", BTN_UP}, {"BTN_DOWN", BTN_DOWN},

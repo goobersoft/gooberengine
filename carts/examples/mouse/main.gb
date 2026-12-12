@@ -50,7 +50,7 @@ dot_limit(200000)                  ' a full cls alone is 96,000 of the usual 100
 repeat
   local mx:int = mouse_x(), my:int = mouse_y()
   local dx:int = mouse_dx(), dy:int = mouse_dy()
-  local over:int = distance(mx, my, bx, by) <= radius
+  local over:int = dist(mx, my, bx, by) <= radius
 
   ' wheel: scroll up to grow, down to shrink
   radius = max(4, min(40, radius - mouse_wheel() * 2))

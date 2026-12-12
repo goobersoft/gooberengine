@@ -21,6 +21,7 @@ static int fx_s, pixel_scale = 1;
 static SDL_GameController *pad;
 static Uint64 next_frame;
 static Uint64 frame_start;          /* when the cart got control back for this frame */
+static bool perf_shown;             /* F1 in a running cart: the performance panel (below) */
 static SDL_AudioDeviceID audio_dev;
 
 /* ---- audio: the synth renders straight into SDL's buffer ---- */
@@ -114,8 +115,21 @@ bool platform_init(void) {
     return true;
 }
 
+/* F9's GIF is done: where it went, on stderr and in the shell */
+static void gif_finish(void) {
+    char msg[PATH_MAX + 1200];
+    bool ok = gif_stop();
+#ifdef __EMSCRIPTEN__
+    if (ok) web_offer_download(gif_path());
+#endif
+    snprintf(msg, sizeof msg, ok ? "saved %s" : "could not write %s", gif_path());
+    fprintf(stderr, "%s\n", msg);
+    if (!opt.player) shell_print(msg, ok ? COL_GREEN : COL_RED);
+}
+
 void platform_shutdown(void) {
     if (opt.headless) { write_wav(); return; }
+    if (gif_recording()) gif_finish();
     if (audio_dev) SDL_CloseAudioDevice(audio_dev);
     if (pad) SDL_GameControllerClose(pad);
     if (tex) SDL_DestroyTexture(tex);
@@ -259,6 +273,8 @@ void platform_title(const char *title) { if (win) SDL_SetWindowTitle(win, title)
 
 int platform_pixel_scale(void) { return opt.headless ? opt.scale : pixel_scale; }
 
+static bool gif_over;               /* F9's recording reached 30 seconds: present() saw it */
+
 static void present(void) {
     int ow = 0, oh = 0;
     if (SDL_GetRendererOutputSize(ren, &ow, &oh) == 0) {
@@ -276,6 +292,7 @@ static void present(void) {
     }
     if (s && fx_tex && SDL_LockTexture(fx_tex, NULL, &pixels, &pitch) == 0) {
         postfx_render(pixels, pitch, s);
+        if (gif_recording() && !gif_frame(pixels, pitch, SCREEN_W * s, SCREEN_H * s)) gif_over = true;
         SDL_UnlockTexture(fx_tex);
         shown = fx_tex;
     } else if (SDL_LockTexture(tex, NULL, &pixels, &pitch) == 0) {
@@ -283,11 +300,16 @@ static void present(void) {
             Uint32 *row = (Uint32 *)((Uint8 *)pixels + y * pitch);
             for (int x = 0; x < SCREEN_W; x++) row[x] = 0xFF000000u | palette[fb[y][x] & 63];
         }
+        if (gif_recording() && !gif_frame(pixels, pitch, SCREEN_W, SCREEN_H)) gif_over = true;
         SDL_UnlockTexture(tex);
     }
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     SDL_RenderClear(ren);
     SDL_RenderCopy(ren, shown, NULL, NULL);
+    if (gif_recording() && SDL_GetTicks() / 500 % 2 == 0) {   /* F9: a blinking dot, on the window only */
+        SDL_SetRenderDrawColor(ren, 230, 30, 30, 255);      /* (the renderer counts in console pixels) */
+        SDL_RenderFillRect(ren, &(SDL_Rect){SCREEN_W - 9, 3, 5, 5});
+    }
     SDL_RenderPresent(ren);
 }
 
@@ -368,6 +390,7 @@ static void clear_frame_input(void) {
     memset(in.mouse_hit, 0, sizeof in.mouse_hit);
     in.text[0] = 0;
     in.escape = false;
+    in.restart = false;
     in.nevents = 0;
     in.wheel = 0;
     if (queued_sc > 0 && queued_sc < 512) {
@@ -385,9 +408,10 @@ static void typed(const char *t) {
     add_event(EV_TEXT, 0, 0, t);
 }
 
-static void pressed(int sc, int mod) {
+static void pressed(int sc, int mod, bool repeat) {
     if (sc > 0 && sc < 512) in.key_hit[sc] = 1;
     if (sc == SDL_SCANCODE_ESCAPE && !opt.player) in.escape = true;   /* a game can't be "stopped" */
+    if (sc == SDL_SCANCODE_R && (mod & MOD_CTRL) && !repeat && in_cart && !opt.player) in.restart = true;   /* held, it would restart every frame */
     add_event(EV_KEY, sc, mod, NULL);
 }
 
@@ -399,7 +423,7 @@ static int script_release;     /* button a {click} holds until the next token th
 static int script_key_held;    /* a scripted key is held down for one frame (so btn() sees it) */
 
 static void script_press(int sc, int mod) {
-    pressed(sc, mod);
+    pressed(sc, mod, false);
     if (sc > 0 && sc < 512) { in.key[sc] = 1; script_key_held = sc; }
 }
 static void script_step(void) {
@@ -502,7 +526,7 @@ static void pump(void) {
                 SDL_Keymod m = e.key.keysym.mod;
                 int mod = (m & KMOD_CTRL ? MOD_CTRL : 0) | (m & KMOD_SHIFT ? MOD_SHIFT : 0) | (m & KMOD_ALT ? MOD_ALT : 0);
                 if (sc >= 0 && sc < 512 && !e.key.repeat) in.key[sc] = 1;
-                if (sc != SDL_SCANCODE_ESCAPE || !e.key.repeat) pressed(sc, mod);   /* repeats count: editors want them */
+                if (sc != SDL_SCANCODE_ESCAPE || !e.key.repeat) pressed(sc, mod, e.key.repeat);   /* repeats count: editors want them */
                 bool alt = e.key.keysym.mod & KMOD_ALT;
                 if (sc == SDL_SCANCODE_F11 || (alt && sc == SDL_SCANCODE_RETURN)) {
                     platform_set_fullscreen(!fullscreen);
@@ -510,6 +534,20 @@ static void pump(void) {
                         char err[256];
                         settings.fullscreen = fullscreen;
                         settings_save(err, sizeof err);
+                    }
+                }
+                if (sc == SDL_SCANCODE_F1 && !e.key.repeat && in_cart && !opt.player) perf_shown = !perf_shown;
+                if (sc == SDL_SCANCODE_F9 && !e.key.repeat) {    /* a GIF: F9 again stops it */
+                    if (gif_recording()) gif_finish();
+                    else {
+                        char path[PATH_MAX + 64], cwd[PATH_MAX];
+#ifdef __EMSCRIPTEN__
+                        snprintf(path, sizeof path, "/tmp/recording-%ld.gif", frame_count);
+#else
+                        if (!realpath(".", cwd)) snprintf(cwd, sizeof cwd, ".");
+                        snprintf(path, sizeof path, "%s/recording-%ld.gif", cwd, frame_count);  /* in full: the shell says where */
+#endif
+                        if (!gif_start(path)) fprintf(stderr, "gooberengine: could not write %s\n", path);
                     }
                 }
                 if (sc == SDL_SCANCODE_F12 && !e.key.repeat) {
@@ -589,9 +627,10 @@ static void frame_limit(void) {
  * merely busy loses no input; frame state (key_hit, btnp) is left alone. */
 bool platform_poll_stop(void) {
     if (opt.headless) {
-        /* scripted input: an {esc} up next stops a stuck cart as well */
+        /* scripted input: an {esc} up next stops a stuck cart as well, a {ctrl+r} restarts it */
         const char *p = script_pos ? script_pos : opt.script;
         if (p && !opt.player && !strncasecmp(p, "{esc}", 5)) { script_pos = p + 5; return true; }
+        if (p && !opt.player && in_cart && !strncasecmp(p, "{ctrl+r}", 8)) { script_pos = p + 8; in.restart = true; return true; }
         /* --frames: time spent stuck counts as the frames a window would have shown in it,
          * so a cart that never calls flip() still ends the run */
         if (opt.max_frames > 0) {
@@ -608,15 +647,97 @@ bool platform_poll_stop(void) {
     if (opt.player) return false;   /* a game can't be "stopped" */
     SDL_Event ev[64];
     int n = SDL_PeepEvents(ev, 64, SDL_PEEKEVENT, SDL_KEYDOWN, SDL_KEYDOWN);
-    for (int i = 0; i < n; i++)
-        if (ev[i].key.keysym.scancode == SDL_SCANCODE_ESCAPE && !ev[i].key.repeat) {
-            SDL_FlushEvents(SDL_KEYDOWN, SDL_TEXTINPUT);   /* this Esc is used up: the shell mustn't see it too */
+    for (int i = 0; i < n; i++) {
+        if (ev[i].key.repeat) continue;
+        int sc = ev[i].key.keysym.scancode;
+        bool restart = sc == SDL_SCANCODE_R && (ev[i].key.keysym.mod & KMOD_CTRL);
+        if (sc == SDL_SCANCODE_ESCAPE || restart) {
+            if (restart) in.restart = true;
+            SDL_FlushEvents(SDL_KEYDOWN, SDL_TEXTINPUT);   /* this key is used up: the shell mustn't see it too */
             return true;
         }
+    }
     return false;
 }
 
+/* ---- F1 while a cart runs: a performance panel across the top ----
+ * It is drawn into the frame just before the window shows it and the cart's
+ * pixels are put back straight after, so the cart never sees it (pixel(),
+ * dots_used(), its next frame) and it costs no dots. */
+static int perf_load[FPS], perf_n;          /* the last second's frame loads, as cpu() gives them */
+static int perf_dots;                       /* dots the frame being shown used */
+static Uint32 perf_sec;                     /* when the frames-per-second count started */
+static int perf_frames, perf_fps;
+#define PERF_H (FONT_H + 2)
+static uint8_t perf_fb[PERF_H][SCREEN_W];
+static Ink perf_ink[PERF_H][SCREEN_W];
+static Px perf_px[PERF_H][SCREEN_W];
+static int16_t perf_z[PERF_H][SCREEN_W];
+
+static int perf_col(int pct) { return pct < 75 ? COL_GREEN : pct <= 100 ? COL_YELLOW : COL_RED; }
+
+/* the frame is done: note what it cost */
+static void perf_measure(void) {
+    perf_load[perf_n++ % FPS] = platform_frame_load();
+    perf_dots = dots_used;
+    perf_frames++;
+    Uint32 now = SDL_GetTicks();
+    if (now - perf_sec >= 1000) { perf_fps = perf_frames; perf_frames = 0; perf_sec = now; }
+}
+
+static void perf_draw(void) {
+    memcpy(perf_fb, fb, sizeof perf_fb);
+    memcpy(perf_ink, fb_ink, sizeof perf_ink);
+    memcpy(perf_px, fb_px, sizeof perf_px);
+    memcpy(perf_z, zbuf, sizeof perf_z);
+    DrawState saved = ds;
+    int vx = view_x, vw = view_w;
+    view_x = 0;
+    view_w = SCREEN_W;
+    ds.cam_x = ds.cam_y = 0;
+    ds.clip_x0 = ds.clip_y0 = 0;
+    ds.clip_x1 = SCREEN_W;
+    ds.clip_y1 = SCREEN_H;
+    ds.shades = false;
+    ds.count_dots = false;
+    ds.font = NULL;
+    ds.depth = INT16_MIN;
+    ds.blend = BLEND_NORMAL;
+    int n = perf_n < FPS ? perf_n : FPS, sum = 0, peak = 0;
+    for (int i = 0; i < n; i++) { sum += perf_load[i]; if (perf_load[i] > peak) peak = perf_load[i]; }
+    int cpu = n ? sum / n : 0;
+    int dpct = dot_limit ? (int)((long long)perf_dots * 100 / dot_limit) : perf_dots ? 999 : 0;
+    char buf[64];
+    draw_rect(0, 0, SCREEN_W, PERF_H, COL_BLACK, true);
+    int x = 3, y = 1;
+    x = draw_text("CPU", x, y, COL_GREY) + 4;
+    snprintf(buf, sizeof buf, "%d%%", cpu);
+    x = draw_text(buf, x, y, perf_col(cpu)) + 4;
+    snprintf(buf, sizeof buf, "max %d%%", peak);
+    x = draw_text(buf, x, y, perf_col(peak)) + 14;
+    x = draw_text("DOTS", x, y, COL_GREY) + 4;
+    snprintf(buf, sizeof buf, "%d/%d", perf_dots, dot_limit);
+    x = draw_text(buf, x, y, COL_WHITE) + 4;
+    snprintf(buf, sizeof buf, "%d%%", dpct);
+    x = draw_text(buf, x, y, perf_col(dpct)) + 14;
+    x = draw_text("FPS", x, y, COL_GREY) + 4;
+    snprintf(buf, sizeof buf, "%d", perf_fps);
+    draw_text(buf, x, y, perf_fps >= FPS - 1 ? COL_GREEN : perf_fps >= FPS / 2 ? COL_YELLOW : COL_RED);
+    ds = saved;
+    view_x = vx;
+    view_w = vw;
+}
+
+static void perf_restore(void) {
+    memcpy(fb, perf_fb, sizeof perf_fb);
+    memcpy(fb_ink, perf_ink, sizeof perf_ink);
+    memcpy(fb_px, perf_px, sizeof perf_px);
+    memcpy(zbuf, perf_z, sizeof perf_z);
+}
+
 void platform_frame(void) {
+    bool perf = in_cart && perf_shown && !opt.headless;
+    if (in_cart) perf_measure();
     frame_count++;
     if (opt.max_frames > 0 && frame_count >= opt.max_frames) frame_limit();
     if (opt.headless) {
@@ -628,7 +749,10 @@ void platform_frame(void) {
         frame_start = SDL_GetPerformanceCounter();
         return;
     }
+    if (perf) perf_draw();
     present();
+    if (gif_over) { gif_over = false; if (gif_recording()) gif_finish(); }   /* it reached 30 seconds */
+    if (perf) perf_restore();
     wait_for_frame();
     pump();
     script_step();

@@ -46,12 +46,15 @@ The buttons along the top do it with the mouse: `< back` and `forward >` step th
 These keys work everywhere: in the shell, in every editor and here.
 
 - F1: help. In the code editor, the page for the word under the cursor. In the shell, the {index} (narrowed to the command you're typing). In the other editors, that editor's page. In the help, F1 shows the {index} of every page (F1 again goes back to the page).
-- F9: show or hide the {file-tree|file tree}
+- F8: show or hide the {file-tree|file tree}
+- F9: record a GIF of the window (F9 again stops it; at most 30 seconds)
 - F10: the {settings} screen (F10 again goes back)
 - F11 (or Alt+Enter): fullscreen
 - F12: save a screenshot
 
-In every editor: Ctrl+S saves, Ctrl+R saves and runs, and Esc goes back to the {shell}. In a running cart, Esc stops it.
+F9 records what the window shows, effects and all, at the window's scale (like F12), 30 frames a second, as `recording-N.gif` in the folder the engine was started from, beside F12's screenshots. The shell says where it went. A red dot blinks in the window's corner while it records; it isn't in the GIF. F9 again stops it, and it stops by itself after 30 seconds.
+
+In every editor: Ctrl+S saves, Ctrl+R saves and runs, and Esc goes back to the {shell}. In a running cart, Esc stops it, Ctrl+R restarts it from the top, and F1 shows or hides a performance panel across the top: CPU (the share of each frame's time the cart used, averaged over the last second, and the second's worst frame), the dots the last frame drew against the {dot_limit}, and frames per second. Green is fine, yellow is close, red is over. The panel isn't part of the cart's picture: it costs no dots, and {shade_at} and screenshots taken with F12 don't see it.
 
 @ machine hardware screen | The machine
 - Screen: 400 x 240 pixels, 60 frames a second.
@@ -76,6 +79,7 @@ A cart is a folder:
       main.gb          the program
       header.txt       title = ..., author = ..., version = ...
                        slot tiles 0 = tileset ...  (see {slots})
+                       fx_crt = 40 ...  (see {effects})
       tiles/NAME.g64   tilesets
       maps/NAME.g64    maps
       sfx/NAME.g64     sound banks (waves and sound effects)
@@ -125,6 +129,8 @@ The cart's title, author and version: the lines of `header.txt` that aren't slot
 
 `HEADER`, or the header button at the bottom of the {file-tree|file tree}, opens a screen with the three as fields. Click one or pick it with Up, Down or Tab, and type: each change is written as you go. Left, Right, Home and End move in a field, and Esc goes back to where you were.
 
+Under them, the effects line shows the {effects} the cart sets for itself. Its "override" button makes the effects you have on (settings > effects) the cart's: all six go into `header.txt`, replacing any it had, so it runs with that look on every console and when exported. Tune the look on the effects page, then come back and press it. "clear" takes them all out of `header.txt`, and the cart runs with each player's own.
+
 Only those lines change: comments, other lines and the slots stay as they were. The title is what {:browse|BROWSE}, `INFO` and {cart_title} show, and an exported game's window title. On the untitled cart they are kept until {:save|SAVE name}.
 
 @ :load | LOAD
@@ -137,7 +143,7 @@ Dropping a cart folder or a .zip on the window does the same. If anything has un
 
 @ :run | RUN
     RUN [name]
-Saves the code being edited, then runs the loaded cart. With a name, it loads that cart first. Esc stops the cart and comes back.
+Saves the code being edited, then runs the loaded cart. With a name, it loads that cart first. Esc stops the cart and comes back; Ctrl+R starts it again from the top.
 
 Ctrl+R does the same from the shell or any editor, and comes back to that editor. On an error the code editor opens at the line and shows the message.
 
@@ -220,7 +226,7 @@ F10, `SETTINGS` in the shell, or the settings button at the bottom of the file t
 Every change takes effect at once and is kept in `settings.txt`.
 
 @ effects CRT scanlines | Post-processing effects
-The effects line of the {settings} screen opens this page. The effects change how the screen is shown in the window, never what is drawn: carts and `pixel()` see the plain picture. F12 screenshots show the finished picture, effects and all, at the window's scale. The window also dithers {shades} that mix two colors, finer than a pixel, with or without effects. Drag a slider, or pick a line with Up and Down and move it with Left and Right (Shift moves by 1; Home and End go to the ends). Esc goes back to the settings.
+The effects line of the {settings} screen opens this page. The effects change how the screen is shown in the window, never what is drawn: carts ({shade_at}, {pal_at}) see the plain picture. F12 screenshots show the finished picture, effects and all, at the window's scale. The window also dithers {shades} that mix two colors, finer than a pixel, with or without effects. Drag a slider, or pick a line with Up and Down and move it with Left and Right (Shift moves by 1; Home and End go to the ends). Esc goes back to the settings.
 
 - crt bend, 0 to 100%: the picture bulges like the glass of an old tube; the mouse still points at the pixel you see under it
 - tint, 0 to 359 degrees: every color is turned around the color wheel
@@ -228,9 +234,16 @@ The effects line of the {settings} screen opens this page. The effects change ho
 - scanlines, 0 to 100%: darkens the screen row under each row of console pixels; 100 makes it black. There is no such row at 1x, so it needs a window size of 2x or more
 - screen burn, 0 to 80%: a pixel that goes dark fades out over a few frames instead of snapping off
 - bleed, 0 to 100%: each color smears to the right along its row, the way a composite video signal does, and dithered shades blend together. The trail is as long at every window size. The example cart `examples/bleed` shows what it was for: waterfalls of one-pixel columns that turn see-through
-- reset: every effect off
+- cart's own, on or off: whether a cart may use its own effects while it runs (below). Off, you always see yours
+- reset: every effect off (cart's own stays as it is)
 
-An exported game shows none of them (it does dither its shades).
+A cart can be made for a look: lines in its `header.txt` with the same names as in `settings.txt` set its own effects while it runs.
+    fx_crt = 40
+    fx_scanlines = 60
+    fx_tint = 0
+Each one it names takes over yours until the cart ends or is stopped; the ones it doesn't name stay yours. Nothing of it is saved in your settings. `fx_crt`, `fx_scanlines`, `fx_burn` and `fx_bleed` are 0 to 100 (burn to 80), `fx_tint` 0 to 359 and `fx_saturation` 0 to 100, as the sliders show them. A value past either end stops there, and one that isn't a number is skipped. The {:header|header screen}'s "override" button writes your own six into `header.txt`; or write them there with any text editor. It's read again at every run, and the console's other changes to the header (title, slots) keep them.
+
+An exported game uses the cart's own effects and no others (it does dither its shades).
 
 ; ---------------------------------------------------------------- the editors
 @ code-editor | Code editor
@@ -254,7 +267,7 @@ Enter keeps the indent of the line above, and adds one after a line that opens a
 The colors mark keywords, commands, type names, constants, numbers, strings and comments. See {language} for the language itself.
 
 @ tile-editor | Tile editor
-`TILES` edits a tileset: a 400 x 240 sheet of 960 tiles. Tiles are monochrome: each pixel is a {shades|shade} 0 to 255, shown in one of the cart's {pal|palettes} (pick it in the tools window or with , and .), and the same tiles draw in any palette. Draw tiles in the palette's 4 colors (shades 0, 85, 170 and 255, `SHADE_0` to `SHADE_3`) as a rule: the shades between work, but they are for effects, and they don't blend exactly with other in-between shades (see {set_blend}). A yellow box marks the tile being edited (or a block of tiles); only it can be painted. Tile 0 is selected at first.
+`TILES` edits a tileset: a 400 x 240 sheet of 960 tiles. Tiles are monochrome: each pixel is a {shades|shade} 0 to 255, shown in one of the cart's {pal|palettes} (pick it in the tools window or with , and .), and the same tiles draw in any palette. Draw tiles in the palette's 4 colors (shades 0, 85, 170 and 255, `SHADE_0` to `SHADE_3`) as a rule: the shades between work, but they are for effects. A yellow box marks the tile being edited (or a block of tiles); only it can be painted. Tile 0 is selected at first.
 
 The selection is also the {map-editor|map editor}'s brush: pick a tile (or a block) here, switch to the map, and it paints with it.
 
@@ -280,13 +293,14 @@ A tileset drawn in another program comes in with {:import|IMPORT file.png}, or b
 A cart draws tiles with {sprite} and changes them with {tile_plot}.
 
 @ map-editor | Map editor
-`MAP` edits a map. The left button paints with the brush, the right button picks up the tile under the mouse.
+`MAP` edits a map. The left button paints with the brush, the right button picks up the tile under the mouse (and its palette).
 
 The brush follows the {tile-editor|tile editor}: the tile selected there (tile 0 at first) is the brush, and a block selected there is stamped whole, as it sits on the sheet; dragging lays it a block at a time. A tile picked here is selected in the tile editor too.
 
 - Tab: the tile picker (drag across tiles for a block brush)
 - P R F S: pen, rectangle, fill, select
 - E: brush = empty (erases). [ / ]: the previous / next tile.
+- , / .: the brush's palette down / up. Each cell has a palette 0 to 15, counted up from {pal}: a cell in palette 2 drawn after `pal(4)` shows in palette 6. The editor counts up from the palette the {palette-editor|palette editor} has chosen.
 - T: draw with the next tileset.
 - Ctrl+arrows: add or remove a column or row of screens (1 to 10 each way)
 - Ctrl+wheel, = / -: zoom. Wheel (Shift+wheel: across), middle drag, Space + drag, arrows: move around, at any zoom.
@@ -294,7 +308,7 @@ The brush follows the {tile-editor|tile editor}: the tile selected there (tile 0
 - G: guides. Ctrl+Z / Y: undo, redo.
 - Ctrl+S: save `maps/NAME.g64`. Ctrl+R: run. Esc: the shell.
 
-A cart draws the map with {map_draw} and reads it with {map_tile}.
+A cart draws the map with {map_draw} and reads it with {map_tile} and {map_pal}.
 
 @ sound-editor | Sound editor
 `SOUND` edits a sound bank: 64 sound effects and the 8 waves they play. Each effect has 32 steps; a step is a pitch, a wave, a volume and an effect. A wave is 0 to 7 (drawn), 8 to f (an {instruments|instrument}: sfx 0 to 7), or n (noise).
@@ -375,7 +389,7 @@ A glyph fills its whole cell, so the space between characters is part of each gl
 The palette chosen here is also the one the {tile-editor|tile} and {map-editor|map} editors show tiles in. A cart doesn't change palette colors while it runs: it switches palettes with {pal}, and animates colors by {palette-cycling|cycling} through palettes.
 
 @ file-tree files | The file tree
-Every editor has the cart's files down its left side. F9 (or the button left of the editor icons) hides and shows it.
+Every editor has the cart's files down its left side. F8 (or the button left of the editor icons) hides and shows it.
 
 - Click a file to open it in its editor.
 - `+` beside a section makes a new file.
@@ -524,7 +538,7 @@ Literals: `255`, `3.14`, `1e6`, `$FF` (hex), `%1010` (binary). They mean their v
     local g:fixed = 7 / 2.0  ' 3.5
 - Math uses the wider side: anything with a fixed gives a fixed. A literal with a point (`2.0`) is a fixed.
 - fixed to integer drops the fraction (toward zero).
-- A fixed that grows past the range wraps round, like an int: `50000 * 50000` already does. {distance} and {in_circle} can't overflow.
+- A fixed that grows past the range wraps round, like an int: `50000 * 50000` already does. {dist} and {in_circle} can't overflow.
 - `1.0 / 3 * 3` is 0.99999999977: it prints as `1.0` (6 decimals at most), but `= 1` is false.
 - Every type name converts too: `int(x)`, `fixed(x)`, `byte(x)` ... and {str}.
 See also {operators}, {abs}, {floor}.
@@ -833,7 +847,7 @@ Most of the time this happens on its own: assigning a number to a string variabl
 
 @ true false pi | true, false, pi
 - `true` is 1 and `false` is 0. Conditions treat anything that isn't 0 as true.
-- `pi` is 3.14159... Angles in GooberBASIC are in degrees, so `sin(90)` is 1.
+- `pi` is 3.14159... `sin` and `cos` take a turn as 0 to 999, so `sin(250)` is 1.
     local done = false
     if not done then ... endif
     circumference = 2 * pi * r
@@ -869,7 +883,7 @@ These come with GooberBASIC itself.
 - Printing: {print}, {write}, {input}, {stop}, {error}, {assert}
 - Time: {millisecs}, {delay}, {current_date}, {current_time}
 - Random numbers: {rnd}, {rand}, {seed_rnd}
-- Math: {abs}, {sgn}, {min}, {max}, {sin}, {cos}, {atan2}, {sqr}, {exp}, {log}, {floor}, {ceil}, {round}, {distance}
+- Math: {abs}, {sgn}, {min}, {max}, {high}, {low}, {clamp}, {wrap}, {sin}, {cos}, {atan2}, {sqr}, {exp}, {log}, {floor}, {ceil}, {round}, {dist}
 - Collision: {in_range}, {in_rect}, {rect_in_rect}, {in_circle}, {circle_in_circle}
 - Strings: {len}, {left}, {mid}, {instr}, {replace}, {upper}, {trim}, {chr}, {asc}, {hex}, {str}
 - Data: {defdata}, {restore}, {read_int}
@@ -920,21 +934,33 @@ To count frames, use {frame_count}.
     seed_rnd(millisecs())
 {spray} uses the same numbers.
 
-@ abs sgn min max | abs, sgn, min, max
+@ abs sgn min max high low | abs, sgn, min, max
 - `abs(x)`: x without its sign
 - `sgn(x)`: -1, 0 or 1
 - `min(a, b)`, `max(a, b)`: the smaller / larger
+- `high(n, h)`: n, but no higher than h (the same as `min`)
+- `low(n, l)`: n, but no lower than l (the same as `max`)
 They work on every number type and keep it: ints give ints.
-    x = max(0, min(x, SCREEN_W - 1))      ' keep x on screen
+    x = low(x, 0)      ' never off the left edge
+See also {clamp} and {wrap}.
+
+@ clamp wrap | clamp, wrap
+- `clamp(n, l, h)`: n kept between l and h, both included
+- `wrap(n, l, h)`: n folded round into l .. h, with l in and h left out
+They work on every number type and keep it, like {min} and {max}.
+    x = clamp(x, 0, SCREEN_W - 1)   ' stay on screen
+    angle = wrap(angle + 5, 0, 360) ' 355 -> 0
+    x = wrap(x, 0, SCREEN_W)        ' right edge -> left
+If h is below l, `clamp` gives h; if h isn't above l, `wrap` gives l.
 
 @ sin cos tan asin acos atan atan2 degrees trig | Trigonometry
-Angles are in degrees.
-- `sin(a)`, `cos(a)`, `tan(a)`
+- `sin(a)`, `cos(a)`: `a` goes 0 to 999 for a full turn (250 is a quarter turn, 500 a half), and the answer is -1 to 1. Past 999 it goes round again.
+- `tan(a)`: `a` in degrees, like the angles below
 - `asin(x)`, `acos(x)`, `atan(x)`: the angle back
 - `atan2(y, x)`: the angle from the origin to (x, y), -180 to 180
     x = cx + cos(angle) * radius
     y = cy + sin(angle) * radius
-    aim = atan2(ty - y, tx - x)
+    aim = atan2(ty - y, tx - x) * 1000 / 360
 
 @ sqr sqrt exp log log10 | sqr, exp, log
 - `sqr(x)` (or `sqrt(x)`): the square root
@@ -949,10 +975,10 @@ For powers use `^`: `x ^ 2` (see {operators}).
 They give fixed values; assign to an int, or use `int()`, to make it one.
     cell = int(floor(px / TILE_SIZE))
 
-@ distance | distance
-    distance(x1, y1, x2, y2)
+@ dist distance | dist
+    dist(x1, y1, x2, y2)
 How far apart two points are, as a fixed.
-    if distance(px, py, cx, cy) < 8 then collect() endif
+    if dist(px, py, cx, cy) < 8 then collect() endif
 For a yes/no test, {in_circle} skips the square root.
 
 @ fixed_bits fixed_from_bits | fixed_bits, fixed_from_bits
@@ -1004,11 +1030,11 @@ See also {len}, {str}, {string|strings}.
 
 ; ---------------------------------------------------------------- the console API
 @ API commands | The console API
-GooberEngine adds these to GooberBASIC. Arguments in brackets are optional. A color `c` is a {shades|shade}, 0 (darkest) to 255 (lightest), drawn in the palette {pal} picked; left out, the {pen} is used.
+GooberEngine adds these to GooberBASIC. Arguments in brackets are optional. A color `c` is a {shades|shade}, 0 (darkest) to 255 (lightest), drawn in the palette {pal} picked; left out, the pen ({shade}) is used.
 # Screen
-{cls} {pen} {plot} {line} {rect} {rect_fill_fast} {circle} {text} {print} {text_width} {font_w} {shades} {pal} {pal_color} {palette-cycling|cycling} {rgb} {camera} {clip} {spray} {tex_quad} {set_depth} {set_blend}
+{cls} {shade} {plot} {shade_at} {line} {rect} {rect_fill_fast} {circle} {text} {print} {text_width} {font_w} {shades} {pal} {pal_color} {palette-cycling|cycling} {rgb} {camera} {clip} {spray} {tex_quad} {set_depth} {blend}
 # Tiles and maps
-{sprite} {sprite_ex} {tile_pixel} {map_draw} {map_tile} {map_pixel} {map_w} {slots}
+{sprite} {sprite_ex} {tile_pixel} {map_draw} {map_tile} {map_pal} {map_pixel} {map_w} {slots}
 # Limits
 {dot_limit} {dots_used}
 # Sound
@@ -1022,28 +1048,32 @@ GooberEngine adds these to GooberBASIC. Arguments in brackets are optional. A co
 
 @ cls | cls
     cls([c])
-Clears the screen to shade `c` (0, the palette's darkest, if left out), or just the {clip} rectangle if one is set. It doesn't count against the {dot_limit}. It also resets the depth buffer (see {set_depth}), ignores {set_blend}, and puts the {print} cursor back at the top-left.
+Clears the screen to shade `c` (0, the palette's darkest, if left out), or just the {clip} rectangle if one is set. It doesn't count against the {dot_limit}. It also resets the depth buffer (see {set_depth}), ignores {blend}, and puts the {print} cursor back at the top-left.
     repeat
       cls()
       draw_everything()
       flip()
     forever
 
-@ pen color | pen, color
-    pen(c)
-    color(c)
-Sets the pen to `c`, a real number from 0 to 3 along the palette's 4 colors (not a shade): `2` is color 2, and `1.5` is halfway between colors 1 and 2, dithered. A drawing command whose shade is left out draws in the shade `c * 85`, rounded. A cart starts with pen 3 (shade 255). `color` is another name for `pen`.
-    pen(2)
-    pen(1.5)
+@ shade pen | shade
+    shade([s])
+Sets the pen to the shade `s`, 0 (darkest) to 255 (lightest), the range {cls} takes: 0, 85, 170 and 255 are the palette's 4 colors, and the shades between are dithered (see {shades}). A drawing command whose shade is left out draws with the pen. A shade below 0 is taken as 0 and one above 255 as 255. A cart starts with the pen at 255, and `shade()` puts it back there.
+    shade(170)
+    shade(SHADE_2)          ' the same
     rect(10, 10, 50, 20)    ' the palette's third color
     line(0, 0, 399, 239)    ' that too
 
-@ plot pixel | plot, pixel
+@ plot | plot
     plot(x, y [, c])
-    pixel(x, y)
-`plot` draws one pixel; `pixel` gives the color of the pixel on screen at (x, y): one of the 64 colors (see {rgb}), not a shade. Compare it with {pal_color}. Both go through the {camera}.
+Draws one pixel of shade `c` (the pen if left out) at (x, y), through the {camera}. To read a pixel back, see {shade_at}.
     plot(mouse_x(), mouse_y(), SHADE_3)
-    if pixel(x, y + 10) <> 0 then on_ground = true endif
+
+@ shade_at pal_at pixel | shade_at, pal_at
+    shade_at(x, y)
+    pal_at(x, y)
+A pixel on screen holds what it was drawn with: a {shades|shade} 0 to 255 and a {pal|palette} 0 to 15. `shade_at` gives the shade of the pixel at (x, y) and `pal_at` its palette, both through the {camera}; off the screen both are 0. A pixel holds no color of its own: its color comes from its palette, so the same shade in two palettes is two colors.
+    if shade_at(x, y + 10) > SHADE_0 then on_ground = true endif
+    if pal_at(x, y) = 1 then hit_lava = true endif
 
 @ line | line
     line(x1, y1, x2, y2 [, c])
@@ -1089,11 +1119,11 @@ The size of a character of the font in use: {text} steps this far across, and th
 
 @ rgb | rgb
     rgb(r, g, b)
-The number of one of the console's 64 colors, from red, green and blue, each 0 to 3: r * 16 + g * 4 + b. It is what {pixel} and {pal_color} give back, and what the {palette-editor|palette editor} puts in palettes. Drawing takes {shades}, not colors.
-    if pixel(x, y) = rgb(3, 0, 0) then hit = true endif
+The number of one of the console's 64 colors, from red, green and blue, each 0 to 3: r * 16 + g * 4 + b. It is what {pal_color} gives back, and what the {palette-editor|palette editor} puts in palettes. Drawing takes {shades}, not colors.
+    if pal_color(1, 3) = rgb(3, 0, 0) then red_glow = true endif
 
 @ shades SHADE_0 SHADE_1 SHADE_2 SHADE_3 SHADE_* dither dithering | Shades
-Everything a cart draws is a shade, 0 (darkest) to 255 (lightest), and the palette in use ({pal}) says what colors they are. A palette has 4 colors: shades 0, 85, 170 and 255, named `SHADE_0` to `SHADE_3`. A shade between two of them is a mix of the two colors, in 16ths: more of the lighter one the closer the shade is to it. The window dithers the mix finer than a pixel, with a 4 x 4 pattern of its own screen pixels, so a pixel in a mixed shade looks the same wherever it is drawn: shapes line up, and sprites and scrolling backgrounds don't shimmer. At a 4x window every pixel holds the whole pattern; at 1x the pattern is one screen pixel per pixel. {pixel} sees the color nearer the shade; F12 screenshots show the dither, as the window does.
+Everything a cart draws is a shade, 0 (darkest) to 255 (lightest), and the palette in use ({pal}) says what colors they are. A palette has 4 colors: shades 0, 85, 170 and 255, named `SHADE_0` to `SHADE_3`. A shade between two of them is a mix of the two colors, in 16ths: more of the lighter one the closer the shade is to it. The window dithers the mix finer than a pixel, with a 4 x 4 pattern of its own screen pixels, so a pixel in a mixed shade looks the same wherever it is drawn: shapes line up, and sprites and scrolling backgrounds don't shimmer. At a 4x window every pixel holds the whole pattern; at 1x the pattern is one screen pixel per pixel. {shade_at} reads the shade itself; F12 screenshots show the dither, as the window does.
     cls(SHADE_0)
     rect_fill(10, 10, 50, 50, SHADE_2)   ' a solid color
     rect_fill(70, 10, 50, 50, 128)   ' half 1, half 2
@@ -1113,7 +1143,9 @@ Moves everything drawn afterwards by (-x, -y), so (x, y) becomes the screen's to
 @ pal palette PALETTES | pal, palette
     pal([p])
     palette([p])
-Picks palette `p` (0 to 15, `PALETTES` is 16) for everything drawn from now on, and gives back the one in use before. `pal()` just gives the one in use. A cart starts in palette 0. `palette` is another name for `pal`.
+Picks palette `p` (0 to 15, `PALETTES` is 16) for everything drawn from now on, and gives back the one in use before. `pal()` is `pal(0)`. A cart starts in palette 0. `palette` is another name for `pal`.
+
+`pal(-1)` draws in no palette: each pixel drawn keeps the palette it already has, and only its shade changes (with {blend}, shade a picture without recoloring it). {pal_at} reads a pixel's palette back.
 
 The palettes come from the cart's palette file (`palettes/pal-0.g64`, made in the {palette-editor|palette editor}): 16 palettes of 4 colors, and {shades} 0 to 255 run from a palette's first color to its fourth. The same tiles drawn in another palette are another color: a red and a blue enemy, a hit flash, night and day.
     pal(1) : sprite(12, ex, ey)     ' the red one
@@ -1123,8 +1155,8 @@ A cart doesn't change palette colors; to animate them, see {palette-cycling|pale
 
 @ pal_color | pal_color
     pal_color(p, i)
-Color `i` (0 to 3) of palette `p`: one of the console's 64 colors, as {pixel} reads it (see {rgb}).
-    if pixel(x, y) = pal_color(0, 3) then on_white = true endif
+Color `i` (0 to 3) of palette `p`: one of the console's 64 colors (see {rgb}).
+    if pal_color(p, 3) = rgb(3, 3, 3) then white = true endif
 
 @ palette-cycling cycling color-cycling | Palette cycling
 Lava that flows, water that runs, lights that blink: draw it once, in shades, then switch which palette it is drawn in each few frames. Make the palettes in the {palette-editor|palette editor}: the same 4 colors in each, turned one step along (Ctrl+Shift+Left / Right there).
@@ -1158,20 +1190,21 @@ Stretches the `sw` x `sh` block of tiles starting at tile `spr` over any four-co
 Draws at depth `z` from now on (-32768 to 32767; `set_depth()` is 0). Lower is nearer. A pixel is drawn only where what's there already is as far or further, so near things hide far ones whatever order they're drawn in. {cls} pushes the screen back to the far plane and the depth back to 0.
     set_depth(10) : sprite(tree, 100, 80)    ' behind
     set_depth(0)  : sprite(hero, 104, 84)    ' in front
-See {tex_quad_3d}, {set_blend}.
+See {tex_quad_3d}, {blend}.
 
-@ set_blend BLEND_* blend | set_blend
-    set_blend([mode])
-How drawn colors mix with what's on screen, per red, green and blue channel (0 to 3). It works on the colors, after the palette: a shade that mixes two colors blends each of them with the one under it, and keeps its mix (a solid color drawn on a mix keeps the mix under it):
-- `BLEND_NORMAL`: replace (the default; `set_blend()`)
-- `BLEND_ADD`: add, up to 3: lights and glows
+@ blend BLEND_* set_blend | blend
+    blend([mode])
+How a drawn {shades|shade} combines with the shade already on screen (see {shade_at}):
+- `BLEND_NORMAL`: replace (the default; `blend()`)
+- `BLEND_ADD`: add, up to 255: lights and glows
 - `BLEND_SUB`: take away from the screen, down to 0: shadows
-- `BLEND_MAX` / `BLEND_MIN`: keep the higher / lower
-- `BLEND_XOR`: XOR the bits
-Drawing a mixed shade over a mixed shade is only close: the result keeps the mix of what's drawn, and the mix underneath is lost. Anything drawn on one of the palette's 4 colors, or in one, blends exactly, which is why tiles are best drawn in the 4 colors and in-between shades kept for effects. {cls} ignores it.
-    set_blend(BLEND_ADD)
+- `BLEND_MAX` / `BLEND_MIN` (also `BLEND_HIGH` / `BLEND_LOW`): keep the higher / lower
+- `BLEND_AVG`: halfway between the two
+- `BLEND_XOR`: XOR the bits: drawn twice, it's gone
+In every mode the pixel takes the palette drawn in ({pal}): palettes are only numbers, so two can't be mixed. With `pal(-1)` the pixel keeps its own palette and only its shade changes. To mix two palettes, dither: draw every other pixel in each. {cls} ignores the blend mode.
+    blend(BLEND_ADD)
     pal(3) : circle_fill(x, y, 20, SHADE_1)   ' a soft light
-    set_blend()
+    blend()
 
 @ sprite FLIP_X FLIP_Y | sprite
     sprite(n, x, y [, w, h, flags])
@@ -1197,7 +1230,7 @@ Read / change pixel (x, y), 0 to 9, of tile `n` in the tileset in use: a {shades
 
 @ map_draw | map_draw
     map_draw([mx, my, sx, sy, w, h])
-Draws `w` x `h` map cells, starting at cell (mx, my), with the first at screen pixel (sx, sy). Each cell is a 10 x 10 tile; empty cells aren't drawn. With nothing given it draws the whole map from (0, 0); pixels off the screen aren't drawn and don't count against the {dot_limit}.
+Draws `w` x `h` map cells, starting at cell (mx, my), with the first at screen pixel (sx, sy). Each cell is a 10 x 10 tile; empty cells aren't drawn. Each cell is drawn in the {pal|palette in use} plus its own palette ({map_pal}), wrapping past 15; with `pal(-1)` every pixel keeps its own palette. With nothing given it draws the whole map from (0, 0); pixels off the screen aren't drawn and don't count against the {dot_limit}.
     map_draw(0, 0, 0, 0, 40, 24)   ' the map's first screen
     camera(cam_x, cam_y)
     map_draw()                     ' a scrolling level
@@ -1205,13 +1238,20 @@ See {map_tile}, {camera}, {map-editor|the map editor}.
 
 @ map_tile map_plot | map_tile, map_plot
     map_tile(x, y)
-    map_plot(x, y, tile)
-Read / change the tile in cell (x, y) of the map in use. An empty cell, or one outside the map, reads as -1, and `map_plot(x, y, -1)` empties a cell. Changes last until the cart stops.
+    map_plot(x, y, tile[, p])
+Read / change the tile in cell (x, y) of the map in use. An empty cell, or one outside the map, reads as -1, and `map_plot(x, y, -1)` empties a cell. `p` is the cell's palette, 0 to 15 (see {map_pal}); without it the cell keeps the palette it had. Changes last until the cart stops.
     if map_tile(px / 10, (py + 10) / 10) >= 0
       on_ground = true
     endif
     map_plot(cx, cy, -1)          ' pick up a coin
-See {map_pixel}, {map_w}.
+    map_plot(dx, dy, DOOR_OPEN, 2)
+See {map_pal}, {map_pixel}, {map_w}.
+
+@ map_pal | map_pal
+    map_pal(x, y)
+The palette of cell (x, y) of the map in use, 0 to 15, or -1 for an empty cell or one outside the map. {map_draw} draws a cell in the palette in use ({pal}) plus this one, wrapping past 15, so a map whose cells are all palette 0 draws in whatever `pal()` chose, and cycling `pal()` still recolors the whole map. Set it in the {map-editor|map editor} (, and .) or with {map_plot}.
+    p = (map_pal(x, y) + 1) mod 16   ' the next palette
+    map_plot(x, y, map_tile(x, y), p)
 
 @ map_pixel | map_pixel
     map_pixel(px, py)
@@ -1242,7 +1282,7 @@ When the cart starts, each slot holds the file the {file-tree|file tree} gave it
 @ dot_limit dots_used dots | dot_limit, dots_used
     dot_limit([n])
     dots_used()
-Each frame may draw `dot_limit` pixels (100,000 to start with, at most 1,000,000). Past it, further pixels are dropped until the next {flip}, so an over-budget frame shows up unfinished. `dot_limit()` alone reads the limit; `dots_used()` is how many have been drawn since the last flip.
+Each frame may draw `dot_limit` pixels (100,000 to start with, at most 1,000,000). Past it, further pixels are dropped until the next {flip}, so an over-budget frame shows up unfinished. `dot_limit()` alone reads the limit; `dots_used()` is how many have been drawn since the last flip. F1 in a running cart shows them every frame (see {function-keys}).
 
 The screen is 96,000 pixels, so draw only what changes: {cls} and {rect_fill_fast} are free, transparent and {clip}ped pixels don't count.
     text("dots " + dots_used(), 4, 230)

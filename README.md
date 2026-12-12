@@ -19,7 +19,7 @@ editor on a cart folder at any time.
 | Color | 64 fixed colors: 6-bit RGB, 2 bits per channel. Index = `r*16 + g*4 + b`, each channel 0–3. A cart draws in **shades** 0–255 through one of 16 **palettes** of 4 of those colors; a shade between two of a palette's colors is dithered (see [Shades and palettes](#shades-and-palettes)) |
 | Palettes | a palette file holds 16 palettes of 4 colors (64 colors in all). `pal(p)` picks the one to draw in; animating colors is done by switching palettes (palette cycling). A new cart starts with a ready-made palette file |
 | Tiles | a tileset is a 400 × 240 sheet: 960 tiles of 10 × 10 pixels, 40 per row. Tiles are monochrome: a pixel is a shade 0–255 (0, 85, 170, 255 are a palette's 4 colors; the shades between are dithered) or transparent, so the same tiles draw in any palette |
-| Map | 1 to 10 screens each way (a screen is 40 × 24 cells), so up to 400 × 240 cells. A cell holds a tile number 0–959 or nothing; tile 0 is a tile like any other |
+| Map | 1 to 10 screens each way (a screen is 40 × 24 cells), so up to 400 × 240 cells. A cell holds a tile number 0–959 and a palette 0–15, or nothing; tile 0 is a tile like any other |
 | Slots | 10 slots each for tilesets, maps, sound banks, songs, fonts and palette files. A cart loads files into slots and swaps between them while it runs |
 | Dots | a cart may draw 100,000 pixels a frame (`dot_limit` changes it, up to 1,000,000). The screen alone is 96,000, so redrawing only what changed pays off |
 | Text | built-in 6×10 font, letters 5 wide: 66 × 24 characters. A cart can bring fonts of its own, 4×4 to 20×20. Capitals and lowercase letters, with descenders (see [The font](#the-font)) |
@@ -35,7 +35,7 @@ editor on a cart folder at any time.
 | **Start** (`BTN_START`) | **Enter** | **Start** |
 
 The controller's Y (top) button is not used.
-Esc always stops the cart and returns to the shell, and F12 saves a screenshot.
+Esc always stops the cart and returns to the shell, Ctrl+R restarts it from the top (re-reading its files, so saved edits take effect), F12 saves a screenshot, and F9 starts and stops a GIF recording (30 fps, at most 30 seconds). F1 shows or hides a performance panel across the top: CPU % (average and worst frame over the last second), dots drawn last frame against the dot limit, and frames per second. It is drawn over the finished frame, so it costs no dots and the cart can't see it.
 
 ## Building
 
@@ -149,7 +149,8 @@ To switch between the code, tile, map, sound, music, font and palette editors, p
 | Key | |
 |---|---|
 | F1 | [help](#help): the page for what's under the cursor; in the help, the index |
-| F9 | show or hide the [file tree](#the-file-tree) |
+| F8 | show or hide the [file tree](#the-file-tree) |
+| F9 | record a GIF of the window, 30 fps, at the window's scale (F9 again stops; at most 30 seconds) |
 | F10 | the [settings](#settings) screen |
 | F11 (or Alt+Enter) | fullscreen |
 | F12 | screenshot |
@@ -186,7 +187,7 @@ F10, `SETTINGS` in the shell, or the **settings** button at the bottom left of t
 
 ### Post-processing effects
 
-The **effects** line opens a second page of sliders that change how the screen is *shown*, never what is drawn: carts and `pixel()` still see the plain picture. F12 screenshots are the finished picture, effects and all, at the window's scale. The same stage dithers [shades](#shades-and-palettes) that mix two colors, finer than a console pixel, whether effects are on or not (exported games too). Drag a slider, or use Up / Down and Left / Right (Shift moves by 1, Home / End jump to the ends). Esc goes back to the settings.
+The **effects** line opens a second page of sliders that change how the screen is *shown*, never what is drawn: carts (`shade_at()`, `pal_at()`) still see the plain picture. F12 screenshots are the finished picture, effects and all, at the window's scale. The same stage dithers [shades](#shades-and-palettes) that mix two colors, finer than a console pixel, whether effects are on or not (exported games too). Drag a slider, or use Up / Down and Left / Right (Shift moves by 1, Home / End jump to the ends). Esc goes back to the settings.
 
 | Effect | |
 |---|---|
@@ -205,7 +206,7 @@ Every change takes effect at once and is kept for next time in `settings.txt`, b
 Every editor has the cart's files down its left side. The editor fills the rest of the screen.
 
 ```
-files     <        < hides the tree (so does F9, or the button left of the editor icons); right-click a file: rename, delete
+files     <        < hides the tree (so does F8, or the button left of the editor icons); right-click a file: rename, delete
 v code    +        + makes a new file: code-1, tile-1, map-1, sfx-1, mus-1, font-1, pal-1 ...
    main            main.gb: a cart starts there, and it includes the rest
    enemies         code has no slots: it runs if main.gb includes it
@@ -334,7 +335,8 @@ The file is looked for as given, then in the carts folder, then in the cart's fo
 
 `MAP` edits a map. The view fills the editor.
 
-- **Painting:** the left button paints with the brush and the right button picks up the tile under the mouse.
+- **Painting:** the left button paints with the brush and the right button picks up the tile under the mouse, with its palette.
+- **Palettes:** each cell has a palette 0–15 as well as a tile. It counts up from the cart's `pal()`: a cell in palette 2 drawn after `pal(4)` shows in palette 6, and a map whose cells are all 0 draws as maps always did. **,** and **.** step the brush's palette down and up; a brush copied from the map keeps its mix of palettes, each moved the same way. The editor shows cells counted up from the palette the palette editor has chosen.
 - **The brush:** one tile, or a block of tiles. It follows the tile editor: the tile selected there (tile 0 at first) is the brush, and a 2×2 or 4×4 block selected there becomes a block brush, laid out as it is on the tileset. A tile or block picked here (with the picker, the right button, I or [ / ]) is selected in the tile editor too; a picked block that isn't 2×2 or 4×4 selects its top-left tile there. **Tab** opens the tile picker, which shows the whole tileset (scroll it with the wheel, Shift+wheel, arrows or a middle drag). Click a tile, or drag across several for a block, such as a 2×2 tree. The select tool turns part of the map into a brush with Ctrl+C. **E** makes the brush the eraser, which leaves cells empty. Tile 0 is an ordinary tile.
 - **Blocks:** a block brush is laid in step with where you started, so dragging tiles it neatly without overlapping. Rectangles and fills repeat it as a pattern.
 - **Size:** a map is 1–10 screens wide and 1–10 high. Ctrl+→ / Ctrl+← add or remove a column of screens on the right, and Ctrl+↓ / Ctrl+↑ add or remove a row at the bottom. A new map is 4 × 4 screens.
@@ -350,6 +352,7 @@ The file is looked for as given, then in the carts folder, then in the cart's fo
 | right button, I | pick up the tile under the mouse |
 | E | brush = empty (erases) |
 | [ / ] | brush = the previous / next tile |
+| , / . | the brush's palette down / up (in the tile picker too) |
 | T | draw with the next tileset |
 | Ctrl+arrows | add or remove a column / row of screens |
 | Ctrl+wheel, = / - | zoom in / out (Ctrl+wheel zooms around the mouse) |
@@ -390,7 +393,7 @@ The file is looked for as given, then in the carts folder, then in the cart's fo
 | Ctrl+C / Ctrl+V | copy / paste a whole effect |
 | Ctrl+Z / Ctrl+Y, Ctrl+S, Ctrl+R | undo / redo, save `sfx/NAME.g64`, run |
 
-Beside the file tree there's no room for the list of effects. PgUp / PgDn switch effects, and the bottom bar shows which one is open. Hide the tree (F9) to get the list back.
+Beside the file tree there's no room for the list of effects. PgUp / PgDn switch effects, and the bottom bar shows which one is open. Hide the tree (F8) to get the list back.
 
 ### Instruments
 
@@ -526,7 +529,7 @@ A cart can have any number of each. Each data file (not code) can have a slot it
 ...
 ```
 
-**maps/NAME.g64**: `XY` then two characters per cell, row by row. `X` and `Y` give the size in screens as digit + 1 (`0` = 1 screen, `9` = 10). A screen is 40 × 24 cells. A cell is a tile number, high digit first (`05` is tile 5, `eF` is 14 × 64 + 41 = 937), or `..` for no tile.
+**maps/NAME.g64**: `XY` then two characters per cell, row by row. `X` and `Y` give the size in screens as digit + 1 (`0` = 1 screen, `9` = 10). A screen is 40 × 24 cells. A cell is a tile number, high digit first (`05` is tile 5, `eF` is 14 × 64 + 41 = 937), or `..` for no tile. When any cell has a palette other than 0, every cell gets a third character, its palette (`053` is tile 5 in palette 3; `...` is no tile); a map whose cells are all palette 0 is written with two.
 
 ```
 33                       4 x 4 screens: 160 x 96 cells
@@ -587,8 +590,8 @@ All drawing goes through `camera` and `clip`.
 | Command | |
 |---|---|
 | `cls([c])` | clear the screen, or the clip rectangle if one is set (default shade 0) |
-| `pen(c)` / `color(c)` | set the pen to `c`, a real number 0–3 along the palette's 4 colors (`1.5` is halfway between colors 1 and 2): the shade `c * 85`, used when a command's color is left out (`color` is another name for `pen`) |
-| `plot(x, y [, c])` / `pixel(x, y)` | write / read one pixel. `pixel` gives the color there (0–63, one of the console's colors; compare it with `pal_color`), not a shade |
+| `shade([s])` | set the pen, the shade 0–255 (like `cls`; values outside it are clamped) used when a command's color is left out; `shade()` is `shade(255)` |
+| `plot(x, y [, c])` | draw one pixel; read it back with `shade_at` / `pal_at` (see [Shades and palettes](#shades-and-palettes)) |
 | `line(x1, y1, x2, y2 [, c])` | draw a line |
 | `rect(x, y, w, h [, c])` / `rect_fill(...)` | outline / filled rectangle |
 | `rect_fill_fast(x, y, w, h [, c])` | filled rectangle drawn the way `cls` clears: free of the dot limit, but no blending or depth test, and its depth goes back to the far plane |
@@ -598,7 +601,7 @@ All drawing goes through `camera` and `clip`.
 | `font_w()` / `font_h()` | the size of a character of the font in use: `text` steps this far across, and down at a line break |
 | `rgb(r, g, b)` | a color's index (0–63) from channels 0–3: what `pixel` and `pal_color` give |
 | `camera([x, y])` | offset all drawing by (−x, −y). With no arguments, resets |
-| `pal([p])` / `palette([p])` | draw in palette `p` (0–15) from now on; gives back the palette in use before. `pal()` just gives the one in use |
+| `pal([p])` / `palette([p])` | draw in palette `p` (0–15) from now on; gives back the palette in use before. `pal()` is `pal(0)` |
 | `pal_color(p, i)` | color `i` (0–3) of palette `p`, as an index 0–63 |
 | `clip([x, y, w, h])` | limit drawing to a rectangle. With no arguments, resets |
 | `spray(x, y, w, h, n [, c])` | `n` dots at random places in a rectangle. It uses `rnd()`'s numbers, so `seed_rnd()` repeats a spray |
@@ -614,22 +617,24 @@ Every pixel has a depth (−32768 to 32767). **Lower numbers are nearer.** A pix
 | Command | |
 |---|---|
 | `set_depth([z])` | draw at depth `z` from now on. `set_depth()` is 0 |
-| `set_blend([b])` | how drawn colors mix with the screen, per red / green / blue channel (0–3), after the palette: `BLEND_NORMAL` replaces, `BLEND_ADD` adds (up to 3), `BLEND_SUB` subtracts from the screen (down to 0), `BLEND_MAX` / `BLEND_MIN` keep the higher / lower, `BLEND_XOR` XORs. `set_blend()` is `BLEND_NORMAL`. `cls()` ignores it |
+| `blend([b])` | how a drawn shade combines with the shade on screen: `BLEND_NORMAL` replaces, `BLEND_ADD` adds (up to 255), `BLEND_SUB` subtracts from the screen (down to 0), `BLEND_MAX` / `BLEND_MIN` (or `BLEND_HIGH` / `BLEND_LOW`) keep the higher / lower, `BLEND_AVG` takes the halfway shade, `BLEND_XOR` XORs. The pixel takes the palette drawn in, or keeps its own with `pal(-1)`. `blend()` is `BLEND_NORMAL`. `cls()` ignores it |
 
 ### Shades and palettes
 
 Everything a cart draws is a **shade**, 0 (darkest) to 255 (lightest), and tiles are made of shades too. A **palette** is 4 of the 64 colors, and says what the shades look like: shades 0, 85, 170 and 255 (`SHADE_0` … `SHADE_3`) are its 4 colors. A shade in between **mixes** the two colors either side, in 16ths: the closer the shade is to the lighter color, the more of it. So 256 shades make smooth ramps and gradients out of 4 colors.
 
-- **Dithering is sub-pixel.** Drawing only records each pixel's two colors and mix; the window [dithers](#post-processing-effects) them as the frame is shown, with a 4 × 4 ordered pattern of its own screen pixels. At a 4× window every console pixel holds the whole pattern, so a shade looks the same wherever it is drawn: shapes line up, and sprites and scrolling backgrounds don't shimmer. Larger windows draw at 4× and scale up; at 1× the pattern is one screen pixel per console pixel. A frame with no mixed shades isn't dithered at all, so it costs nothing.
+- **A pixel holds a shade and a palette**, the ones it was drawn with; `shade_at(x, y)` and `pal_at(x, y)` read them back.
+- **Dithering is sub-pixel.** Drawing records no dither, only each pixel's shade and palette; the window [dithers](#post-processing-effects) them as the frame is shown, with a 4 × 4 ordered pattern of its own screen pixels. At a 4× window every console pixel holds the whole pattern, so a shade looks the same wherever it is drawn: shapes line up, and sprites and scrolling backgrounds don't shimmer. Larger windows draw at 4× and scale up; at 1× the pattern is one screen pixel per console pixel. A frame with no mixed shades isn't dithered at all, so it costs nothing.
 - **16 palettes** come from the cart's palette file, `palettes/pal-0.g64` (see the [palette editor](#palette-editor)). `pal(p)` picks one for everything drawn after it; a cart starts in palette 0. Drawing the same tiles in another palette recolors them: a red and a blue enemy from one sprite, a hit flash, day and night.
 - **Palette cycling:** a cart doesn't change palette colors while it runs. Colors are animated by drawing in another palette: give the lava four palettes with the same 4 colors, each turned one step, and draw it in palette `4 + (frame_count() / 8) mod 4`. Only what is drawn in it changes. See [carts/examples/cycle](carts/examples/cycle/main.gb).
-- **Blending** (`set_blend`) works on the colors, after the palette: a mixed shade blends each of its two colors with the one under it and keeps its mix. Anything drawn on, or in, one of the palette's 4 colors blends exactly. A mixed shade drawn over a mixed shade is only close: the mix underneath is lost. That's why tiles are best drawn in the 4 colors, with in-between shades kept for effects. `pixel()` reads a color too, the one nearer the shade (F12 screenshots show the dither): compare it with `pal_color(p, i)`.
+- **Blending** (`blend`) works on shades, exactly: `BLEND_ADD` of 100 over 100 is 200 whatever the palettes. Palettes are only numbers, so they are never mixed: the pixel takes the palette drawn in, and `pal(-1)` draws in none, so each pixel keeps its own and only its shade changes. To mix two palettes, dither them yourself: every other pixel in each.
 - **Palette files in slots:** a cart can have more than one palette file and switch with `load_palette` / `swap_palette` (see [Slots](#slots)): a whole new set of 16 for a night level. Without a palette file a cart uses the default palettes.
 
 | Command | |
 |---|---|
-| `pal([p])` / `palette([p])` | draw in palette `p` (0–15) from now on, and give back the one in use before. `pal()` gives the one in use |
-| `pal_color(p, i)` | color `i` (0–3) of palette `p`: its index 0–63, as `pixel()` reads it |
+| `pal([p])` / `palette([p])` | draw in palette `p` (0–15) from now on, and give back the one in use before. `pal()` is `pal(0)`; `pal(-1)` keeps each pixel's own palette |
+| `shade_at(x, y)` / `pal_at(x, y)` | the shade / palette of the pixel on screen at (x, y), through the camera; 0 off the screen |
+| `pal_color(p, i)` | color `i` (0–3) of palette `p`: its index 0–63 |
 
 Constants: `SHADE_0` (0), `SHADE_1` (85), `SHADE_2` (170), `SHADE_3` (255), `PALETTES` (16).
 
@@ -637,7 +642,7 @@ Constants: `SHADE_0` (0), `SHADE_1` (85), `SHADE_2` (170), `SHADE_3` (255), `PAL
 cls(SHADE_0)
 pal(1) : sprite(12, ex, ey)          ' the red enemy
 pal(8) : sprite(12, fx, fy)          ' the same tile, blue
-pal(0) : rect_fill(0, 200, 400, 40, 128)   ' dithered: half grey 1, half grey 2 (pixel() reads grey 2)
+pal(0) : rect_fill(0, 200, 400, 40, 128)   ' dithered: half grey 1, half grey 2 (shade_at() reads 128)
 ```
 
 ### The font
@@ -656,7 +661,8 @@ These use the tileset and map in use: the one swapped in last (slot 0 to start w
 | `sprite_ex(n, x, y, tw, th, dw, dh [, flags])` | a tw×th block of tiles stretched to dw×dh pixels (nearest pixel). Flags as for `sprite` |
 | `tile_pixel(n, x, y)` / `tile_plot(n, x, y, c)` | read / write a tile pixel: a shade 0–255, or −1, transparent |
 | `map_draw([mx, my, sx, sy, w, h])` | draw map cells `mx,my` .. `+w,+h` at screen `sx,sy`. Empty cells are not drawn |
-| `map_tile(x, y)` / `map_plot(x, y, t)` | read / change a map cell. An empty cell, or one outside the map, reads as −1; `map_plot(x, y, -1)` empties a cell |
+| `map_tile(x, y)` / `map_plot(x, y, t[, p])` | read / change a map cell. An empty cell, or one outside the map, reads as −1; `map_plot(x, y, -1)` empties a cell. `p` is its palette; left out, the cell keeps its own |
+| `map_pal(x, y)` | a map cell's palette 0–15 (−1: empty or outside), drawn counted up from `pal()` |
 | `map_pixel(px, py)` | the shade at pixel (`px`, `py`) of the map, counted from its top-left corner: what `tile_pixel(map_tile(px / 10, py / 10), px mod 10, py mod 10)` would give. −1 where the tile is transparent, the cell is empty, or it's outside the map. The camera doesn't apply: for pixel-perfect collisions in world coordinates |
 | `map_w()` / `map_h()` | the map's size in cells |
 

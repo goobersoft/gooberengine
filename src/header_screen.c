@@ -8,11 +8,17 @@
  *   version    [1                       ]
  *
  *   folder     carts/cave
+ *   effects    [override] [clear]  crt 40  scan 60 ...
  *
  * Like the settings screen, every change is used at once: each key typed
  * writes that field's line of header.txt (cart_header_set), so there is
  * nothing to save and nothing to lose. Up / Down / Tab pick a field, Left /
- * Right / Home / End move in it, Esc goes back to where you were. */
+ * Right / Home / End move in it, Esc goes back to where you were.
+ *
+ * "override" writes the effects you have on (settings > effects) into
+ * header.txt as the cart's own, all six, so it runs with that look anywhere
+ * (postfx_cart); "clear" takes them all out again, so it runs with the
+ * player's. Beside them, what the header sets now. */
 #include "engine.h"
 #include <SDL2/SDL_scancode.h>
 #include <stdarg.h>
@@ -43,6 +49,7 @@ static struct {
     char status[160];
     int status_color;
     long status_until;
+    int fx[NPFX];               /* header.txt's fx_ lines, -1 where it has none */
 } H = {.back = MODE_SHELL};
 
 static void status(int color, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
@@ -78,6 +85,7 @@ void header_open(void) {
     if (!cart.loaded) { ui_switch(MODE_HEADER); return; }      /* says "no cart loaded" */
     if (ui_mode != MODE_HEADER) H.back = ui_mode;
     read_fields();
+    cart_header_fx(H.fx);
     ui_mode = MODE_HEADER;
 }
 
@@ -90,6 +98,36 @@ static void write_field(int f) {
     char err[512];
     if (!cart_header_set(keys[f], H.text[f], err, sizeof err)) status(COL_RED, "%s", err);
     else status(ui_col(COL_SKY), "%s: %s", keys[f], *H.text[f] ? H.text[f] : f == H_TITLE ? "(the folder's name)" : "(none)");
+}
+
+static const char *const fx_short[NPFX] = {"crt", "tint", "sat", "scan", "burn", "bleed"};
+
+/* the effects a header sets, short: "crt 40  scan 60", or "none: the player's" */
+static void fx_summary(const int *fx, char *out, size_t n) {
+    size_t at = 0;
+    out[0] = 0;
+    for (int i = 0; i < NPFX && at < n; i++)
+        if (fx[i] >= 0) at += (size_t)snprintf(out + at, n - at, "%s%s %d", at ? "  " : "", fx_short[i], fx[i]);
+    if (!out[0]) snprintf(out, n, "none: the player's own");
+}
+
+/* "override": the player's effects become the cart's */
+static void override_fx(void) {
+    int fx[NPFX] = {settings.fx_crt, settings.fx_tint, settings.fx_saturation,
+                    settings.fx_scanlines, settings.fx_burn, settings.fx_bleed};
+    char err[512], sum[128];
+    if (!cart_header_set_fx(fx, err, sizeof err)) { status(COL_RED, "%s", err); return; }
+    cart_header_fx(H.fx);
+    fx_summary(H.fx, sum, sizeof sum);
+    status(ui_col(COL_SKY), "effects: yours are the cart's now (%s)", sum);
+}
+
+/* "clear": the cart sets no effects; the player's are used */
+static void clear_fx(void) {
+    char err[512];
+    if (!cart_header_set_fx(NULL, err, sizeof err)) { status(COL_RED, "%s", err); return; }
+    cart_header_fx(H.fx);
+    status(ui_col(COL_SKY), "effects: cleared (the cart runs with the player's own)");
 }
 
 static void type_text(const char *t) {
@@ -187,6 +225,17 @@ static void draw_field(int f, bool click) {
     }
 }
 
+/* a button at *x (moved past it); true if the mouse is over it */
+static bool button(const char *t, int *x, int y) {
+    int w = text_width(t) + 6;
+    bool over = inside(*x - 2, y - 1, w, FONT_H + 2);
+    draw_rect(*x - 2, y - 1, w, FONT_H + 2, over ? UI_RGB(1, 2, 3) : UI_RGB(0, 1, 2), true);
+    if (over) draw_rect(*x - 3, y - 2, w + 2, FONT_H + 4, COL_YELLOW, false);
+    draw_text(t, *x + 1, y, over ? COL_BLACK : UI_RGB(2, 3, 3));
+    *x += w + 6;
+    return over;
+}
+
 static void draw(void) {
     draw_reset();
     draw_cls(COL_BLACK);
@@ -197,6 +246,18 @@ static void draw(void) {
     int y = row_y(NFIELDS) + 6;
     draw_text("folder", LABEL_X, y, UI_RGB(1, 2, 2));
     ui_bar_text(cart.untitled ? "untitled: SAVE name to give it one" : cart.dir, CTRL_X, y, UI_W - 4, UI_RGB(1, 2, 2));
+
+    /* the cart's own effects, and the buttons that set and clear them */
+    y += ROW_H;
+    draw_text("effects", LABEL_X, y, UI_RGB(2, 3, 3));
+    int x = CTRL_X;
+    bool over_set = button("override", &x, y), over_clear = button("clear", &x, y);
+    if (over_set && click) override_fx();
+    if (over_clear && click) clear_fx();
+    char sum[128];
+    fx_summary(H.fx, sum, sizeof sum);
+    ui_bar_text(sum, x, y, UI_W - 4, UI_RGB(1, 2, 2));
+
     draw_text("type to change: header.txt is written as you go", LABEL_X, y + ROW_H, UI_RGB(1, 2, 2));
     draw_text("up/down/tab: choose   Esc: back", LABEL_X, y + ROW_H + FONT_H, UI_RGB(1, 2, 2));
 
@@ -205,7 +266,9 @@ static void draw(void) {
     if (H.status[0] && frame_count < H.status_until) {
         ui_bar_text(H.status, 3, BOT, STATUS_BAR_END, H.status_color);
         if (ui_status_close(BOT)) H.status[0] = 0;
-    } else ui_bar_text(hints[H.row], 3, BOT, BAR_END, UI_RGB(2, 3, 3));
+    } else ui_bar_text(over_set ? "your effects (settings > effects) become the cart's: it runs with this look"
+                       : over_clear ? "the cart sets no effects: it runs with the player's own"
+                       : hints[H.row], 3, BOT, BAR_END, UI_RGB(2, 3, 3));
 }
 
 void header_frame(void) {

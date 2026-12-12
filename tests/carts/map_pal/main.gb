@@ -1,0 +1,9 @@
+' a map cell's palette: read from a 3-character map file, counted up from pal() when drawn
+for x = 0 to 9 : for y = 0 to 9 : tile_plot(0, x, y, SHADE_3) : tile_plot(5, x, y, SHADE_3) : next : next
+print("cells " + str(map_tile(0, 0)) + "/" + str(map_pal(0, 0)) + " " + str(map_tile(1, 0)) + "/" + str(map_pal(1, 0)) + " " + str(map_tile(2, 0)) + "/" + str(map_pal(2, 0)) + " " + str(map_pal(3, 0)) + " " + str(map_pal(-1, 0)))
+pal(3) : map_draw()
+print("drawn " + str(pal_at(5, 5)) + " " + str(pal_at(15, 5)) + " " + str(pal_at(25, 5)) + " after " + str(pal(0)))
+map_plot(0, 0, 5) : map_plot(1, 0, 5, 4) : map_plot(3, 0, 0, 1) : map_plot(2, 0, -1)
+print("plotted " + str(map_tile(0, 0)) + "/" + str(map_pal(0, 0)) + " " + str(map_pal(1, 0)) + " " + str(map_pal(3, 0)) + " " + str(map_pal(2, 0)))
+cls(SHADE_0) : pal(9) : cls(SHADE_0) : pal(-1) : map_draw()
+print("keep " + str(pal_at(5, 5)))

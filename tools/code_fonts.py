@@ -24,6 +24,11 @@ font (tiles (14,4) to (20,4)), palette (tile (26,4)) -- the tabs -- then save,
 save all, run, the "more" mark of cut-off bar text (ui_bar_text) and the file
 tree's button (tiles (21,4) to (25,4)). Each pixel becomes a character: '.' clear,
 '+' the button (grey), '#' the picture (white), 'o' its shadow (black).
+
+Then the tile editor's tool and action buttons (tiles (14,5) to (22,5)): pencil,
+fill, line, rect, oval, pick, flip across, flip up-down, turn. These have no
+button drawn in, so there the picture is the grey: '#' the picture (grey),
+'o' the shadow (black), '.' the rest (the button, drawn by the editor).
 """
 import os
 import sys
@@ -67,11 +72,14 @@ def g64(path):
 
 ICONS = [(x, 4) for x in range(14, 21)] + [(26, 4)] + [(x, 4) for x in range(21, 26)]   # sheet tiles, in ui_icons order
 ICON_CHARS = {(85, 85, 85, 255): "+", (255, 255, 255, 255): "#", (0, 0, 0, 255): "o"}
+TOOL_ICONS = [(x, 5) for x in range(14, 23)]   # the tile editor's tools then actions, after those in ui_icons
+TOOL_CHARS = {(85, 85, 85, 255): "#", (0, 0, 0, 255): "o"}
 
 
 def icons(im):
-    return [["".join(ICON_CHARS.get(im.getpixel((tx * 10 + x, ty * 10 + y)), ".") for x in range(10))
-             for y in range(10)] for tx, ty in ICONS]
+    return [["".join(chars.get(im.getpixel((tx * 10 + x, ty * 10 + y)), ".") for x in range(10))
+             for y in range(10)] for tiles, chars in ((ICONS, ICON_CHARS), (TOOL_ICONS, TOOL_CHARS))
+            for tx, ty in tiles]
 
 
 def glyphs(im, x0, y0, sw, sh, iw, ih, cw, ch, ox, oy):

@@ -34,8 +34,8 @@ function draw_shape(k:int, t:fixed)
   local outer:int = k >= MOONS
   local i:int = k mod MOONS
   local r:fixed = 70 : if outer then r = 150 endif
-  local a:fixed = i * 360.0 / MOONS + t
-  if outer then a = -a * 0.6 + 10 endif
+  local a:fixed = i * 1000.0 / MOONS + t
+  if outer then a = -a * 0.6 + 28 endif
   local x:fixed = CX + cos(a) * r
   local y:fixed = CY - sin(a) * r * tilt  ' far side higher up: we look down on the rings
   local z:fixed = sin(a) * r            ' > 0 behind the planet, < 0 in front of it
@@ -60,7 +60,7 @@ dot_limit(200000)                      ' a full cls alone is 96,000 of the usual
 shuffle()
 
 repeat
-  local t:fixed = frame_count() * 0.8
+  local t:fixed = frame_count() * 2.2
 
   if btn_hit(BTN_A) then depth_on = not depth_on endif
   if btn_hit(BTN_B) then shuffle() endif

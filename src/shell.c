@@ -87,7 +87,7 @@ static void cmd_help(void) {
         {"SOUND", "edit the cart's sound effects"},
         {"MUSIC", "edit the cart's music"},
         {"FONT", "edit the cart's font"},
-        {"F9", "in an editor: show or hide the cart's files"},
+        {"F8", "in an editor: show or hide the cart's files"},
         {"SAVE [name]", "save everything (an untitled cart is saved as untitled)"},
         {"BROWSE", "pick a cart from a list"},
 #ifndef __EMSCRIPTEN__
@@ -113,7 +113,7 @@ static void cmd_help(void) {
     };
     for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++)
         printf_line(COL_WHITE, "  %-13s %s", rows[i][0], rows[i][1]);
-    shell_print("in a cart: Esc returns, F11 fullscreen, F12 shot", COL_GREY);
+    shell_print("in a cart: Esc returns, F9 GIF, F11 fullscreen, F12 shot", COL_GREY);
     shell_print("F1 or DOCS: the manual. HELP word: look a word up", COL_GREY);
 }
 
@@ -304,8 +304,11 @@ static bool do_load(const char *name) {
 /* running always saves the code being edited first, so what runs is what you see */
 static int do_run(void) {
     if (editor_modified() && !(cart.untitled ? editor_flush() : editor_save())) return 1;
-    int r = cart_run();
-    input_consume();          /* the Esc that stopped the cart must not leak into the shell */
+    int r;
+    do {
+        r = cart_run();       /* 3: Ctrl+R, so run it again from the top */
+        input_consume();      /* the Esc that stopped the cart must not leak into the shell */
+    } while (r == 3);
     draw_reset();
     if (r == 0) printf_line(COL_GREY, "%s ended", cart.title);
     else if (r == 2) printf_line(COL_GREY, "%s stopped", cart.title);
@@ -367,7 +370,7 @@ bool ui_global_key(const KeyEvent *ev) {
         else settings_open();
         return true;
     }
-    if (ev->sc == SDL_SCANCODE_F9) { tree_open = !tree_open; return true; }
+    if (ev->sc == SDL_SCANCODE_F8) { tree_open = !tree_open; return true; }
     if (ev->sc == SDL_SCANCODE_S && ev->mod == (MOD_CTRL | MOD_SHIFT) && ui_mode != MODE_SETTINGS && ui_mode != MODE_HELP) {
         ui_save_all_note();
         return true;
@@ -448,7 +451,7 @@ int ui_bar_text(const char *s, int x, int y, int end, int color) {
     return end;
 }
 
-/* the file tree's button (F9), at the top left of the view: the tree's header
+/* the file tree's button (F8), at the top left of the view: the tree's header
  * draws it while the tree is open, the editors' top bar while it is shut */
 void ui_tree_button(void) {
     bool over = in.mouse_y >= 0 && in.mouse_y < FONT_H && in.mouse_x >= 0 && in.mouse_x < 10;

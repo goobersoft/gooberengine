@@ -28,6 +28,7 @@
  *   scanlines    [######----------]  35%
  *   screen burn  [####------------]  20%
  *   bleed        [#####-----------]  30%
+ *   cart's own   on                  a cart's header.txt may set these while it runs
  *   reset        all effects off */
 #include "engine.h"
 #include <SDL2/SDL_scancode.h>
@@ -62,8 +63,8 @@ static const char *const hints[NSET] = {
 };
 
 /* the effects page */
-enum { F_CRT, F_TINT, F_SAT, F_SCAN, F_BURN, F_BLEED, F_RESET, NFXROWS };
-#define NSLIDERS F_RESET
+enum { F_CRT, F_TINT, F_SAT, F_SCAN, F_BURN, F_BLEED, F_CART, F_RESET, NFXROWS };
+#define NSLIDERS F_CART
 #define SLIDER_W 160
 static const struct { const char *label, *unit, *hint; int max, step; bool wrap; } fx[NSLIDERS] = {
     {"crt bend", "%", "bends the picture like an old tube's glass", 100, 5, false},
@@ -74,6 +75,9 @@ static const struct { const char *label, *unit, *hint; int max, step; bool wrap;
     {"bleed", "%", "colors smear to the right, like a composite signal", 100, 5, false},
 };
 static const char *const reset_hint = "turn every effect off";
+static const char *const cart_hint = "a cart may set its own effects (header.txt) while it runs";
+
+static void fx_cart_toggle(void);
 
 static int *fx_val(int r) {
     switch (r) {
@@ -206,6 +210,12 @@ static bool fx_set(int r, int n) {
     return true;
 }
 
+static void fx_cart_toggle(void) {
+    settings.cart_fx = !settings.cart_fx;
+    save();
+    status(ui_col(COL_SKY), "cart's own effects: %s", settings.cart_fx ? "on" : "off (yours always)");
+}
+
 static void fx_reset_all(void) {
     settings.fx_crt = settings.fx_tint = settings.fx_scanlines = settings.fx_burn = settings.fx_bleed = 0;
     settings.fx_saturation = 100;
@@ -217,6 +227,7 @@ static void fx_reset_all(void) {
 /* Left / Right: a step (Shift: 1); a non-wrapping slider snaps to the step's multiples */
 static void fx_change(int r, int d, bool fine) {
     if (r == F_RESET) { if (d > 0) fx_reset_all(); return; }
+    if (r == F_CART) { fx_cart_toggle(); return; }
     int v = *fx_val(r), step = fine ? 1 : fx[r].step, n;
     if (fine) n = v + d;
     else if (d > 0) n = (v / step + 1) * step;
@@ -238,6 +249,7 @@ static void fx_key(const KeyEvent *ev) {
         case SDL_SCANCODE_END: if (S.fx_row < NSLIDERS && fx_set(S.fx_row, fx[S.fx_row].max)) save(); return;
         case SDL_SCANCODE_RETURN: case SDL_SCANCODE_SPACE:
             if (S.fx_row == F_RESET) fx_reset_all();
+            else if (S.fx_row == F_CART) fx_cart_toggle();
             return;
         default: return;
     }
@@ -421,6 +433,17 @@ static void draw_fx_row(int r, bool click) {
         if (over && click) fx_reset_all();
         return;
     }
+    if (r == F_CART) {
+        draw_text("cart's own", LABEL_X, cy, on ? COL_YELLOW : UI_RGB(2, 3, 3));
+        const char *t = settings.cart_fx ? "on" : "off";
+        int w = text_width("off") + 6;
+        bool over = inside(CTRL_X - 2, cy - 1, w, FONT_H + 2);
+        draw_rect(CTRL_X - 2, cy - 1, w, FONT_H + 2, settings.cart_fx ? UI_RGB(1, 2, 3) : UI_RGB(0, 1, 2), true);
+        if (over) draw_rect(CTRL_X - 3, cy - 2, w + 2, FONT_H + 4, COL_YELLOW, false);
+        draw_text(t, CTRL_X + 1, cy, settings.cart_fx ? COL_BLACK : UI_RGB(2, 3, 3));
+        if (over && click) fx_cart_toggle();
+        return;
+    }
     draw_text(fx[r].label, LABEL_X, cy, on ? COL_YELLOW : UI_RGB(2, 3, 3));
     int v = *fx_val(r), max = fx[r].max;
     /* the bar: a click or drag anywhere on it (or a little past its ends) sets the value */
@@ -453,7 +476,7 @@ static void draw(void) {
         draw_text("settings > effects", LABEL_X, TOP + 3, COL_WHITE);
         for (int r = 0; r < NFXROWS; r++) draw_fx_row(r, click);
         draw_text("left/right: change (shift: by 1)   Esc: back", LABEL_X, row_y(NFXROWS) + 6, UI_RGB(1, 2, 2));
-        hint = S.fx_row == F_RESET ? reset_hint : fx[S.fx_row].hint;
+        hint = S.fx_row == F_RESET ? reset_hint : S.fx_row == F_CART ? cart_hint : fx[S.fx_row].hint;
     } else {
         draw_text("settings", LABEL_X, TOP + 3, COL_WHITE);
         for (int r = 0; r < NSET; r++) draw_row(r, click);

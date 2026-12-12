@@ -31,8 +31,8 @@ global face:int[6, 4]
 ' the corners after turning and projecting
 global sx:int[8], sy:int[8], sz:int[8]
 
-global ax:fixed = 20, ay:fixed = 30          ' angles, degrees
-global vx:fixed = 0.7, vy:fixed = 1.1        ' spin speed
+global ax:fixed = 56, ay:fixed = 83          ' angles, 0 to 999 a turn
+global vx:fixed = 2, vy:fixed = 3            ' spin speed
 global paused:int, cull:int = true, two:int
 global faces_drawn:int
 
@@ -92,10 +92,10 @@ setup()
 dot_limit(300000)                     ' a full cls alone is 96,000 of the usual 100,000
 
 repeat
-  if btn(BTN_LEFT) then vy :- 0.05 endif
-  if btn(BTN_RIGHT) then vy :+ 0.05 endif
-  if btn(BTN_UP) then vx :- 0.05 endif
-  if btn(BTN_DOWN) then vx :+ 0.05 endif
+  if btn(BTN_LEFT) then vy :- 0.15 endif
+  if btn(BTN_RIGHT) then vy :+ 0.15 endif
+  if btn(BTN_UP) then vx :- 0.15 endif
+  if btn(BTN_DOWN) then vx :+ 0.15 endif
   if btn_hit(BTN_A) then paused = not paused endif
   if btn_hit(BTN_B) then cull = not cull endif
   if btn_hit(BTN_C) then two = not two endif
@@ -109,7 +109,7 @@ repeat
   draw_cube()
   if two
     ' a smaller cube sliding left and right straight through the big one
-    project(-ax * 1.7, ay * 0.6 + 45, 0.6, sin(frame_count() * 1.2) * 1.6)
+    project(-ax * 1.7, ay * 0.6 + 125, 0.6, sin(frame_count() * 3.3) * 1.6)
     draw_cube()
   endif
 

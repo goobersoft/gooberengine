@@ -1,56 +1,58 @@
 ' depth buffer, blend modes, spray and textured quads
 dot_limit(1000000)       ' this test clears the screen many times in one frame
 cls(SHADE_0)
-' blend works on the colors drawn. This cart's palettes/pal-0.g64 has the colors it
-' needs as shade 3 of palettes 1-6: rgb(2, 1, 0), rgb(1, 3, 0), rgb(0, 3, 1), rgb(3, 1, 3), 63 and 5
-set_blend(BLEND_ADD)
-pal(1) : plot(0, 0, SHADE_3)
-plot(0, 0, SHADE_3)
-a = pixel(0, 0)
-set_blend(BLEND_SUB)
-pal(2) : plot(0, 0, SHADE_3)
-s = pixel(0, 0)
-set_blend(BLEND_MAX)
-pal(3) : plot(0, 0, SHADE_3)
-mx = pixel(0, 0)
-set_blend(BLEND_MIN)
-pal(4) : plot(0, 0, SHADE_3)
-mn = pixel(0, 0)
-set_blend(BLEND_XOR)
-pal(5) : plot(0, 0, SHADE_3)
-x = pixel(0, 0)
-set_blend()
-pal(6) : plot(0, 0, SHADE_3)
-print("blend " + str(a) + " " + str(s) + " " + str(mx) + " " + str(mn) + " " + str(x) + " " + str(pixel(0, 0)))
+' blend works on shades: each test draws two shades on one pixel in palette 0
+pal(0)
+blend() : plot(0, 0, 100) : blend(BLEND_ADD) : plot(0, 0, 100) : a1 = shade_at(0, 0)
+plot(0, 0, 100) : a2 = shade_at(0, 0)
+blend() : plot(1, 0, 200) : blend(BLEND_SUB) : plot(1, 0, 50) : s1 = shade_at(1, 0)
+plot(1, 0, 200) : s2 = shade_at(1, 0)
+blend() : plot(2, 0, 100) : blend(BLEND_MAX) : plot(2, 0, 50) : h1 = shade_at(2, 0)
+blend(BLEND_HIGH) : plot(2, 0, 180) : h2 = shade_at(2, 0)
+blend() : plot(3, 0, 100) : blend(BLEND_MIN) : plot(3, 0, 180) : l1 = shade_at(3, 0)
+blend(BLEND_LOW) : plot(3, 0, 50) : l2 = shade_at(3, 0)
+blend() : plot(4, 0, 240) : blend(BLEND_XOR) : plot(4, 0, 60) : x1 = shade_at(4, 0)
+plot(4, 0, 60) : x2 = shade_at(4, 0)
+blend() : plot(5, 0, 100) : blend(BLEND_AVG) : plot(5, 0, 200) : v1 = shade_at(5, 0)
+blend() : plot(6, 0, 0) : blend(BLEND_AVG) : plot(6, 0, 255) : v2 = shade_at(6, 0)
+print("blend " + str(a1) + " " + str(a2) + " " + str(s1) + " " + str(s2) + " " + str(h1) + " " + str(h2) + " " + str(l1) + " " + str(l2) + " " + str(x1) + " " + str(x2) + " " + str(v1) + " " + str(v2))
+' the palette is replaced, never mixed; pal(-1) keeps the pixel's own
+blend() : pal(0) : plot(10, 0, 100)
+blend(BLEND_ADD) : pal(3) : plot(10, 0, 50) : p1 = pal_at(10, 0)
+pal(-1) : plot(10, 0, 50) : p2 = pal_at(10, 0)
+blend() : plot(10, 0, 20) : p3 = pal_at(10, 0)
+print("blend pal " + str(p1) + " " + str(p2) + " " + str(p3) + " " + str(shade_at(10, 0)))
+blend() : cls(SHADE_0)
 
-' depth: lower is nearer, equal draws, further is hidden. Palette 7's shades 1-3 are
-' red, blue and green; palette 8's are yellow and white
+' depth: lower is nearer, equal draws, further is hidden
 pal(7)
 set_depth(-5)
 plot(1, 1, SHADE_1)
 set_depth(3)
 plot(1, 1, SHADE_2)
-d1 = pixel(1, 1)
+d1 = shade_at(1, 1)
 set_depth(-5)
 plot(1, 1, SHADE_3)
-d2 = pixel(1, 1)
+d2 = shade_at(1, 1)
 set_depth(-9)
 pal(8) : rect_fill(1, 1, 3, 3, SHADE_1)
-d3 = pixel(1, 1)
+d3 = shade_at(1, 1)
+d3p = pal_at(1, 1)
 ' cls() clears to the far plane: any depth draws on it
 cls(SHADE_0)
 set_depth(100)
 plot(1, 1, SHADE_2)
-d4 = pixel(1, 1)
+d4 = shade_at(1, 1)
 set_depth(200)
 pal(7) : plot(1, 1, SHADE_1)
-d5 = pixel(1, 1)
+d5 = shade_at(1, 1)
+d5p = pal_at(1, 1)
 ' depth 0 pixels count too: they hide what is drawn behind them later
 set_depth()
 plot(2, 2, SHADE_3)
 set_depth(5)
 plot(2, 2, SHADE_1)
-print("depth " + str(d1 = 48) + " " + str(d2 = 12) + " " + str(d3 = 60) + " " + str(d4 = 63) + " " + str(d5 = 63) + " " + str(pixel(2, 2) = 12))
+print("depth " + str(d1 = SHADE_1) + " " + str(d2 = SHADE_3) + " " + str(d3 = SHADE_1 and d3p = 8) + " " + str(d4 = SHADE_2) + " " + str(d5 = SHADE_2 and d5p = 8) + " " + str(shade_at(2, 2) = SHADE_3))
 
 ' spray: n dots inside the rectangle and nowhere else (white, in palette 0)
 pal(0)
@@ -61,7 +63,7 @@ inside = 0
 outside = 0
 for yy = 0 to 39
     for xx = 0 to 39
-        if pixel(xx, yy) = 63 then
+        if shade_at(xx, yy) = SHADE_3 then
             if xx >= 10 and xx < 30 and yy >= 10 and yy < 30 then
                 inside = inside + 1
             else
@@ -70,14 +72,14 @@ for yy = 0 to 39
         endif
     next
 next
-p1 = pixel(10, 10)
+p1 = shade_at(10, 10)
 cls(SHADE_0)
 seed_rnd(7)
 spray(10, 10, 20, 20, 300, SHADE_3)
 again = 0
 for yy = 10 to 29
     for xx = 10 to 29
-        if pixel(xx, yy) = 63 then again = again + 1 endif
+        if shade_at(xx, yy) = SHADE_3 then again = again + 1 endif
     next
 next
 print("spray " + str(inside > 100) + " " + str(outside) + " " + str(again = inside))
@@ -94,24 +96,24 @@ tex_quad(20, 20, 36, 20, 36, 36, 20, 36, 0, 1, 1)
 n = 0
 for yy = 16 to 40
     for xx = 16 to 40
-        if pixel(xx, yy) = 21 then n = n + 1 endif
+        if shade_at(xx, yy) = SHADE_1 then n = n + 1 endif
     next
 next
 ' a trapezoid, no two edges parallel
 tex_quad(100, 100, 140, 95, 150, 140, 90, 130, 1, 1, 1)
-print("quad " + str(n) + " " + str(pixel(120, 115)) + " " + str(pixel(80, 80)))
+print("quad " + str(n) + " " + str(shade_at(120, 115)) + " " + str(shade_at(80, 80)))
 
 ' 3D: the nearer quad wins whichever is drawn first
 cls(SHADE_0)
 tex_quad_3d(50, 50, 10, 90, 50, 10, 90, 90, 10, 50, 90, 10, 0, 1, 1)
 tex_quad_3d(60, 60, 20, 100, 60, 20, 100, 100, 20, 60, 100, 20, 1, 1, 1)
-q1 = pixel(70, 70)
+q1 = shade_at(70, 70)
 cls(SHADE_0)
 tex_quad_3d(60, 60, 20, 100, 60, 20, 100, 100, 20, 60, 100, 20, 1, 1, 1)
 tex_quad_3d(50, 50, 10, 90, 50, 10, 90, 90, 10, 50, 90, 10, 0, 1, 1)
-q2 = pixel(70, 70)
+q2 = shade_at(70, 70)
 ' a tilted quad through a flat one: the left half is in front, the right behind
 cls(SHADE_0)
 tex_quad_3d(200, 100, 10, 260, 100, 10, 260, 160, 10, 200, 160, 10, 0, 1, 1)
 tex_quad_3d(200, 100, 0, 260, 100, 20, 260, 160, 20, 200, 160, 0, 1, 1, 1)
-print("quad3d " + str(q1) + " " + str(q2) + " " + str(pixel(205, 130)) + " " + str(pixel(255, 130)))
+print("quad3d " + str(q1) + " " + str(q2) + " " + str(shade_at(205, 130)) + " " + str(shade_at(255, 130)))

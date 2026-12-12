@@ -4,6 +4,7 @@
  *     main.gb      the program (may `include` other .gb files next to it)
  *     header.txt   title = ..., author = ..., version = ...       (optional)
  *                  slot tiles 0 = tileset  ...  what the game loads by itself
+ *                  fx_crt = 40  ...   the cart's own post-processing while it runs
  *     tiles/       tilesets, NAME.g64                              (optional)
  *     maps/        maps, NAME.g64                                  (optional)
  *     sfx/         sound banks, NAME.g64                           (optional)
@@ -167,6 +168,27 @@ static void load_meta(void) {
     fclose(f);
 }
 
+/* header.txt's fx_ lines (fx_crt = 40, fx_scanlines = 60 ...): the look the
+ * cart was made for, used while it runs (postfx_cart) unless the player turned
+ * that off (settings.cart_fx). An effect it doesn't name stays the player's
+ * (-1). Read at each run, so a header changed outside the console counts. */
+void cart_header_fx(int *fx) {
+    for (int i = 0; i < NPFX; i++) fx[i] = -1;
+    FILE *f = open_header(cart.dir);
+    if (!f) return;
+    char line[512];
+    while (fgets(line, sizeof line, f)) {
+        char *s = trim(line), *eq = strchr(s, '='), *end;
+        if (*s == '#' || !eq) continue;
+        *eq = 0;
+        int i = postfx_key(trim(s));
+        char *v = trim(eq + 1);
+        long n = strtol(v, &end, 10);
+        if (i >= 0 && *v && !*end) fx[i] = postfx_clamp(i, (int)(n < -100000 ? -100000 : n > 100000 ? 100000 : n));
+    }
+    fclose(f);
+}
+
 /* ---- the slots the cart fills by itself when it runs ----
  * header.txt lists them, a line each:
  *   slot tiles 0 = tile-0       tiles/tile-0.g64 in tileset slot 0
@@ -312,6 +334,54 @@ bool cart_header_set(const char *key, const char *value, char *err, int errlen) 
     if (field == cart.title && !*val) snprintf(cart.title, sizeof cart.title, "%s", cart.name);
     else snprintf(field, size, "%s", val);
     return true;
+}
+
+/* the header screen's "override": header.txt's fx_ lines become these, all six.
+ * They go where the first fx_ line was (the others are dropped), or before the
+ * slots, or last; every other line stays as it was. A commented-out one stays too.
+ * fx NULL ("clear"): every fx_ line goes, and the cart uses the player's effects. */
+bool cart_header_set_fx(const int *fx, char *err, int errlen) {
+    if (!cart.loaded) { snprintf(err, (size_t)errlen, "no cart loaded"); return false; }
+    char path[PATH_MAX + 64], tmp[PATH_MAX + 80];
+    snprintf(path, sizeof path, "%s/header.txt", cart.dir);
+    snprintf(tmp, sizeof tmp, "%s/.header.txt.tmp", cart.dir);
+    FILE *in = open_header(cart.dir), *out = fopen(tmp, "w");
+    if (!out) {
+        if (in) fclose(in);
+        snprintf(err, (size_t)errlen, "could not write %s", path);
+        return false;
+    }
+    bool done = false;
+#define PUT_FX() do { for (int i = 0; fx && i < NPFX; i++) fprintf(out, "%s = %d\n", postfx_keys[i].key, fx[i]); done = true; } while (0)
+    if (in) {
+        char line[512];
+        while (fgets(line, sizeof line, in)) {
+            char copy[512];
+            snprintf(copy, sizeof copy, "%s", line);
+            char *s = trim(copy), *eq = strchr(s, '=');
+            if (*s != '#' && eq) {
+                *eq = 0;
+                if (postfx_key(trim(s)) >= 0) { if (!done) PUT_FX(); continue; }
+            }
+            if (!done && is_slot_line(line)) PUT_FX();
+            fputs(line, out);
+            if (!strchr(line, '\n')) fputc('\n', out);
+        }
+        fclose(in);
+        if (!done) PUT_FX();
+    } else if (!fx) {                                   /* no header: nothing to clear */
+        fclose(out);
+        remove(tmp);
+        return true;
+    } else {                                            /* no header yet: the whole of it */
+        fprintf(out, "title = %s\nauthor = %s\nversion = %s\n", cart.title, cart.author, cart.version[0] ? cart.version : "1");
+        PUT_FX();
+        put_slots(out);
+    }
+#undef PUT_FX
+    bool ok = fclose(out) == 0 && rename(tmp, path) == 0;
+    if (!ok) { remove(tmp); snprintf(err, (size_t)errlen, "could not write %s", path); }
+    return ok;
 }
 
 bool cart_slot_set(int kind, const char *name, int slot, char *err, int errlen) {
@@ -985,7 +1055,7 @@ int cart_check(const char *arg) {
 }
 
 bool cart_flipped;      /* set by flip(): the cart drew at least one frame */
-bool cart_stopped;      /* Esc or window close */
+bool cart_stopped;      /* Esc, Ctrl+R or window close */
 
 int cart_run(void) {
     if (!cart.loaded) { shell_print("no cart loaded: try LOAD name", COL_RED); return 1; }
@@ -1019,6 +1089,9 @@ int cart_run(void) {
     dot_limit = DOT_LIMIT_DEFAULT;
     dots_used = 0;
     ds.count_dots = true;
+    int fx[NPFX];
+    cart_header_fx(fx);
+    postfx_cart(fx);            /* until the cart (and its "press any key") is over */
     in_cart = true;
     gb_poll_hook = cart_poll_stop;      /* Esc gets out of a loop that never flips */
     int code = vm_run(&vm);
@@ -1035,9 +1108,9 @@ int cart_run(void) {
     gb_diag_hook = NULL;
     view_x = vx;
     view_w = vw;
-    if (code != 0 && !cart_stopped) { report_diag(); return 1; }
+    if (code != 0 && !cart_stopped) { postfx_cart(NULL); report_diag(); return 1; }
     diag[0] = 0;
-    if (cart_stopped) return 2;
+    if (cart_stopped) { postfx_cart(NULL); return in.restart && !in.quit ? 3 : 2; }
     /* a cart that drew once and ended: keep its picture up until a key is pressed */
     if (!cart_flipped && !in.quit) {
         view_x = 0;
@@ -1052,5 +1125,6 @@ int cart_run(void) {
         view_x = vx;
         view_w = vw;
     }
+    postfx_cart(NULL);
     return 0;
 }

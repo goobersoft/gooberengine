@@ -1,0 +1,138 @@
+' gb_hotjake
+' 2026-12-10 mr.goober
+' ------------------------------------------------------------------------------
+'   .    1    .    2    .    3    .    4    .    5    .    6    .    7    .    8
+' ------------------------------------------------------------------------------
+
+superstrict
+
+' ---- events ----
+
+local _running :int   = true
+local _sine1   :fixed = 0.0
+local _sine2   :fixed = 0.0
+local _sine3   :fixed = 0.0
+local _s1      :fixed = 15.7
+local _s2      :fixed = 6.1
+local _s3      :fixed = 27.3
+
+local _sweat_a :byte  [20]
+local _sweat_x :fixed [20]
+local _sweat_y :fixed [20]
+local _sweat_dx:fixed [20]
+local _sweat_dy:fixed [20]
+
+function sweat()
+  for local i:int=0 to 19
+    if _sweat_a[i]=false
+      _sweat_a[i]=true
+      _sweat_x[i]=190-rnd(-2,2)
+      _sweat_y[i]=112-rnd(2,4)
+      _sweat_dx[i]=rnd(-1,1)
+      _sweat_dy[i]=-3
+      return
+    endif
+  next
+endfunction
+
+function otext(t:string,x:int,y:int,f:byte,b:byte)
+  for local i:int=-1 to 1 step 1
+    for local j:int=-1 to 2 step 1
+      text(t,x+i,y+j,b)
+    next
+  next
+  text(t,x,y,f)
+endfunction
+
+function init()
+  cls()
+  swap_tileset(1)
+  pal(rand(0,15))
+  map_draw()
+  swap_tileset(0)
+  pal()
+endfunction
+
+function update()
+  _sine1 = wrap(_sine1+_s1,0,1000)
+  _sine2 = wrap(_sine2+_s2,0,1000)
+  _sine3 = wrap(_sine3+_s3,0,1000)
+  if rand(1,100)>70
+    sweat()
+  endif
+
+  for local i:int = 0 to 19
+    if _sweat_a[i] then
+      _sweat_dy[i]:+0.25
+      _sweat_x[i]:+_sweat_dx[i]
+      _sweat_y[i]:+_sweat_dy[i]
+      if _sweat_y[i]>240 then
+        _sweat_a[i]=false
+      endif
+    endif
+  next
+endfunction
+
+local _text:string = "it's hot out here!!"
+local _tl  :int    = len(_text)
+
+function draw()
+  pal(-1)
+
+
+  shade(24)
+
+  blend(blend_sub)
+  spray(0,0,400,240,200)
+  blend(blend_add)
+  spray(0,0,400,240,200)
+
+
+
+  shade()
+  blend()
+
+
+  pal(8)
+  for local i:int = 40 to 199
+    shade((260-i)+
+      10*sin(_sine1+(i*17))+
+      20*sin(_sine2+(i*49))+
+      5*sin(_sine3+(i*131)))
+    rect_fill_fast(40,i,320,1)
+  next
+  'text(_sine1,0,0,255)
+  'text(_sine2,0,10,255)
+  'text(_sine3,0,20,255)
+  pal(5)
+  shade()
+  sprite(0,190,110,2,2)
+
+  clip(40,40,320,160)
+  pal(7)
+  for local i:int = 0 to 19
+    if _sweat_a[i] then
+      sprite(2,_sweat_x[i],_sweat_y[i],1,1)
+    endif
+  next
+  pal()
+  otext(_text,200-_tl*3,130,shade_3,shade_0)
+  clip()
+
+
+
+endfunction
+
+function main()
+  init()
+  while _running = true
+    pal()
+    update()
+    draw()
+    flip()
+  endwhile
+endfunction
+
+' ---- main ----
+
+main()

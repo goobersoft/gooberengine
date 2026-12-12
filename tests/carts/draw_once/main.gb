@@ -4,5 +4,5 @@ text("drawn once: " + str(rgb(3, 2, 1)) + " " + str(text_width("abc")), 10, 10, 
 sprite(0, 0, 0)
 map_plot(1, 1, 7) : print("map " + str(map_tile(1, 1)) + " " + str(map_tile(-1, 0)))
 tile_plot(7, 0, 0, SHADE_2) : print("tile " + str(tile_pixel(7, 0, 0)) + " " + str(tile_pixel(7, 1, 0)))
-print("pixel " + str(pixel(10, 10)))
+print("pixel " + str(shade_at(10, 10)) + " " + str(pal_at(10, 10)))
 tile_plot(7, 3, 4, SHADE_1) : print("map pixels " + str(map_pixel(10, 10)) + " " + str(map_pixel(13, 14)) + " " + str(map_pixel(11, 10)) + " " + str(map_pixel(-1, 0)) + " " + str(map_pixel(100000, 5)))

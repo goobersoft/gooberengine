@@ -8,6 +8,11 @@
  * right button picks up the tile under the mouse. E makes the brush the
  * eraser: an empty cell. Tile 0 is a tile like any other.
  *
+ * Each cell has a palette too, 0-15, counted up from the cart's pal() when the
+ * map is drawn (here: from the palette the editors show tiles in). The brush
+ * paints its palettes along with its tiles: , and . step them down and up, and
+ * picking up a cell takes its palette as well as its tile.
+ *
  * A map is 1-10 screens (40 x 24 cells) each way: Ctrl+arrows add or remove
  * a column or row of screens. Tiles are drawn from the tileset the tile
  * editor has open (T switches to the next one).
@@ -43,8 +48,9 @@ static struct {
     int vx, vy;                  /* view origin, in map pixels (TILE per cell) */
     int zoom;
     int tool;
-    uint16_t brush[MAXB][MAXB];
+    uint16_t brush[MAXB][MAXB];  /* cells: make_cell(tile, palette), or MAP_EMPTY */
     int bw, bh;
+    int bpal;                    /* the palette tiles taken from the sheet are painted in */
     bool stroking;
     int sbtn, x0, y0, lastx, lasty;
     TileMap *base;               /* the map when a rect drag started */
@@ -82,14 +88,32 @@ static void status(int color, const char *fmt, ...) {
  * and remember that selection so following it doesn't undo this brush */
 static void tell_tiles(void) {
     if (M.brush[0][0] == MAP_EMPTY) return;
-    tiles_select(M.brush[0][0], M.bw, M.bh);
+    tiles_select(cell_tile(M.brush[0][0]), M.bw, M.bh);
     tiles_selection(&M.tsel, &M.tw, &M.th);
 }
 
 static void set_brush_tile(int t) {
     M.bw = M.bh = 1;
-    M.brush[0][0] = (uint16_t)t;
+    M.brush[0][0] = make_cell(t, M.bpal);
     tell_tiles();
+}
+
+/* a cell picked up from the map: its tile, in its palette */
+static void set_brush_cell(uint16_t c) {
+    if (c != MAP_EMPTY) M.bpal = cell_pal(c);
+    set_brush_tile(cell_tile(c));
+}
+
+/* , and .: every cell of the brush one palette down / up (a brush copied from
+ * the map keeps its mix of palettes, each moved the same way) */
+static void step_brush_pal(int d) {
+    M.bpal = (M.bpal + d) & (NPALS - 1);
+    for (int j = 0; j < M.bh; j++)
+        for (int i = 0; i < M.bw; i++) {
+            uint16_t c = M.brush[j][i];
+            if (c != MAP_EMPTY) M.brush[j][i] = make_cell(cell_tile(c), cell_pal(c) + d);
+        }
+    status(COL_GREY, "brush palette %d (drawn in pal() + %d)", M.bpal, M.bpal);
 }
 
 /* a new selection in the tile editor becomes the brush: its tile, or its whole
@@ -104,7 +128,7 @@ static void follow_tiles(void) {
     M.bw = w < MAXB ? w : MAXB;
     M.bh = h < MAXB ? h : MAXB;
     for (int j = 0; j < M.bh; j++)
-        for (int i = 0; i < M.bw; i++) M.brush[j][i] = (uint16_t)(t + j * SHEET_COLS + i);
+        for (int i = 0; i < M.bw; i++) M.brush[j][i] = make_cell(t + j * SHEET_COLS + i, M.bpal);
 }
 
 static void init(void) {
@@ -358,6 +382,8 @@ static void key(const KeyEvent *ev) {
     bool ctrl = ev->mod & MOD_CTRL, shift = ev->mod & MOD_SHIFT;
     if (M.picker) {
         if (sc == SDL_SCANCODE_TAB || sc == SDL_SCANCODE_ESCAPE) M.picker = false;
+        if (sc == SDL_SCANCODE_COMMA) step_brush_pal(-1);
+        if (sc == SDL_SCANCODE_PERIOD) step_brush_pal(1);
         int step = shift ? 100 : TILE;
         if (sc == SDL_SCANCODE_LEFT) M.pk_ox -= step;
         if (sc == SDL_SCANCODE_RIGHT) M.pk_ox += step;
@@ -396,12 +422,14 @@ static void key(const KeyEvent *ev) {
         case SDL_SCANCODE_T: next_tileset(); return;
         case SDL_SCANCODE_E: set_brush_tile(MAP_EMPTY); status(COL_GREY, "brush: empty (erases)"); return;
         case SDL_SCANCODE_LEFTBRACKET:
-            set_brush_tile(M.brush[0][0] == MAP_EMPTY ? NTILES - 1 : (M.brush[0][0] + NTILES - 1) % NTILES); return;
+            set_brush_tile(M.brush[0][0] == MAP_EMPTY ? NTILES - 1 : (cell_tile(M.brush[0][0]) + NTILES - 1) % NTILES); return;
         case SDL_SCANCODE_RIGHTBRACKET:
-            set_brush_tile(M.brush[0][0] == MAP_EMPTY ? 0 : (M.brush[0][0] + 1) % NTILES); return;
+            set_brush_tile(M.brush[0][0] == MAP_EMPTY ? 0 : (cell_tile(M.brush[0][0]) + 1) % NTILES); return;
+        case SDL_SCANCODE_COMMA: step_brush_pal(-1); return;
+        case SDL_SCANCODE_PERIOD: step_brush_pal(1); return;
         case SDL_SCANCODE_I:
             if (in_view() && on_map(cell_x(in.mouse_x), cell_y(in.mouse_y)))
-                set_brush_tile(*cellp(cell_x(in.mouse_x), cell_y(in.mouse_y)));
+                set_brush_cell(*cellp(cell_x(in.mouse_x), cell_y(in.mouse_y)));
             return;
         case SDL_SCANCODE_DELETE: case SDL_SCANCODE_BACKSPACE: clear_sel(); return;
         case SDL_SCANCODE_EQUALS: case SDL_SCANCODE_KP_PLUS: zoom_at(1, UI_W / 2, VIEW_Y + VIEW_H / 2); return;
@@ -466,7 +494,7 @@ static bool picker_mouse(void) {
     if (M.bw > MAXB) M.bw = MAXB;
     if (M.bh > MAXB) M.bh = MAXB;
     for (int j = 0; j < M.bh; j++)
-        for (int i = 0; i < M.bw; i++) M.brush[j][i] = (uint16_t)((cy0 + j) * SHEET_COLS + cx0 + i);
+        for (int i = 0; i < M.bw; i++) M.brush[j][i] = make_cell((cy0 + j) * SHEET_COLS + cx0 + i, M.bpal);
     M.pk_drag = false;
     M.picker = false;
     M.sel = false;
@@ -515,7 +543,7 @@ static void mouse(void) {
     }
     if (!in_view()) return;
     if (in.mouse_hit[2]) {                       /* right button: pick up the tile */
-        if (on_map(x, y)) set_brush_tile(*cellp(x, y));
+        if (on_map(x, y)) set_brush_cell(*cellp(x, y));
         if (M.tool == T_SELECT) M.tool = T_PEN;
         return;
     }
@@ -554,10 +582,17 @@ static void find_rep_colors(void) {
     }
 }
 
-/* tiles are shades: shown in the palette the editors use (edit_pal) */
-static void draw_cell_tile(int t, int sx, int sy, int size) {
-    if (t == MAP_EMPTY || t >= NTILES || !cur_tiles) return;
+/* the palette a cell shows in: counted up from the one the editors use (edit_pal),
+ * as a cart's map is counted up from pal() */
+static int8_t shown_pal(uint16_t c) { return (int8_t)((edit_pal + cell_pal(c)) & (NPALS - 1)); }
+
+/* a cell's tile (its shades in the cell's palette) */
+static void draw_cell_tile(uint16_t c, int sx, int sy, int size) {
+    int t = cell_tile(c);
+    if (t < 0 || t >= NTILES || !cur_tiles) return;
     const TilePx *px = cur_tiles->t[t];
+    int8_t was = ds.pal;
+    ds.pal = shown_pal(c);
     switch (size) {
         case 10: draw_sprite(t, sx, sy, 1, 1, 0); break;
         case 20:
@@ -573,16 +608,17 @@ static void draw_cell_tile(int t, int sx, int sy, int size) {
         default:
             if (rep[t] >= 0) draw_shade_rect(sx, sy, size, size, rep[t]);
     }
+    ds.pal = was;
 }
 
 static void draw_brush_at(int cx, int cy) {
     int s = cs();
     for (int j = 0; j < M.bh; j++)
         for (int i = 0; i < M.bw; i++) {
-            int t = M.brush[j][i];
+            uint16_t c = M.brush[j][i];
             int sx = screen_x(cx + i), sy = screen_y(cy + j);
-            if (t == MAP_EMPTY) draw_checker(sx, sy, s, s);
-            else { draw_rect(sx, sy, s, s, COL_BLACK, true); draw_cell_tile(t, sx, sy, s); }
+            if (c == MAP_EMPTY) draw_checker(sx, sy, s, s);
+            else { draw_rect(sx, sy, s, s, COL_BLACK, true); draw_cell_tile(c, sx, sy, s); }
         }
     draw_rect(screen_x(cx) - 1, screen_y(cy) - 1, M.bw * s + 2, M.bh * s + 2, COL_WHITE, false);
 }
@@ -590,7 +626,7 @@ static void draw_brush_at(int cx, int cy) {
 static void draw_picker(void) {
     draw_rect(0, VIEW_Y, UI_W, VIEW_H, UI_RGB(0, 0, 1), true);
     char title[96];
-    snprintf(title, sizeof title, "pick tiles from %s: drag for a block", doc_active(RES_TILES)->name);
+    snprintf(title, sizeof title, "pick tiles from %s: drag for a block (palette %d: , .)", doc_active(RES_TILES)->name, M.bpal);
     draw_text(title, 2, VIEW_Y, UI_RGB(2, 3, 3));
     draw_clip(0, PK_Y, UI_W, PK_H);
     int ox = 2 - M.pk_ox, oy = PK_Y - M.pk_oy;
@@ -598,7 +634,7 @@ static void draw_picker(void) {
         int x = ox + (t % SHEET_COLS) * TILE, y = oy + (t / SHEET_COLS) * TILE;
         if (x >= UI_W || y >= PK_Y + PK_H || x + TILE <= 0 || y + TILE <= PK_Y) continue;
         if (((t % SHEET_COLS) + (t / SHEET_COLS)) & 1) draw_rect(x, y, TILE, TILE, UI_RGB(0, 0, 0), true);
-        draw_sprite(t, x, y, 1, 1, 0);
+        draw_cell_tile(make_cell(t, M.bpal), x, y, TILE);
     }
     int t1 = picker_tile();
     int c0, r0, c1 = t1 % SHEET_COLS, r1 = t1 / SHEET_COLS;
@@ -630,9 +666,9 @@ static void draw(void) {
         for (int i = 0; i < cols; i++) {
             int cx = cx0 + i, cy = cy0 + j;
             if (!on_map(cx, cy)) continue;
-            int t = *cellp(cx, cy);
+            uint16_t c = *cellp(cx, cy);
             int sx = screen_x(cx), sy = screen_y(cy);
-            if (t != MAP_EMPTY) draw_cell_tile(t, sx, sy, s);
+            if (c != MAP_EMPTY) draw_cell_tile(c, sx, sy, s);
             else draw_checker(sx, sy, s, s);
         }
 
@@ -667,7 +703,7 @@ static void draw(void) {
     char info[96];
     if (M.bw > 1 || M.bh > 1) snprintf(info, sizeof info, "%dx%d %s", M.bw, M.bh, tool_names[M.tool]);
     else if (M.brush[0][0] == MAP_EMPTY) snprintf(info, sizeof info, "erase %s", tool_names[M.tool]);
-    else snprintf(info, sizeof info, "%d %s", M.brush[0][0], tool_names[M.tool]);
+    else snprintf(info, sizeof info, "%d p%d %s", cell_tile(M.brush[0][0]), cell_pal(M.brush[0][0]), tool_names[M.tool]);
     int x = draw_text(info, 15, by, COL_WHITE);
     Doc *d = doc_active(RES_MAP);
     char right[96];
@@ -677,9 +713,9 @@ static void draw(void) {
         ui_bar_text(M.status, x + 8, by, rx - 6, M.status_color);
         if (ui_status_close(by)) M.status[0] = 0;
     } else if (hover && on_map(mx, my)) {
-        uint16_t t = *cellp(mx, my);
-        if (t == MAP_EMPTY) snprintf(info, sizeof info, "x%d y%d empty", mx, my);
-        else snprintf(info, sizeof info, "x%d y%d = %d", mx, my, t);
+        uint16_t c = *cellp(mx, my);
+        if (c == MAP_EMPTY) snprintf(info, sizeof info, "x%d y%d empty", mx, my);
+        else snprintf(info, sizeof info, "x%d y%d = %d p%d", mx, my, cell_tile(c), cell_pal(c));
         ui_bar_text(info, x + 8, by, rx - 6, UI_RGB(2, 3, 3));
     }
     draw_text(right, rx, by, UI_RGB(2, 3, 3));

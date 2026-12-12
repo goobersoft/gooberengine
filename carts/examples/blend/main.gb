@@ -1,17 +1,20 @@
-' blend - the six blend modes side by side.
-' A: pause.  B: change the circles' colors.  Up / Down: circle size.
+' blend - the seven blend modes side by side.
+' A: pause.  B: change the circles' palettes.  Up / Down: circle size.
 '
-' set_blend(mode) says how everything drawn after it combines with what is
-' already on screen. Each of the 64 colors has three channels, red, green
-' and blue, each 0 to 3 (rgb(r, g, b)), and the blend works on each channel
-' apart, on the colors the shades come out as:
+' A pixel holds a shade (0-255) and a palette. blend(mode) says how the
+' shade of everything drawn after it combines with the shade already there:
 '
-'   BLEND_NORMAL  the pen color replaces the screen     (the usual)
-'   BLEND_ADD     screen + pen, stopping at 3            (lights: brighter)
+'   BLEND_NORMAL  the pen shade replaces the screen's   (the usual)
+'   BLEND_ADD     screen + pen, stopping at 255          (lights: brighter)
 '   BLEND_SUB     screen - pen, stopping at 0            (shadows: darker)
-'   BLEND_MAX     the brighter of the two, per channel
-'   BLEND_MIN     the darker of the two, per channel     (tinted glass)
+'   BLEND_MAX     the brighter of the two  (BLEND_HIGH)
+'   BLEND_MIN     the darker of the two    (BLEND_LOW)
+'   BLEND_AVG     halfway between the two                (see-through)
 '   BLEND_XOR     the bits flipped: draw the same thing twice and it's gone
+'
+' The palette is never mixed: a pixel takes the palette it was drawn in.
+' With pal(-1) it keeps its own, so only its shade changes: press B until
+' the circles are "pal(-1)" and they shade the grey bands without coloring them.
 '
 ' Every panel has the same four grey bands behind it (black, dark grey,
 ' grey, white) so you can see what each mode does to dark and to light.
@@ -20,68 +23,78 @@
 '
 ' This cart's palettes (palettes/pal-0.g64):
 '   0  greys: the bands and the words
-'   1  the circles: red, green, blue      (shades 0, 1, 2)
-'   2  the same at a third of the strength
-'   3  orange, sky, pink
+'   1, 2, 3  the circles: red, green and blue ramps
 '   4  the labels: black, yellow, dark grey, navy
+'   5, 6, 7  the circles' second set: orange, sky and pink ramps
 strict
 
-const PW = 132, PH = 104            ' one panel
+const PW = 98, PH = 104             ' one panel, 4 to a row
 const TOP = 14                      ' below the title bar
 
 global paused:int
 global t:fixed
 global radius:int = 24
-global set:int                      ' which colors the circles are: palette 1 + set
-global names:string[6]
-names[0] = "BLEND_NORMAL" : names[1] = "BLEND_ADD" : names[2] = "BLEND_SUB"
-names[3] = "BLEND_MAX" : names[4] = "BLEND_MIN" : names[5] = "BLEND_XOR"
+global set:int                      ' the circles' palettes: 1-3, 5-7, or pal(-1)
+global names:string[7]
+global modes:int[7]
+names[0] = "BLEND_NORMAL" : names[1] = "BLEND_ADD" : names[2] = "BLEND_SUB" : names[3] = "BLEND_MAX"
+names[4] = "BLEND_MIN" : names[5] = "BLEND_AVG" : names[6] = "BLEND_XOR"
+modes[0] = BLEND_NORMAL : modes[1] = BLEND_ADD : modes[2] = BLEND_SUB : modes[3] = BLEND_MAX
+modes[4] = BLEND_MIN : modes[5] = BLEND_AVG : modes[6] = BLEND_XOR
 
-function panel(mode:int, px:int, py:int)
+function panel(m:int, px:int, py:int)
   clip(px, py, PW, PH)              ' keep this panel's circles inside it
 
   ' the background, drawn normally: four grey bands
-  set_blend(BLEND_NORMAL)
+  blend(BLEND_NORMAL)
   pal(0)
   for local i:int = 0 to 3
     rect_fill(px + i * PW / 4, py, PW / 4 + 1, PH, i * SHADE_1)
   next
 
   ' the three circles, in this panel's mode
-  set_blend(mode)
-  pal(1 + set)
+  blend(modes[m])
   local cx:int = px + PW / 2, cy:int = py + PH / 2 + 6
   for local k:int = 0 to 2
-    local a:fixed = t + k * 120
-    circle_fill(cx + cos(a) * 22, cy + sin(a) * 18, radius, k * SHADE_1)
+    if set = 2 then pal(-1) else pal(1 + set * 4 + k) endif
+    local a:fixed = t + k * 333
+    circle_fill(cx + cos(a) * 18, cy + sin(a) * 18, radius, 60 + k * 50)
   next
 
   ' the label, back to normal so it reads the same everywhere
-  set_blend(BLEND_NORMAL)
+  blend(BLEND_NORMAL)
   pal(4)
-  rect_fill(px, py, text_width(names[mode]) + 6, 11, SHADE_0)
-  text(names[mode], px + 3, py + 1, SHADE_1)
+  rect_fill(px, py, text_width(names[m]) + 6, 11, SHADE_0)
+  text(names[m], px + 3, py + 1, SHADE_1)
   rect(px, py, PW, PH, SHADE_2)
   clip()
 endfunction
 
-dot_limit(300000)                   ' six full panels plus the circles: about 210,000 dots
+dot_limit(300000)                   ' seven panels plus the circles: about 200,000 dots
 
 repeat
   if btn_hit(BTN_A) then paused = not paused endif
   if btn_hit(BTN_B) then set = (set + 1) mod 3 endif
   if btn(BTN_UP) then radius = min(40, radius + 1) endif
   if btn(BTN_DOWN) then radius = max(6, radius - 1) endif
-  if not paused then t :+ 1.5 endif
+  if not paused then t :+ 4.2 endif
 
   pal(4)
   cls(SHADE_3)
   pal(0)
-  text("set_blend(mode): how a color combines with the screen", 4, 2, SHADE_3)
+  text("blend(mode): how a shade combines with the screen", 4, 2, SHADE_3)
 
-  for local m:int = 0 to 5
-    panel(m, 2 + (m mod 3) * (PW + 1), TOP + int(m / 3) * (PH + 2))
+  for local m:int = 0 to 6
+    panel(m, 2 + (m mod 4) * (PW + 1), TOP + int(m / 4) * (PH + 2))
   next
+
+  ' the eighth slot: which palettes the circles are in
+  local lx:int = 2 + 3 * (PW + 1), ly:int = TOP + PH + 2
+  pal(0)
+  text("circles in", lx + 6, ly + 30, SHADE_2)
+  if set = 0 then text("pal 1, 2, 3", lx + 6, ly + 44, SHADE_3) endif
+  if set = 1 then text("pal 5, 6, 7", lx + 6, ly + 44, SHADE_3) endif
+  if set = 2 then text("pal(-1)", lx + 6, ly + 44, SHADE_3) : text("(keep the", lx + 6, ly + 58, SHADE_2) : text(" bands')", lx + 6, ly + 68, SHADE_2) endif
 
   pal(0)
   text("A pause  B colors  Up/Down size", 4, SCREEN_H - 11, SHADE_2)

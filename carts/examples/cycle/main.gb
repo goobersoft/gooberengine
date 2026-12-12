@@ -36,7 +36,7 @@ endfunction
 function paint_art()
   for local y:int = 20 to 179            ' the waterfall: wavy bands, numbered 0-3 down the fall
     for local x:int = 160 to 239
-      paint(WATER, x - 160, y - 20, (int((y + 2 * sin(x * 12)) / 5) mod 4) * SHADE_1)
+      paint(WATER, x - 160, y - 20, (int((y + 2 * sin(x * 33)) / 5) mod 4) * SHADE_1)
     next
   next
   for local y:int = 180 to 209           ' its pool: ripples spreading out from the middle
@@ -46,7 +46,7 @@ function paint_art()
   next
   for local y:int = 195 to 234           ' the lava: diagonal bands
     for local x:int = 305 to 394
-      paint(LAVA, x - 305, y - 195, (int((x + y * 2 + 4 * sin(y * 30)) / 8) mod 4) * SHADE_1)
+      paint(LAVA, x - 305, y - 195, (int((x + y * 2 + 4 * sin(y * 83)) / 8) mod 4) * SHADE_1)
     next
   next
 endfunction

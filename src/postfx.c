@@ -1,7 +1,7 @@
 /* Post-processing: what happens to a finished frame on its way to the window.
  * Nothing here changes fb, so carts, tests and --shot see the real picture
  * (each pixel's nearest color); the window and F12 screenshots show the
- * effects (settings.fx_*) and the dithering.
+ * effects (settings.fx_*, or a running cart's own) and the dithering.
  *
  * The frame goes through two stages:
  *   1. color, at the console's own size: each of the 64 palette colors is
@@ -25,6 +25,64 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+
+/* ---------------------------------------------------------------- what is on */
+
+/* The effects come from settings.fx_*, the player's; a running cart can set
+ * its own in header.txt (cart.c reads them, postfx_cart hands them here).
+ * fx is what this frame uses: the player's, with the cart's on top, worked out
+ * again at each entry point, so nothing here reads settings.fx_* directly. */
+const struct PostfxKey postfx_keys[NPFX] = {
+    {"fx_crt", 0, 100, false}, {"fx_tint", 0, 359, true}, {"fx_saturation", 0, 100, false},
+    {"fx_scanlines", 0, 100, false}, {"fx_burn", 0, FX_BURN_MAX, false}, {"fx_bleed", 0, 100, false},
+};
+
+int postfx_key(const char *key) {
+    for (int i = 0; i < NPFX; i++) if (!strcasecmp(key, postfx_keys[i].key)) return i;
+    return -1;
+}
+
+int postfx_clamp(int which, int n) {
+    const struct PostfxKey *k = &postfx_keys[which];
+    if (k->wrap) return ((n % (k->hi + 1)) + k->hi + 1) % (k->hi + 1);
+    return n < k->lo ? k->lo : n > k->hi ? k->hi : n;
+}
+
+static int cart_fx[NPFX];
+static bool cart_fx_on;
+
+static struct { int crt, tint, sat, scan, burn, bleed; } fx;
+
+static void fx_update(void) {
+    int v[NPFX] = {settings.fx_crt, settings.fx_tint, settings.fx_saturation,
+                   settings.fx_scanlines, settings.fx_burn, settings.fx_bleed};
+    if (cart_fx_on && settings.cart_fx)
+        for (int i = 0; i < NPFX; i++) if (cart_fx[i] >= 0) v[i] = cart_fx[i];
+    fx.crt = v[PFX_CRT];
+    fx.tint = v[PFX_TINT];
+    fx.sat = v[PFX_SAT];
+    fx.scan = v[PFX_SCAN];
+    fx.burn = v[PFX_BURN];
+    fx.bleed = v[PFX_BLEED];
+}
+
+/* headless (the tests): what a run's look comes to, when a cart sets one */
+static void fx_log(const char *when) {
+    if (!opt.headless) return;
+    fx_update();
+    printf("[fx] %s: crt %d tint %d saturation %d scanlines %d burn %d bleed %d\n",
+           when, fx.crt, fx.tint, fx.sat, fx.scan, fx.burn, fx.bleed);
+}
+
+void postfx_cart(const int *v) {
+    bool any = false, was = cart_fx_on;
+    for (int i = 0; i < NPFX; i++) any |= (cart_fx[i] = v ? v[i] : -1) >= 0;
+    if (any || was) postfx_reset();            /* the burn-in of one look must not trail into the other */
+    cart_fx_on = any;
+    if (any) fx_log(settings.cart_fx ? "the cart's" : "the cart's, but cart_fx = no");
+    else if (was) fx_log("the player's again");
+}
 
 /* ---------------------------------------------------------------- color */
 
@@ -34,9 +92,9 @@ static int lut_tint = -1, lut_sat = -1;
 static int clamp255(double v) { return v < 0 ? 0 : v > 255 ? 255 : (int)(v + 0.5); }
 
 static void build_lut(void) {
-    if (lut_tint == settings.fx_tint && lut_sat == settings.fx_saturation) return;
-    lut_tint = settings.fx_tint;
-    lut_sat = settings.fx_saturation;
+    if (lut_tint == fx.tint && lut_sat == fx.sat) return;
+    lut_tint = fx.tint;
+    lut_sat = fx.sat;
     /* a hue rotation that keeps brightness (the matrix of SVG's feColorMatrix hueRotate) */
     double a = lut_tint * M_PI / 180.0, c = cos(a), s = sin(a);
     double m[3][3] = {
@@ -75,7 +133,7 @@ static inline uint32_t burn_in(uint32_t now, uint32_t was, uint32_t keep) {
 
 static void color_stage(void) {
     build_lut();
-    int burn = settings.fx_burn;
+    int burn = fx.burn;
     bool fade = burn > 0 && burn_valid;
     uint32_t keep = (uint32_t)(burn * 256 / 100);
     for (int y = 0; y < SCREEN_H; y++)
@@ -115,7 +173,7 @@ static bool frame_mixed(void) {
  * picture shown there. The middle of each edge stays put and the corners pull
  * in, so the picture bulges like the glass of a tube. */
 static void bend(double u, double v, double *su, double *sv) {
-    double k = settings.fx_crt / 100.0 * 0.22;
+    double k = fx.crt / 100.0 * 0.22;
     *su = u * (1 + k * v * v);
     *sv = v * (1 + k * u * u);
 }
@@ -125,7 +183,7 @@ static uint8_t *shade;          /* per screen pixel: 255 lit .. 0 black (the sca
 static int map_s, map_crt = -1, map_scan = -1;
 
 static bool build_map(int s) {
-    if (s == map_s && settings.fx_crt == map_crt && settings.fx_scanlines == map_scan) return true;
+    if (s == map_s && fx.crt == map_crt && fx.scan == map_scan) return true;
     int w = SCREEN_W * s, h = SCREEN_H * s;
     int32_t *m = realloc(map, sizeof *m * (size_t)w * h);
     if (!m) return false;
@@ -134,8 +192,8 @@ static bool build_map(int s) {
     if (!sh) return false;
     shade = sh;
     map_s = s;
-    map_crt = settings.fx_crt;
-    map_scan = settings.fx_scanlines;
+    map_crt = fx.crt;
+    map_scan = fx.scan;
     /* scanlines darken the last screen row of each console row; at 1x there is no such row */
     uint8_t gap = (uint8_t)(255 - (s >= 2 ? map_scan * 255 / 100 : 0));
     double edge = (s - 1) / (double)s;
@@ -163,9 +221,9 @@ static int bleed_s = -1, bleed_v = -1;
 static uint32_t bleed_keep;
 
 static uint32_t bleed_weight(int s) {
-    if (s != bleed_s || settings.fx_bleed != bleed_v) {
+    if (s != bleed_s || fx.bleed != bleed_v) {
         bleed_s = s;
-        bleed_v = settings.fx_bleed;
+        bleed_v = fx.bleed;
         double a = bleed_v / 100.0 * 0.8;
         bleed_keep = a <= 0 ? 0 : (uint32_t)(pow(a, 1.0 / s) * 256 + 0.5);
         if (bleed_keep > 255) bleed_keep = 255;
@@ -184,10 +242,11 @@ static inline uint32_t bleed_in(uint32_t c, uint32_t was, uint32_t keep) {
 }
 
 int postfx_scale(int k) {
+    fx_update();
     bool mixed = frame_mixed();
-    bool shape = settings.fx_crt > 0 || ((settings.fx_scanlines > 0 || mixed) && k >= 2);
-    bool color = settings.fx_tint != 0 || settings.fx_saturation != 100 || settings.fx_burn > 0 || settings.fx_bleed > 0;
-    if (settings.fx_tint == 0 && settings.fx_saturation == 100 && settings.fx_burn == 0) burn_valid = false;
+    bool shape = fx.crt > 0 || ((fx.scan > 0 || mixed) && k >= 2);
+    bool color = fx.tint != 0 || fx.sat != 100 || fx.burn > 0 || fx.bleed > 0;
+    if (fx.tint == 0 && fx.sat == 100 && fx.burn == 0) burn_valid = false;
     if (!shape) return color || mixed ? 1 : 0;
     if (k <= 4) return k < 1 ? 1 : k;
     /* big windows: a divisor of k keeps the renderer's last step a whole number
@@ -197,6 +256,7 @@ int postfx_scale(int k) {
 }
 
 void postfx_render(uint32_t *out, int pitch, int s) {
+    fx_update();
     color_stage();
     postfx_redraw(out, pitch, s);
 }
@@ -205,8 +265,9 @@ void postfx_render(uint32_t *out, int pitch, int s) {
  * the frame on screen, drawn once more (for a screenshot) without moving the
  * burn on a frame */
 void postfx_redraw(uint32_t *out, int pitch, int s) {
+    fx_update();
     uint32_t keep = bleed_weight(s);
-    if (s == 1 && !settings.fx_crt) {           /* color only: no map needed */
+    if (s == 1 && !fx.crt) {           /* color only: no map needed */
         for (int y = 0; y < SCREEN_H; y++) {
             uint32_t *row = (uint32_t *)((uint8_t *)out + (size_t)y * pitch), was = 0;
             for (int x = 0; x < SCREEN_W; x++) {
@@ -235,7 +296,8 @@ void postfx_redraw(uint32_t *out, int pitch, int s) {
 }
 
 void postfx_map_mouse(int *x, int *y) {
-    if (!settings.fx_crt) return;
+    fx_update();
+    if (!fx.crt) return;
     double su, sv;
     bend((*x + 0.5) / SCREEN_W * 2 - 1, (*y + 0.5) / SCREEN_H * 2 - 1, &su, &sv);
     double sx = floor((su + 1) / 2 * SCREEN_W), sy = floor((sv + 1) / 2 * SCREEN_H);

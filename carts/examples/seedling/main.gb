@@ -68,7 +68,7 @@ function new_round()
     b.x = rand(10, WORLD_W - 10) * TILE_SIZE
     b.y = rand(10, WORLD_H - 10) * TILE_SIZE
     if not blocked(b.x, b.y)
-      local a:fixed = rnd(0, 360)
+      local a:fixed = rnd(0, 1000)
       b.dx = cos(a) * 0.8 : b.dy = sin(a) * 0.8
       add_last(beetles, b)
     endif

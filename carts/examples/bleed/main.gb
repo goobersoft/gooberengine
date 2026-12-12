@@ -22,7 +22,7 @@
 '                 the window dithers them, and bleed blends the dither too
 '
 ' The balloon's stripes are one pixel wide as well: red and white columns
-' that bleed into pink. Screenshots (F12) and pixel() never see the bleed:
+' that bleed into pink. Screenshots (F12) and shade_at() never see the bleed:
 ' it happens only on the way to the window.
 '
 ' The default palettes are used (no palettes file):
@@ -72,14 +72,14 @@ function wisp()
   circle_fill(x, y, 5, SHADE_3)
   ' a short tail of sparks behind it
   for local k:int = 1 to 5
-    local a:fixed = w - k * 6
+    local a:fixed = w - k * 17
     circle_fill(SCREEN_W / 2 + cos(a) * 165, 112 + sin(a * 2) * 48, 5 - k, SHADE_2)
   next
 endfunction
 
 ' a balloon of one-pixel red and white stripes, drifting right
 function balloon()
-  local bx:int = int(w * 0.7) mod (SCREEN_W + 60) - 30
+  local bx:int = int(w * 0.25) mod (SCREEN_W + 60) - 30
   local by:int = 64 + int(sin(w * 3) * 6)
   pal(1)
   for local dx:int = -12 to 12
@@ -163,7 +163,7 @@ repeat
   if btn(BTN_DOWN) then speed = max(0.2, speed - 0.1) endif
   if not paused
     t :+ speed
-    w :+ 0.8
+    w :+ 2.2
   endif
 
   sky()

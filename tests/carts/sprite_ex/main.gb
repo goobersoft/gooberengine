@@ -6,14 +6,13 @@ for t = 5 to 6
         next
     next
 next
-' palette 0 is greys: shades 1, 2 and 3 are colors 21, 42 and 63
 tile_plot(5, 0, 0, SHADE_3) : tile_plot(5, 9, 9, SHADE_1) : tile_plot(6, 0, 0, SHADE_2)
 cls(SHADE_0)
 sprite_ex(5, 0, 0, 1, 1, 20, 20)
 sprite_ex(5, 100, 0, 1, 1, 20, 20, FLIP_X)
 sprite_ex(5, 300, 0, 2, 1, 10, 5)
-r = pixel(0, 0) = 63 and pixel(1, 1) = 63 and pixel(2, 2) = 0
-b = pixel(18, 18) = 21 and pixel(19, 19) = 21 and pixel(17, 17) = 0
-f = pixel(118, 0) = 63 and pixel(119, 1) = 63 and pixel(100, 0) = 0
-s = pixel(305, 0) = 42 and pixel(300, 0) = 63 and pixel(306, 0) = 0
+r = shade_at(0, 0) = SHADE_3 and shade_at(1, 1) = SHADE_3 and shade_at(2, 2) = 0
+b = shade_at(18, 18) = SHADE_1 and shade_at(19, 19) = SHADE_1 and shade_at(17, 17) = 0
+f = shade_at(118, 0) = SHADE_3 and shade_at(119, 1) = SHADE_3 and shade_at(100, 0) = 0
+s = shade_at(305, 0) = SHADE_2 and shade_at(300, 0) = SHADE_3 and shade_at(306, 0) = 0
 print("sprite_ex " + str(r) + str(b) + str(f) + str(s))

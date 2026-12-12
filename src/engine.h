@@ -8,7 +8,7 @@
  *            the shades between mix the two colors either side, dithered when shown
  *   tiles    a tileset is a 400 x 240 sheet: 960 tiles of 10 x 10 pixels, 40 per row,
  *            each pixel a shade or transparent (tilesets are monochrome)
- *   maps     1-10 screens (40 x 24 cells) each way, one tile number per cell
+ *   maps     1-10 screens (40 x 24 cells) each way, a tile number and a palette per cell
  *   slots    10 slots each for tilesets, maps, sound banks and songs (load_*, swap_*)
  *   dots     at most dot_limit() pixels drawn per frame (default 100,000)
  *   text     6 x 10 font cells (66 x 24 characters on screen), 5-wide letters
@@ -60,6 +60,18 @@ const char *ge_version(void);      /* version.c: the compile date, YYYY-MM-DD */
 #define PAL_STEP (SHADE_MAX / (PAL_COLORS - 1))   /* 85: the shades that are a palette's own colors */
 #define DITHER 4              /* shades are dithered in a 4 x 4 pattern of the window's own pixels: 17 steps between two colors */
 #define FPS 60
+
+/* a map cell holds its tile in the low 10 bits and its palette 0-15 above them.
+ * The palette is counted from pal(): the cell is drawn in (pal() + its palette) mod 16,
+ * so palette 0 (what older maps load as) draws as it always did */
+#define CELL_PAL_SHIFT 10
+#define CELL_TILE_MASK ((1 << CELL_PAL_SHIFT) - 1)
+_Static_assert(NTILES <= CELL_TILE_MASK + 1, "a tile number must fit below a map cell's palette");
+static inline int cell_tile(uint16_t c) { return c == MAP_EMPTY ? -1 : c & CELL_TILE_MASK; }
+static inline int cell_pal(uint16_t c) { return c == MAP_EMPTY ? 0 : c >> CELL_PAL_SHIFT & (NPALS - 1); }
+static inline uint16_t make_cell(int tile, int pal) {
+    return tile < 0 || tile == MAP_EMPTY ? MAP_EMPTY : (uint16_t)((tile & CELL_TILE_MASK) | (pal & (NPALS - 1)) << CELL_PAL_SHIFT);
+}
 
 /* the pad: a d-pad, three buttons A B C, and Start */
 enum { BTN_LEFT, BTN_RIGHT, BTN_UP, BTN_DOWN, BTN_A, BTN_B, BTN_C, BTN_START, NBUTTONS };
@@ -132,7 +144,7 @@ enum { RES_TILES, RES_MAP, RES_SFX, RES_MUSIC, RES_FONT, RES_PAL, NRES };
 typedef uint16_t TilePx;                                      /* a shade 0-255, or CLEAR */
 typedef struct { TilePx t[NTILES][TILE * TILE]; } Tileset;
 typedef struct { uint8_t c[NPALS][PAL_COLORS]; } Palette;     /* each a color 0-63, darkest first by habit */
-typedef struct { int w, h; uint16_t *cells; } TileMap;        /* w, h in cells; MAP_EMPTY = no tile */
+typedef struct { int w, h; uint16_t *cells; } TileMap;        /* w, h in cells; each make_cell(tile, pal), or MAP_EMPTY */
 typedef struct {
     uint8_t waves[NWAVES][WAVE_LEN];      /* samples 0-15 (7.5 is silence) */
     Sfx sfx[NSFX];
@@ -204,11 +216,20 @@ typedef uint16_t Ink;
 #define INK_HI(k) ((k) >> 6 & 63)
 #define INK_LV(k) ((k) >> 12)
 #define INK_NEAR(k) ((uint8_t)(INK_LV(k) * 2 >= DITHER * DITHER ? INK_HI(k) : INK_LO(k)))   /* the one color nearest it */
-extern uint8_t fb[SCREEN_H][SCREEN_W];    /* each pixel's nearest color: what pixel() and --shot see */
-extern Ink fb_ink[SCREEN_H][SCREEN_W];    /* each pixel's ink: what the window shows */
+/* A pixel holds what a cart drew it with: a shade 0-255 and a palette 0-15
+ * (blending works on the shade; the palette is replaced, never mixed). The
+ * editors' chrome is in the 64 colors directly: PX_RAW, the low byte a color. */
+typedef uint16_t Px;
+#define PX(s, p) ((Px)((s) | (p) << 8))
+#define PX_RAW 0x1000
+#define PX_SHADE(v) ((v) & 255)
+#define PX_PAL(v) ((v) >> 8 & 15)
+extern Px fb_px[SCREEN_H][SCREEN_W];      /* each pixel's shade and palette: what shade_at() / pal_at() read */
+extern uint8_t fb[SCREEN_H][SCREEN_W];    /* each pixel's nearest color: what --shot sees */
+extern Ink fb_ink[SCREEN_H][SCREEN_W];    /* each pixel's ink, from its shade and palette: what the window shows */
 extern const uint32_t palette[NCOLORS];   /* 0xRRGGBB: a pixel of fb is one of these 64 colors */
 int color_shade(int c);              /* how bright color c is, as a shade 0-255 (old colored tiles become these) */
-Ink shade_ink(int s);                /* the ink shade s comes out as in palette ds.pal */
+Ink shade_ink(int s, int p);         /* the ink shade s comes out as in palette p */
 const uint8_t *pal_colors(int p);    /* palette p's 4 colors, from cur_pal (or the default palettes) */
 extern int edit_pal;                 /* the palette the editors show tiles in (the palette editor's choice) */
 
@@ -217,16 +238,17 @@ typedef struct {
     int clip_x0, clip_y0, clip_x1, clip_y1;   /* clip_x1/y1 exclusive */
     uint8_t pen;                 /* a shade, or for the editors' own drawing a color 0-63 */
     bool shades;                 /* colors are shades in palette `pal` (a cart); false: colors 0-63 (the editors) */
-    uint8_t pal;                 /* pal(): the palette shades and tiles are drawn in, 0-15 */
+    int8_t pal;                  /* pal(): the palette shades and tiles are drawn in, 0-15; -1 keeps each pixel's own */
     bool count_dots;             /* a cart is drawing: pixels count against the dot limit */
     const Font *font;            /* what draw_char uses; NULL = sys_font */
     int16_t depth;               /* set_depth(): lower is nearer; a pixel is drawn if depth <= zbuf there */
-    uint8_t blend;               /* set_blend(): BLEND_NORMAL ... */
+    uint8_t blend;               /* blend(): BLEND_NORMAL ... */
 } DrawState;
 
-/* blend modes: how a drawn color combines with the one already on screen,
- * per 2-bit RGB channel (ADD / SUB saturate at 3 / 0) */
-enum { BLEND_NORMAL, BLEND_ADD, BLEND_SUB, BLEND_MAX, BLEND_MIN, BLEND_XOR, NBLENDS };
+/* blend modes: how a drawn shade combines with the shade already on screen
+ * (ADD / SUB stop at 255 / 0). The pixel takes the palette drawn in, unless
+ * that is -1 (pal(-1)), when it keeps its own. */
+enum { BLEND_NORMAL, BLEND_ADD, BLEND_SUB, BLEND_MAX, BLEND_MIN, BLEND_XOR, BLEND_AVG, NBLENDS };
 #define DEPTH_FAR INT16_MAX
 extern int16_t zbuf[SCREEN_H][SCREEN_W];   /* the depth buffer: cls() puts it back to DEPTH_FAR */
 extern DrawState ds;
@@ -239,7 +261,8 @@ extern int view_x, view_w;
 void draw_reset(void);
 void draw_cls(int c);
 void draw_plot(int x, int y, int c);
-int draw_pixel(int x, int y);
+int draw_shade_at(int x, int y);     /* the shade on screen there (0 off it) */
+int draw_pal_at(int x, int y);       /* the palette on screen there (0 off it) */
 void draw_line(int x0, int y0, int x1, int y1, int c);
 void draw_rect(int x, int y, int w, int h, int c, bool fill);
 void draw_rect_fill_fast(int x, int y, int w, int h, int c);
@@ -313,6 +336,7 @@ typedef struct {
     char text[64];                /* typed text since the last frame (shell) */
     bool quit;                    /* window closed */
     bool escape;                  /* Esc pressed this frame */
+    bool restart;                 /* Ctrl+R pressed this frame, while a cart runs (not in a player) */
 } Input;
 extern Input in;
 extern long frame_count;
@@ -326,6 +350,12 @@ int platform_frame_load(void);    /* % of this frame's time used so far */
 void input_consume(void);         /* forget this frame's key presses (after a cart returns) */
 bool save_screenshot(const char *path);
 bool save_window_shot(const char *path);   /* what the window shows: effects, dither, scale */
+/* gif.c: F9 records what the window shows, 30 frames a second, up to 30 seconds */
+bool gif_start(const char *path);
+bool gif_frame(const void *pixels, int pitch, int w, int h);   /* the frame present() rendered: false once it's 30 s long */
+bool gif_stop(void);                       /* false: nothing was written */
+bool gif_recording(void);
+const char *gif_path(void);
 void platform_title(const char *title);
 void platform_set_fullscreen(bool on);
 bool platform_fullscreen(void);
@@ -346,6 +376,8 @@ const char *carts_subdir(void);           /* where CD is, below the carts folder
 int cart_check(const char *nameOrPath);   /* compile only; prints errors; returns exit code */
 bool cart_valid_name(const char *s);      /* letters, digits, - and _ */
 bool cart_header_set(const char *key, const char *value, char *err, int errlen);   /* "title", "author" or "version": header.txt's line, written now */
+void cart_header_fx(int *fx);             /* header.txt's fx_ lines: NPFX values, -1 for one it doesn't set */
+bool cart_header_set_fx(const int *fx, char *err, int errlen);   /* write all NPFX of them into header.txt now (NULL: take them all out) */
 /* the slots a cart fills by itself when it runs (kind: RES_*) */
 const char *cart_slot_name(int kind, int slot);       /* NULL: nothing goes there */
 int cart_slot_of(int kind, const char *name);         /* -1: not in a slot */
@@ -355,7 +387,8 @@ bool cart_slot_set(int kind, const char *name, int slot, char *err, int errlen);
 void cart_slot_rename(int kind, const char *from, const char *to);   /* a file was renamed: its slot follows */
 void cart_slot_forget(int kind, const char *name);    /* a file was deleted */
 
-/* runs the loaded cart; returns 0 if it ended normally, 1 on error, 2 if stopped with Esc.
+/* runs the loaded cart; returns 0 if it ended normally, 1 on error, 2 if stopped with Esc,
+ * 3 if stopped with Ctrl+R (the caller runs it again).
  * Error text is appended to the shell through shell_print. */
 int cart_run(void);
 extern bool in_cart;
@@ -489,12 +522,13 @@ void shell_import_png(const char *file, const char *name);   /* IMPORT file.png 
 void shell_frame(void);
 void ui_run_from_editor(void);   /* save, run, then come back to the editor (on the error line) */
 extern bool shell_quit;
-bool ui_global_key(const KeyEvent *ev);   /* F1 help, F9 tree, F10 settings: true if used */
+bool ui_global_key(const KeyEvent *ev);   /* F1 help, F8 tree, F10 settings: true if used */
 void ui_tree_button(void);                /* the file tree's toggle, at the view's top left */
 int ui_draw_tabs(void);                   /* the editors' top bar; returns the x after the tabs */
-#define UI_NICONS 13                      /* the top bar's icons, from media/mono-1.png: shell code tiles map sound music font palette, save, save all, run, then: */
+#define UI_NICONS 22                      /* the top bar's icons, from media/mono-1.png: shell code tiles map sound music font palette, save, save all, run, then: */
 #define UI_ICON_MORE 11                   /* cut-off bar text's mark (ui_bar_text) */
 #define UI_ICON_TREE 12                   /* the file tree's button (ui_tree_button) */
+#define UI_ICON_TILE_TOOLS 13             /* the tile editor's 6 tools then 3 actions; '.' there is the button, no '+' */
 extern const char *const ui_icons[UI_NICONS][10];   /* code_fonts.c; '.' clear '+' button '#' picture 'o' shadow */
 #define STATUS_CLOSE_W (FONT_W + 4)       /* the status message's close button, at the bar's right end */
 bool ui_status_close(int y);              /* draws it on the bar at y; true if clicked */
@@ -618,6 +652,7 @@ typedef struct {
     int fx_scanlines;                       /* 0-100: 100 makes every scanline gap black (not at 1x) */
     int fx_burn;                            /* 0-FX_BURN_MAX: how slowly lit pixels fade out */
     int fx_bleed;                           /* 0-100: how far each color smears to the right */
+    bool cart_fx;                           /* a running cart's header.txt fx_ lines take over these (postfx_cart) */
     char bbs_handle[17];                    /* the name the BBS shows on your posts and uploads */
     char bbs_key[65];                       /* the handle's password, as a key (bbs.h): "" if it has none */
     char last_cart[4096];                   /* the cart open at the last quit: its folder, "untitled", or "" */
@@ -654,6 +689,15 @@ void postfx_render(uint32_t *out, int pitch, int s);   /* the frame at s x the s
 void postfx_redraw(uint32_t *out, int pitch, int s);   /* the last frame again, without a new burn step */
 void postfx_map_mouse(int *x, int *y);    /* the console pixel under a pointer on the bent screen */
 void postfx_reset(void);                  /* forget the burn-in (a new picture) */
+/* the effects by number, as settings.txt and header.txt name them ("fx_crt" ...), with their ranges */
+enum { PFX_CRT, PFX_TINT, PFX_SAT, PFX_SCAN, PFX_BURN, PFX_BLEED, NPFX };
+extern const struct PostfxKey { const char *key; int lo, hi; bool wrap; } postfx_keys[NPFX];
+int postfx_key(const char *key);          /* its PFX_ number, or -1 */
+int postfx_clamp(int which, int n);       /* n into that effect's range (tint wraps around) */
+/* a running cart's own look (header.txt's fx_ lines): for each effect a value, or -1 for the
+ * player's. It's used over settings.fx_* until postfx_cart(NULL), unless settings.cart_fx is off;
+ * settings themselves never change, so nothing of it reaches settings.txt */
+void postfx_cart(const int *fx);
 int platform_pixel_scale(void);           /* screen pixels per console pixel right now */
 
 #endif

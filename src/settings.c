@@ -24,6 +24,7 @@
  *   fx_scanlines = 0-100   100 makes the gaps between lines black (not at 1x)
  *   fx_burn = 0-80         screen burn: lit pixels fade out instead of snapping off
  *   fx_bleed = 0-100       colors smear to the right, like a composite signal
+ *   cart_fx = yes | no     a cart's header.txt may set its own fx_ values while it runs
  *   bbs_handle = name      who you are on a BBS
  *   bbs_key = 64 hex digits     made from the handle's password: what the BBS checks (never the password)
  *   last_cart = folder | untitled   the cart open at the last quit: it opens at launch
@@ -45,7 +46,7 @@ const char *const indent_names[NINDENTS] = {"smart", "auto", "none"};
 const char *const tile_right_names[NRIGHTS] = {"eyedrop", "color_b"};
 const char *const code_font_names[NCODEFONTS] = {"tiny", "small", "normal", "large", "huge"};
 const char *const ui_font_names[NUIFONTS] = {"normal", "bold"};
-Settings settings = {VOLUME_MAX, VOLUME_MAX, VOLUME_MAX, false, 3, INDENT_SMART, .code_font = CODE_FONT_NORMAL, .fx_saturation = 100};
+Settings settings = {VOLUME_MAX, VOLUME_MAX, VOLUME_MAX, false, 3, INDENT_SMART, .code_font = CODE_FONT_NORMAL, .fx_saturation = 100, .cart_fx = true};
 
 const Font *code_font(void) {
     static const Font *const fonts[NCODEFONTS] = {&code_font_tiny, &code_font_small, &sys_font, &code_font_large, &code_font_huge};
@@ -55,7 +56,7 @@ const Font *code_font(void) {
 const Font *ui_font(void) { return settings.ui_font == UI_FONT_BOLD ? &code_font_large : &sys_font; }
 
 static const char *const keys[] = {"theme", "volume", "music_volume", "sfx_volume", "fullscreen", "scale", "indent", "tile_right", "code_font", "ui_font",
-                                   "fx_crt", "fx_tint", "fx_saturation", "fx_scanlines", "fx_burn", "fx_bleed",
+                                   "fx_crt", "fx_tint", "fx_saturation", "fx_scanlines", "fx_burn", "fx_bleed", "cart_fx",
                                    "bbs_handle", "bbs_key", "last_cart",
                                    "bbs_address"};   /* no longer kept: listed so a save drops it */
 #define NKEYS (int)(sizeof keys / sizeof keys[0])
@@ -136,6 +137,7 @@ void settings_load(void) {
         else if (!strcasecmp(k, "fx_scanlines")) settings.fx_scanlines = clampi(n, 0, 100);
         else if (!strcasecmp(k, "fx_burn")) settings.fx_burn = clampi(n, 0, FX_BURN_MAX);
         else if (!strcasecmp(k, "fx_bleed")) settings.fx_bleed = clampi(n, 0, 100);
+        else if (!strcasecmp(k, "cart_fx")) settings.cart_fx = !strcasecmp(v, "yes") || !strcasecmp(v, "on") || n == 1;
         else if (!strcasecmp(k, "bbs_handle")) snprintf(settings.bbs_handle, sizeof settings.bbs_handle, "%s", v);
         else if (!strcasecmp(k, "bbs_key") && strlen(v) == 64 && strspn(v, "0123456789abcdefABCDEF") == 64)
             snprintf(settings.bbs_key, sizeof settings.bbs_key, "%s", v);
@@ -174,6 +176,7 @@ bool settings_save(char *err, int errlen) {
             tile_right_names[settings.tile_right], code_font_names[settings.code_font], ui_font_names[settings.ui_font]);
     fprintf(out, "fx_crt = %d\nfx_tint = %d\nfx_saturation = %d\nfx_scanlines = %d\nfx_burn = %d\nfx_bleed = %d\n",
             settings.fx_crt, settings.fx_tint, settings.fx_saturation, settings.fx_scanlines, settings.fx_burn, settings.fx_bleed);
+    fprintf(out, "cart_fx = %s\n", settings.cart_fx ? "yes" : "no");
     if (settings.bbs_handle[0]) fprintf(out, "bbs_handle = %s\n", settings.bbs_handle);
     if (settings.bbs_key[0]) fprintf(out, "bbs_key = %s\n", settings.bbs_key);
     if (settings.last_cart[0]) fprintf(out, "last_cart = %s\n", settings.last_cart);

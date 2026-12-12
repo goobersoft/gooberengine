@@ -1,0 +1,3 @@
+title = Voxel Raycaster
+author = GooberEngine examples
+version = 1

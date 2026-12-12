@@ -1,0 +1,470 @@
+' voxel - a little 3D raycaster in a 16 x 16 x 16 world of blocks.
+' Mouse: look around.  Arrows: up / down walk, left / right turn.
+' Left click walks forward, right click walks back.  A: jump (one block).
+' B: show the rays.  C: hide the stats.
+'
+' How it works, each frame:
+'   1. RAYS. Like Wolfenstein, but in 3D: a ray goes out through every 8th
+'      pixel across and down the screen and steps cell by cell through the
+'      grid (a "DDA": always to whichever cell wall it reaches first) until it
+'      enters a solid block. The face it went in through is visible, so it
+'      goes on this frame's list (once: `seen` remembers the frame it was added).
+'      Far-off faces can slip between rays, so a far hit lists its neighbours too.
+'   2. FACES. Each listed face is drawn with tex_quad_3d: its 4 corners turned
+'      into the camera's view, projected (screen = centre + p * F / z) and
+'      given their depth. The rays only say WHICH faces to draw; the depth
+'      buffer sorts out which pixel of which face is in front, so the list
+'      needs no sorting and faces may overlap freely.
+'   3. LOOKING UP AND DOWN is Y-shearing, as in old raycasters: the view never
+'      tilts, the horizon just slides up or down the screen (`shear`).
+'
+' tex_quad_3d stretches its texture between the corners on screen, and has
+' no idea about a camera, so two things are done here:
+'   - faces close by are cut into 2 x 2 pieces of one tile each, which keeps
+'     their texture from swimming as you move;
+'   - a piece that reaches behind the camera is cut off at the near plane
+'     (NEAR) before it's projected, since a point behind you has no place on
+'     the screen. Its texture gets squeezed into what's left: a small cheat.
+'
+' The world is built in build(). Blocks: 1 stone, 2 brick, 3 grass, 4 wood.
+' Textures are 2 x 2 tiles at tiles 0, 2, 4, 6, 8 (F2): stone, brick, grass,
+' dirt, wood. Texture t, at light 0-2, is drawn in palette 1 + t * 3 + light.
+strict
+
+const N = 16                          ' the world is N x N x N cells
+const F:fixed = 200.0                 ' focal length: half the screen wide = 90 degrees
+const CX = 200, CY = 120              ' the screen's centre
+const NEAR:fixed = 0.05               ' nothing nearer the eye than this is drawn
+const ZSCALE = 1000                   ' depth buffer units per cell of distance
+const RAY_STEP = 8                    ' a ray every this many pixels
+const MAXF = 4000                     ' most faces in a frame
+const SPLIT:fixed = 2.5               ' faces nearer than this are cut in 4
+const DILATE:fixed = 5.0              ' faces hit further than this bring their neighbours
+
+const STONE = 1, BRICK = 2, GRASS = 3, WOOD = 4
+
+const TALL:fixed = 0.7                ' the player, feet to head, in cells
+const EYE:fixed = 0.6                 ' feet to eyes
+const RAD:fixed = 0.2                 ' half the player's width
+const GRAV:fixed = 0.012              ' per frame, per frame
+const JUMP:fixed = 0.175              ' up to 1.27 cells: one block and a bit
+const SPEED:fixed = 0.06              ' cells per frame
+const TURN = 8                        ' arrows: 1000ths of a turn per frame
+const MOUSE_TURN:fixed = 1.5          ' 1000ths of a turn per pixel the mouse moves
+const SHEAR_MAX = 110
+
+global world:int[N * N * N]           ' block at x + z * N + y * N * N, 0 for air
+global seen:int[N * N * N * 6]        ' each face: the frame it was last listed
+global stamp:int
+global hx:int[MAXF], hy:int[MAXF], hz:int[MAXF], hd:int[MAXF], nf:int
+
+' a face's corners: for each direction (0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z)
+' the top-left, top-right and bottom-left corner as 0 / 1 offsets from the
+' cell's low corner, as seen from outside. Bottom-right is TR + BL - TL.
+global corner:int[6, 9]
+
+' the 3 x 3 grid of points over the face being drawn, in camera space
+global gx:fixed[9], gy:fixed[9], gz:fixed[9]
+' a piece after clipping (up to 5 corners), and its corners on screen
+global ox:fixed[5], oy:fixed[5], oz:fixed[5]
+global qx:int[5], qy:int[5], qz:int[5]
+global q:int[4]                       ' the grid points piece() is drawing
+
+global px:fixed = 2.5, py:fixed = 1, pz:fixed = 2.5    ' the player's feet
+global vy:fixed, ground:int
+global edge:int                       ' -1 / 1: the pointer was pushed into the left / right edge
+global yaw:fixed = 125, shear:fixed = 0
+global ex:fixed, ey:fixed, ez:fixed                     ' the eye
+global sa:fixed, ca:fixed                               ' sin and cos of yaw
+global show_rays:int, show_stats:int = true
+global pieces:int
+
+' ---------------------------------------------------------------- the world
+
+function fill(x0:int, y0:int, z0:int, x1:int, y1:int, z1:int, b:int)
+  for local y:int = y0 to y1
+    for local z:int = z0 to z1
+      for local x:int = x0 to x1
+        world[x + z * N + y * N * N] = b
+      next
+    next
+  next
+endfunction
+
+function build()
+  fill(0, 0, 0, 15, 0, 15, GRASS)                 ' the ground
+  fill(0, 1, 0, 15, 3, 0, BRICK)                  ' the walls round it
+  fill(0, 1, 15, 15, 3, 15, BRICK)
+  fill(0, 1, 0, 0, 3, 15, BRICK)
+  fill(15, 1, 0, 15, 3, 15, BRICK)
+  fill(4, 1, 4, 4, 5, 4, STONE)                   ' pillars
+  fill(11, 1, 4, 11, 5, 4, STONE)
+  fill(4, 1, 11, 4, 5, 11, STONE)
+  fill(3, 1, 6, 3, 1, 6, STONE)                   ' a block to hop on
+  fill(12, 1, 7, 12, 1, 8, STONE)
+  ' an arch to walk under
+  fill(1, 1, 9, 1, 2, 9, BRICK)
+  fill(3, 1, 9, 3, 2, 9, BRICK)
+  fill(1, 3, 9, 3, 3, 9, BRICK)
+  ' wooden stairs up to a platform you can walk under
+  fill(7, 1, 3, 8, 1, 3, WOOD)
+  fill(7, 1, 4, 8, 2, 4, WOOD)
+  fill(7, 1, 5, 8, 3, 5, WOOD)
+  fill(6, 3, 6, 9, 3, 9, WOOD)
+  ' steps on from the platform to the stone tower in the corner
+  fill(10, 4, 9, 10, 4, 9, WOOD)
+  fill(10, 5, 10, 10, 5, 10, WOOD)
+  fill(10, 6, 11, 11, 6, 11, WOOD)
+  fill(11, 6, 12, 11, 6, 12, WOOD)
+  fill(12, 1, 12, 14, 6, 14, STONE)
+  fill(12, 7, 12, 12, 7, 12, BRICK)               ' battlements
+  fill(14, 7, 12, 14, 7, 12, BRICK)
+  fill(12, 7, 14, 12, 7, 14, BRICK)
+  fill(14, 7, 14, 14, 7, 14, BRICK)
+  ' a few blocks floating in the sky
+  fill(7, 9, 12, 8, 9, 12, GRASS)
+  fill(3, 8, 3, 3, 8, 3, STONE)
+  fill(12, 10, 3, 12, 10, 3, WOOD)
+endfunction
+
+function set_corners(d:int, a:int, b:int, c:int, e:int, f:int, g:int, h:int, i:int, j:int)
+  corner[d, 0] = a : corner[d, 1] = b : corner[d, 2] = c       ' top-left
+  corner[d, 3] = e : corner[d, 4] = f : corner[d, 5] = g       ' top-right
+  corner[d, 6] = h : corner[d, 7] = i : corner[d, 8] = j       ' bottom-left
+endfunction
+
+function setup()
+  set_corners(0, 1, 1, 0,  1, 1, 1,  1, 0, 0)     ' +x
+  set_corners(1, 0, 1, 1,  0, 1, 0,  0, 0, 1)     ' -x
+  set_corners(2, 0, 1, 1,  1, 1, 1,  0, 1, 0)     ' +y, the top
+  set_corners(3, 0, 0, 0,  1, 0, 0,  0, 0, 1)     ' -y, the bottom
+  set_corners(4, 1, 1, 1,  0, 1, 1,  1, 0, 1)     ' +z
+  set_corners(5, 0, 1, 0,  1, 1, 0,  0, 0, 0)     ' -z
+endfunction
+
+' the block at a cell; outside the world's sides and below it counts as solid
+function block:int(x:int, y:int, z:int)
+  if x < 0 or x >= N or z < 0 or z >= N or y < 0 then return STONE endif
+  if y >= N then return 0 endif
+  return world[x + z * N + y * N * N]
+endfunction
+
+' ---------------------------------------------------------------- the player
+
+' would the player, standing at (x, y, z), be inside a block?
+function blocked:int(x:fixed, y:fixed, z:fixed)
+  for local by:int = int(floor(y)) to int(floor(y + TALL - 0.001))
+    for local bz:int = int(floor(z - RAD)) to int(floor(z + RAD))
+      for local bx:int = int(floor(x - RAD)) to int(floor(x + RAD))
+        if block(bx, by, bz) then return true endif
+      next
+    next
+  next
+  return false
+endfunction
+
+function move_player()
+  ' look: the mouse, or the arrows. With the pointer at the window's edge
+  ' it can't move further, so it keeps turning there.
+  yaw :+ mouse_dx() * MOUSE_TURN
+  shear = clamp(shear - mouse_dy() * 1.5, -SHEAR_MAX, SHEAR_MAX)
+  ' (only once it was pushed there: a pointer that starts out at an edge, or
+  ' outside the window, doesn't spin you round)
+  if mouse_x() <= 1 and mouse_dx() < 0 then edge = -1 endif
+  if mouse_x() >= SCREEN_W - 2 and mouse_dx() > 0 then edge = 1 endif
+  if mouse_x() > 1 and mouse_x() < SCREEN_W - 2 then edge = 0 endif
+  yaw :+ edge * TURN
+  if btn(BTN_LEFT) then yaw :- TURN endif
+  if btn(BTN_RIGHT) then yaw :+ TURN endif
+  yaw = wrap(yaw, 0, 1000)
+
+  ' walk: x and z apart, so you slide along a wall instead of sticking to it
+  local mv:fixed = 0
+  if btn(BTN_UP) or mouse_down(MOUSE_LEFT) then mv :+ SPEED endif
+  if btn(BTN_DOWN) or mouse_down(MOUSE_RIGHT) then mv :- SPEED endif
+  local nx:fixed = px + sin(yaw) * mv
+  if not blocked(nx, py, pz) then px = nx endif
+  local nz:fixed = pz + cos(yaw) * mv
+  if not blocked(px, py, nz) then pz = nz endif
+
+  ' fall, land, jump
+  if ground and btn(BTN_A) then vy = JUMP endif
+  vy = max(vy - GRAV, -0.5)
+  local ny:fixed = py + vy
+  if blocked(px, ny, pz)
+    if vy < 0
+      py = floor(ny) + 1                 ' feet onto the top of the block below
+      ground = true
+    else
+      py = floor(ny + TALL) - TALL - 0.001   ' head against the one above
+    endif
+    vy = 0
+  else
+    py = ny
+    ground = false
+  endif
+endfunction
+
+' ---------------------------------------------------------------- rays
+
+' follow one ray from the eye, direction (dx, dy, dz), to the first solid
+' block; list the face it went in through
+function cast(dx:fixed, dy:fixed, dz:fixed, x:int, y:int, z:int)
+  local sx:int = 1, sy:int = 1, sz:int = 1
+  if dx < 0 then sx = -1 : dx = -dx endif
+  if dy < 0 then sy = -1 : dy = -dy endif
+  if dz < 0 then sz = -1 : dz = -dz endif
+  ' how far along the ray one cell is, in each direction ...
+  local tdx:fixed = 10000, tdy:fixed = 10000, tdz:fixed = 10000
+  if dx > 0.0001 then tdx = 1.0 / dx endif
+  if dy > 0.0001 then tdy = 1.0 / dy endif
+  if dz > 0.0001 then tdz = 1.0 / dz endif
+  ' ... and how far to the first cell wall in each
+  local tx:fixed = (x + 1 - ex) * tdx, ty:fixed = (y + 1 - ey) * tdy, tz:fixed = (z + 1 - ez) * tdz
+  if sx < 0 then tx = (ex - x) * tdx endif
+  if sy < 0 then ty = (ey - y) * tdy endif
+  if sz < 0 then tz = (ez - z) * tdz endif
+  local d:int
+  for local i:int = 1 to N * 3
+    if tx < ty and tx < tz
+      x :+ sx
+      if x < 0 or x >= N then return endif
+      tx :+ tdx
+      d = 0 : if sx > 0 then d = 1 endif          ' going +x, in through the -x face
+    elseif ty < tz
+      y :+ sy
+      if y < 0 or y >= N then return endif
+      ty :+ tdy
+      d = 2 : if sy > 0 then d = 3 endif
+    else
+      z :+ sz
+      if z < 0 or z >= N then return endif
+      tz :+ tdz
+      d = 4 : if sz > 0 then d = 5 endif
+    endif
+    if world[x + z * N + y * N * N]
+      add_face(x, y, z, d)
+      ' Far off, a face can be thinner than the gap between rays (the ground,
+      ' seen edge-on): list the faces beside this one in its plane too.
+      ' The distance along the ray is the depth, as dir's forward part is 1.
+      if min(min(tx, ty), tz) > DILATE
+        if d < 2
+          add_near(x, y + 1, z, d) : add_near(x, y - 1, z, d)
+          add_near(x, y, z + 1, d) : add_near(x, y, z - 1, d)
+        elseif d < 4
+          add_near(x + 1, y, z, d) : add_near(x - 1, y, z, d)
+          add_near(x, y, z + 1, d) : add_near(x, y, z - 1, d)
+        else
+          add_near(x + 1, y, z, d) : add_near(x - 1, y, z, d)
+          add_near(x, y + 1, z, d) : add_near(x, y - 1, z, d)
+        endif
+      endif
+      return
+    endif
+  next
+endfunction
+
+' put a face on this frame's list, if it isn't on it yet
+function add_face(x:int, y:int, z:int, d:int)
+  local k:int = (x + z * N + y * N * N) * 6 + d
+  if seen[k] <> stamp and nf < MAXF
+    seen[k] = stamp
+    hx[nf] = x : hy[nf] = y : hz[nf] = z : hd[nf] = d
+    nf :+ 1
+  endif
+endfunction
+
+' the same, for a face beside one a ray hit: only if it's really there,
+' a solid block with air on that side
+function add_near(x:int, y:int, z:int, d:int)
+  if x < 0 or x >= N or y < 0 or y >= N or z < 0 or z >= N then return endif
+  if world[x + z * N + y * N * N] = 0 then return endif
+  local ax:int = x, ay:int = y, az:int = z
+  select d
+    case 0 : ax :+ 1
+    case 1 : ax :- 1
+    case 2 : ay :+ 1
+    case 3 : ay :- 1
+    case 4 : az :+ 1
+    default : az :- 1
+  endselect
+  if block(ax, ay, az) = 0 then add_face(x, y, z, d) endif
+endfunction
+
+function cast_rays()
+  stamp :+ 1
+  nf = 0
+  local x:int = int(floor(ex)), y:int = int(floor(ey)), z:int = int(floor(ez))
+  for local sy:int = 0 to SCREEN_H step RAY_STEP
+    local v:fixed = (CY + shear - sy) / F
+    for local sx:int = 0 to SCREEN_W step RAY_STEP
+      local u:fixed = (sx - CX) / F
+      ' forward + right * u + up * v
+      cast(sa + ca * u, v, ca - sa * u, x, y, z)
+    next
+  next
+endfunction
+
+' ---------------------------------------------------------------- drawing
+
+' put corner k of the clipped piece on the screen
+function project(k:int)
+  qx[k] = int(CX + ox[k] * F / oz[k])
+  qy[k] = int(CY + shear - oy[k] * F / oz[k])
+  qz[k] = int(oz[k] * ZSCALE)
+endfunction
+
+' copy grid point g into clipped corner k
+function keep(k:int, g:int)
+  ox[k] = gx[g] : oy[k] = gy[g] : oz[k] = gz[g]
+endfunction
+
+' draw grid points a b c d (top-left, top-right, bottom-right, bottom-left)
+' with the w x w tiles at tile t, cutting off what's behind the near plane
+function piece(a:int, b:int, c:int, d:int, t:int, w:int)
+  q[0] = a : q[1] = b : q[2] = c : q[3] = d
+  local inside:int = 0
+  for local k:int = 0 to 3
+    if gz[q[k]] >= NEAR then inside :+ 1 endif
+  next
+  if inside = 0 then return endif
+  local n:int = 0
+  if inside = 4
+    for local k:int = 0 to 3
+      keep(k, q[k])
+    next
+    n = 4
+  else
+    ' Sutherland-Hodgman against the plane z = NEAR: keep the corners in front,
+    ' and where an edge goes through the plane, the point where it does
+    for local k:int = 0 to 3
+      local g:int = q[k], h:int = q[(k + 1) mod 4]
+      local gin:int = gz[g] >= NEAR, hin:int = gz[h] >= NEAR
+      if gin then keep(n, g) : n :+ 1 endif
+      if gin <> hin
+        local f:fixed = (NEAR - gz[g]) / (gz[h] - gz[g])
+        ox[n] = gx[g] + (gx[h] - gx[g]) * f
+        oy[n] = gy[g] + (gy[h] - gy[g]) * f
+        oz[n] = NEAR
+        n :+ 1
+      endif
+    next
+  endif
+  for local k:int = 0 to n - 1
+    project(k)
+  next
+  ' 3 corners: a quad with the last one twice. 5: a quad and a triangle.
+  if n = 3 then qx[3] = qx[2] : qy[3] = qy[2] : qz[3] = qz[2] endif
+  tex_quad_3d(qx[0], qy[0], qz[0], qx[1], qy[1], qz[1], qx[2], qy[2], qz[2], qx[3], qy[3], qz[3], t, w, w)
+  if n = 5
+    tex_quad_3d(qx[0], qy[0], qz[0], qx[3], qy[3], qz[3], qx[4], qy[4], qz[4], qx[4], qy[4], qz[4], t, w, w)
+  endif
+  pieces :+ 1
+endfunction
+
+function draw_face(x:int, y:int, z:int, d:int)
+  local b:int = world[x + z * N + y * N * N]
+  local t:int = b - 1                              ' stone, brick: textures 0, 1
+  if b = GRASS
+    t = 3 : if d = 2 then t = 2 endif              ' grass on top, dirt on the sides
+  elseif b = WOOD
+    t = 4
+  endif
+  ' the top-left corner and the two edges from it, turned into camera space
+  ' (right = (cos, 0, -sin), up = y, forward = (sin, 0, cos))
+  local wx:fixed = x + corner[d, 0] - ex, wy:fixed = y + corner[d, 1] - ey, wz:fixed = z + corner[d, 2] - ez
+  local ux:int = corner[d, 3] - corner[d, 0], uy:int = corner[d, 4] - corner[d, 1], uz:int = corner[d, 5] - corner[d, 2]
+  local vx:int = corner[d, 6] - corner[d, 0], vy:int = corner[d, 7] - corner[d, 1], vz:int = corner[d, 8] - corner[d, 2]
+  local ax:fixed = wx * ca - wz * sa, ay:fixed = wy, az:fixed = wx * sa + wz * ca
+  local bx:fixed = ux * ca - uz * sa, by:fixed = uy, bz:fixed = ux * sa + uz * ca
+  local cx:fixed = vx * ca - vz * sa, cy:fixed = vy, cz:fixed = vx * sa + vz * ca
+
+  ' light: tops and z faces bright, x faces dimmer, bottoms dark; dimmer far off
+  local light:int = 2
+  if d < 2 then light = 1 elseif d = 3 then light = 0 endif
+  local mid:fixed = az + (bz + cz) / 2
+  if mid > 9 then light :- 1 endif
+  if mid > 15 then light :- 1 endif
+  pal(1 + t * 3 + max(light, 0))
+
+  ' the grid: point j * 3 + i is at (i / 2) across and (j / 2) down the face
+  for local j:int = 0 to 2
+    for local i:int = 0 to 2
+      local g:int = j * 3 + i
+      gx[g] = ax + bx * i / 2 + cx * j / 2
+      gy[g] = ay + by * i / 2 + cy * j / 2
+      gz[g] = az + bz * i / 2 + cz * j / 2
+    next
+  next
+  local nearest:fixed = min(min(gz[0], gz[2]), min(gz[6], gz[8]))
+  if nearest < SPLIT
+    for local j:int = 0 to 1
+      for local i:int = 0 to 1
+        local g:int = j * 3 + i
+        piece(g, g + 1, g + 4, g + 3, t * 2 + j * SHEET_COLS + i, 1)
+      next
+    next
+  else
+    piece(0, 2, 8, 6, t * 2, 2)
+  endif
+endfunction
+
+function draw_sky()
+  ' a gradient that ends at the horizon, which moves with the shear
+  pal(0)
+  local h:int = int(CY + shear)
+  for local y:int = 0 to SCREEN_H - 1 step 4
+    local s:int = clamp(210 - (h - y) * 2, 50, 210)
+    if y >= h then s = 20 endif
+    rect_fill_fast(0, y, SCREEN_W, 4, s)
+  next
+endfunction
+
+function draw_hud()
+  set_depth(-32768)                    ' in front of everything
+  pal(0)
+  line(CX - 4, CY, CX + 4, CY, SHADE_3)
+  line(CX, CY - 4, CX, CY + 4, SHADE_3)
+  if show_stats
+    rect_fill(0, 0, SCREEN_W, 11, SHADE_0)
+    text("faces " + nf + "  pieces " + pieces + "  cpu " + cpu() + "%", 3, 1, SHADE_3)
+    local at:string = int(px) + "," + int(py) + "," + int(pz)
+    text(at, SCREEN_W - 3 - text_width(at), 1, SHADE_2)
+  endif
+  set_depth()
+endfunction
+
+' ---------------------------------------------------------------- main
+
+build()
+setup()
+dot_limit(800000)                       ' faces overlap: the depth buffer throws a lot away
+
+repeat
+  if btn_hit(BTN_B) then show_rays = not show_rays endif
+  if btn_hit(BTN_C) then show_stats = not show_stats endif
+  move_player()
+
+  ex = px : ey = py + EYE : ez = pz
+  sa = sin(yaw) : ca = cos(yaw)
+
+  draw_sky()                            ' rect_fill_fast also resets the depth buffer
+  cast_rays()
+  pieces = 0
+  for local i:int = 0 to nf - 1
+    draw_face(hx[i], hy[i], hz[i], hd[i])
+  next
+
+  if show_rays
+    pal(0)
+    set_depth(-32768)
+    for local y:int = 0 to SCREEN_H step RAY_STEP
+      for local x:int = 0 to SCREEN_W step RAY_STEP
+        plot(x, y, SHADE_3)
+      next
+    next
+    set_depth()
+  endif
+  draw_hud()
+  flip()
+forever

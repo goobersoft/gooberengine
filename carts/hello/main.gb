@@ -35,9 +35,9 @@ repeat
 
     ' a wobbly ring of dots, in the reds
     pal(1)
-    for local a:int = 0 to 359 step 15
-        local r:fixed = 40 + sin(a * 3 + t * 4) * 6
-        plot(300 + cos(a + t) * r, 140 + sin(a + t) * r, 85 + (a / 90) * 50)
+    for local a:int = 0 to 999 step 40         ' a full turn is 0 to 999
+        local r:fixed = 40 + sin(a * 3 + t * 11) * 6
+        plot(300 + cos(a + t * 3) * r, 140 + sin(a + t * 3) * r, 85 + (a / 250) * 50)
     next
 
     ' the blob: its shadow in a half shade, its body in palette `blob`

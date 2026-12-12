@@ -196,18 +196,25 @@ static bool parse_map(const char *path, TileMap *m, char *err, int errlen) {
     int w = sw * SCREEN_CELLS_W, h = sh * SCREEN_CELLS_H;
     if (sw < 1 || sh < 1) snprintf(err, (size_t)errlen, "%s: starts with its size in screens (two characters, 0 = 1 screen ... 9 = 10)", fn);
     else if (sw > MAP_MAX_SCREENS || sh > MAP_MAX_SCREENS) snprintf(err, (size_t)errlen, "%s: is %d x %d screens; a map is at most %d x %d", fn, sw, sh, MAP_MAX_SCREENS, MAP_MAX_SCREENS);
-    else if (n - 2 != (size_t)w * (size_t)h * 2) snprintf(err, (size_t)errlen, "%s: a %d x %d cell map has %d cells (2 characters each), this one has %zu characters", fn, w, h, w * h, n - 2);
+    /* a cell is 2 characters (its tile), or 3 (its tile, then its palette 0-15): a map
+     * whose cells are all palette 0 is written the older way, with 2 */
+    else if (n - 2 != (size_t)w * (size_t)h * 2 && n - 2 != (size_t)w * (size_t)h * 3)
+        snprintf(err, (size_t)errlen, "%s: a %d x %d cell map has %d cells (2 or 3 characters each), this one has %zu characters", fn, w, h, w * h, n - 2);
     else {
+        int cw = n - 2 == (size_t)w * (size_t)h * 2 ? 2 : 3;
         ok = map_resize(m, w, h);
         for (int i = 0; i < w * h && ok; i++) {
-            char a = s[2 + i * 2], b = s[3 + i * 2];
-            if (a == '.' && b == '.') { m->cells[i] = MAP_EMPTY; continue; }
-            int hi = b64(a), lo = b64(b);
+            const char *c = s + 2 + i * cw;
+            if (c[0] == '.' && c[1] == '.' && (cw == 2 || c[2] == '.')) { m->cells[i] = MAP_EMPTY; continue; }
+            int hi = b64(c[0]), lo = b64(c[1]), p = cw == 3 ? b64(c[2]) : 0;
             int t = hi * 64 + lo;
             if (hi < 0 || lo < 0 || t >= NTILES) {
-                snprintf(err, (size_t)errlen, "%s: cell x %d y %d is '%c%c', not a tile 0-%d or ..", fn, i % w, i / w, a, b, NTILES - 1);
+                snprintf(err, (size_t)errlen, "%s: cell x %d y %d is '%.*s', not a tile 0-%d or ..", fn, i % w, i / w, cw, c, NTILES - 1);
                 ok = false;
-            } else m->cells[i] = (uint16_t)t;
+            } else if (p < 0 || p >= NPALS) {
+                snprintf(err, (size_t)errlen, "%s: cell x %d y %d is '%.3s': its palette is not 0-%d", fn, i % w, i / w, c, NPALS - 1);
+                ok = false;
+            } else m->cells[i] = make_cell(t, p);
         }
     }
     free(s);
@@ -220,11 +227,18 @@ static bool write_map(const char *path, const TileMap *m, char *err, int errlen)
     FILE *f = fopen(tmp, "w");
     if (!f) { snprintf(err, (size_t)errlen, "could not write %s", tmp); return false; }
     fprintf(f, "%c%c\n", ge_pixel_chars[m->w / SCREEN_CELLS_W - 1], ge_pixel_chars[m->h / SCREEN_CELLS_H - 1]);
+    bool pals = false;                   /* 3 characters a cell only when some cell has a palette */
+    for (int i = 0; i < m->w * m->h && !pals; i++) pals = cell_pal(m->cells[i]) != 0;
     for (int y = 0; y < m->h; y++) {
         for (int x = 0; x < m->w; x++) {
-            uint16_t t = m->cells[y * m->w + x];
-            if (t == MAP_EMPTY) fputs("..", f);
-            else { fputc(ge_pixel_chars[(t >> 6) & 63], f); fputc(ge_pixel_chars[t & 63], f); }
+            uint16_t c = m->cells[y * m->w + x];
+            int t = cell_tile(c);
+            if (t < 0) fputs(pals ? "..." : "..", f);
+            else {
+                fputc(ge_pixel_chars[(t >> 6) & 63], f);
+                fputc(ge_pixel_chars[t & 63], f);
+                if (pals) fputc(ge_pixel_chars[cell_pal(c)], f);
+            }
         }
         fputc('\n', f);
     }

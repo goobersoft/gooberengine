@@ -16,7 +16,7 @@
  * Right-click a file for rename (type the new name, Enter) or delete (Y to
  * confirm). main.gb can't be renamed or deleted: a cart starts there.
  *
- * F9 (or the button at the left of the tabs) shows and hides it. The editor
+ * F8 (or the button at the left of the tabs) shows and hides it. The editor
  * runs in the rest of the screen: its drawing is shifted right by the tree's
  * width (view_x) and the mouse is shifted to match, so an editor's own
  * coordinates start at 0 either way. */

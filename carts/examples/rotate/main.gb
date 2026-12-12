@@ -19,13 +19,13 @@
 ' (palettes/pal-0.g64): 2 the arrow, 3 the badge, 4 the picture.
 strict
 
-global speed:fixed = 1.5
+global speed:fixed = 4
 global zoom:fixed = 1
 global angle:fixed
 global paused:int, corners:int
 
 ' draws a w x h block of tiles starting at `tile`, centred on (cx, cy),
-' turned by `a` degrees and scaled by `scale`
+' turned by `a` (0 to 999 a full turn) and scaled by `scale`
 function spin_sprite(tile:int, w:int, h:int, cx:fixed, cy:fixed, a:fixed, scale:fixed)
   local hx:fixed = w * TILE_SIZE * scale / 2
   local hy:fixed = h * TILE_SIZE * scale / 2
@@ -50,8 +50,8 @@ endfunction
 dot_limit(200000)                      ' a full cls alone is 96,000 of the usual 100,000
 
 repeat
-  if btn(BTN_LEFT) then speed :- 0.05 endif
-  if btn(BTN_RIGHT) then speed :+ 0.05 endif
+  if btn(BTN_LEFT) then speed :- 0.15 endif
+  if btn(BTN_RIGHT) then speed :+ 0.15 endif
   if btn(BTN_UP) then zoom = min(1.6, zoom + 0.02) endif
   if btn(BTN_DOWN) then zoom = max(0.3, zoom - 0.02) endif
   if btn_hit(BTN_A) then paused = not paused endif
