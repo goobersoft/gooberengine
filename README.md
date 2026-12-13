@@ -748,7 +748,7 @@ Constants: `SCREEN_W` `SCREEN_H` `TILE_SIZE` `SHEET_COLS` (40) `NTILES` (960) `S
 
 ### Network
 
-Up to 8 players share one game: one **hosts** (player 0) and the others **join** (players 1–7). They share an array of `NET_SLOTS` (256) numbers, and can send each other text messages. [carts/examples/net](carts/examples/net/main.gb) is a small one to start from.
+Up to 8 players share one game: one **hosts** (player 0) and the others **join** (players 1–7). They share an array of `NET_SLOTS` (1024) numbers, and can send each other text messages. [carts/examples/net](carts/examples/net/main.gb) is a small one to start from.
 
 | Command | |
 |---|---|
@@ -765,7 +765,7 @@ Up to 8 players share one game: one **hosts** (player 0) and the others **join**
 | `net_messages()` / `net_recv()` / `net_from()` | messages waiting / the next one (`""` if none) / who sent the one `net_recv()` just gave you |
 | `net_update()` | send and receive now. `flip()` and `delay()` already do this, so you rarely need it |
 
-`mode` is `NET_TCP` (the default) or `NET_UDP`. Constants: `NET_SLOTS` (256), `NET_MAX_PLAYERS` (8), `NET_ALL` (-1).
+`mode` is `NET_TCP` (the default) or `NET_UDP`. Constants: `NET_SLOTS` (1024), `NET_MAX_PLAYERS` (8), `NET_ALL` (-1).
 
 - **The host owns the slots.** Anyone may `net_set` any slot. Your own copy changes at once. A client's change goes to the host, which applies it and passes it on to everyone. If two players write the same slot, whoever reaches the host last wins, so it is simplest to give each player slots of their own (`net_id() * 4` and up) and leave the shared ones, like a ball or the score, to the host.
 - **Only changes travel.** A slot is sent when it changes and isn't resent once the other side has it, so setting every slot every frame costs nothing when the values don't change.

@@ -1415,11 +1415,11 @@ Up to 8 players share a game: one hosts (player 0), the others join (1 to 7). Th
 - `net_status()`: `NET_OFF`, `NET_CONNECTING`, `NET_CONNECTED` or `NET_LOST`
 - `net_error()`: why the last thing failed. `net_close()`: leave.
 - `net_id()`: your player number (-1 when not in a game). `net_is_host()`, `net_peers()`, `net_peer(id)`.
-- `net_set(slot, value)`, `net_get(slot)`: the shared numbers, slots 0 to 255. They are `sint64`: a float is cut to a whole number, so store fractions as fixed point (`x * 256`)
+- `net_set(slot, value)`, `net_get(slot)`: the shared numbers, slots 0 to 1023. They are `sint64`: a float is cut to a whole number, so store fractions as fixed point (`x * 256`)
 - `net_send(text [, to])`: a message to everyone (`NET_ALL`) or to one player
 - `net_messages()`, `net_recv()`, `net_from()`: how many are waiting, the next one, who sent it
 - `net_update()`: send and receive now ({flip} already does)
-`mode` is `NET_TCP` (the default) or `NET_UDP`. Constants: `NET_SLOTS` 256, `NET_MAX_PLAYERS` 8. The host owns the slots: give each player slots of their own (`net_id() * 4` and up). There's no networking in the browser.
+`mode` is `NET_TCP` (the default) or `NET_UDP`. Constants: `NET_SLOTS` 1024, `NET_MAX_PLAYERS` 8. The host owns the slots: give each player slots of their own (`net_id() * 4` and up). There's no networking in the browser.
     if not net_host(4040) then print(net_error()) endif
     net_set(net_id(), x)
     while net_messages() > 0 : print(net_recv()) : wend
