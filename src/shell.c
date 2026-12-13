@@ -315,17 +315,16 @@ static int do_run(void) {
     return r;
 }
 
-/* run from an editor and come back to it; an error in main.gb goes to its line in the code editor */
+/* run from an editor; however the cart stops, land in the console, which has
+ * printed how it ended (or its error). An error in one of the cart's .gb files
+ * is also marked at its line in the code editor, ready for the next Esc. */
 void ui_run_from_editor(void) {
-    int back = ui_mode;
     int r = do_run();
-    ui_mode = back;
+    ui_mode = MODE_SHELL;
     size_t fl = strlen(cart_err_file);
     bool cart_file = fl > 3 && !strcmp(cart_err_file + fl - 3, ".gb") && !strchr(cart_err_file, '/');
-    if (r == 1 && cart_err_line > 0 && cart_file && editor_open_file(cart_err_file)) {
-        ui_switch(MODE_EDITOR);
+    if (r == 1 && cart_err_line > 0 && cart_file && editor_open_file(cart_err_file))
         editor_show_error(cart_err_line, cart_err_msg);
-    } else if (r == 1) ui_mode = MODE_SHELL;     /* error elsewhere (an include): the shell shows it */
 }
 
 void ui_switch(int mode) {
