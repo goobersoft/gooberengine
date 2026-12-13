@@ -100,6 +100,7 @@ The shell is where GooberEngine starts. Type a command and press Enter; Up and D
 
 - `DIR` (or `LS`): list the carts here, the folders of carts, and the zipped carts not unpacked yet.
 - {:cd|CD folder}: go into a folder of carts.
+- {:rm|RM folder}: delete a folder of carts, or a cart.
 - {:load|LOAD name}: load a cart.
 - {:run|RUN [name]}: save, then run the loaded cart (or load one and run it).
 - {:new|NEW [name]}: make a new cart.
@@ -181,9 +182,13 @@ Turns a picture into the loaded cart's tileset `tiles/name.g64` (named after the
     CD ..
 Goes into a folder of carts inside the carts folder, such as `CD examples`. `CD ..` goes back up, and `CD` alone (or `CD /`) goes to the top. `DIR`, `LOAD`, `RUN`, `NEW`, `SAVE` and `BROWSE` then work in that folder, and the prompt shows its name.
 
+@ :rm | RM
+    RM folder
+Deletes a folder in the folder you're in (see {:cd|CD}), and everything in it: a cart, or a folder of carts. It asks first, and Y deletes; there's no getting it back. `RM rocket.zip` deletes a zipped cart. RM takes a name, not a path, and won't delete the loaded cart or a folder holding it: {:load|LOAD} or {:new|NEW} another first. D in {:browse|BROWSE} does the same.
+
 @ :browse :carts | BROWSE
     BROWSE
-Shows the carts here as a list. Up/Down, PgUp/PgDn, Home/End or the mouse pick one (the wheel scrolls). Enter, or a second click, runs it, and L loads it. Esc goes back.
+Shows the carts here as a list. Up/Down, PgUp/PgDn, Home/End or the mouse pick one (the wheel scrolls). Enter, or a second click, runs it, and L loads it. D deletes it, folder and all, once Y answers the question in the bottom bar (any other key keeps it), as {:rm|RM} does. Esc goes back.
 
 @ :bbs bbs | BBS
     BBS [address[:port]]

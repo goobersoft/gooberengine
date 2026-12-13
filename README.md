@@ -107,6 +107,7 @@ For the code editor, GooberBASIC also exports two read-only lookups: `lex_is_key
 |---|---|
 | `DIR` | list the carts in the folder you're in, the folders of carts under it (`examples/`), and the [zipped carts](#sharing-carts) not unpacked yet, with their title, version and author |
 | `CD folder` | go into a folder of carts inside the carts folder: `CD examples`. `CD ..` goes back up, `CD` alone (or `CD /`) to the top. `DIR`, `LOAD`, `RUN`, `NEW`, `SAVE` and `BROWSE` then work in that folder, and the prompt shows its name |
+| `RM folder` | delete a folder here and everything in it: a cart or a folder of carts (or a zipped cart, `RM rocket.zip`). It asks first (Y deletes). A name, not a path; never the loaded cart |
 | `LOAD name` | load a cart by name, or by path to its folder. With no folder of that name, a `name.zip` (`.tar.gz`, `.tgz`, `.tar`) is unpacked into one first: see [Sharing carts](#sharing-carts) |
 | `RUN [name]` | save any code being edited, then run the loaded cart (or load + run) |
 | `EDIT` | open the code editor (or Esc on an empty prompt) |
@@ -118,7 +119,7 @@ For the code editor, GooberBASIC also exports two read-only lookups: `lex_is_key
 | `PALETTE` (or `PAL`) | open the [palette editor](#palette-editor) |
 | `NEW [name]` | make a cart folder with a starter `main.gb` and open it in the editor. Without a name: a fresh untitled cart |
 | `SAVE [name]` | save everything being edited: code, tiles, map, sound, palettes. On an untitled cart, `SAVE mygame` makes `carts/mygame`, and `SAVE` alone makes `carts/untitled` (asking first if that name is taken) |
-| `BROWSE` | pick a cart from a list: Up/Down, PgUp/PgDn, Home/End or the mouse (the wheel scrolls), Enter (or a second click) runs, L loads |
+| `BROWSE` | pick a cart from a list: Up/Down, PgUp/PgDn, Home/End or the mouse (the wheel scrolls), Enter (or a second click) runs, L loads, D deletes (Y confirms) |
 | `BBS [address]` | call a [BBS](#the-bbs): read and post on its boards, get carts others put up, upload yours. `BBS` alone calls `bbs.goobersoft.com`. Not in the browser |
 | `EXPORT [file]` | zip the loaded cart folder: `carts/<name>.zip`, or `file` (`.zip` is added; `file.tar.gz` writes a gzipped tar). SAVE first. See [Sharing carts](#sharing-carts) |
 | `EXPORT FONT [file]` | the cart's font, as the font editor has it (unsaved changes too), as a picture: `carts/<cart>-<font>.png`, or `file` (`.png` is added). Its 70 glyphs, 16 to a row in the editor's order, white on transparent, one pixel each |

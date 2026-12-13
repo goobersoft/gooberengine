@@ -76,6 +76,27 @@ expect "cd nowhere"     "--exec \"cd nope\"" "no folder 'nope'"
 expect "theme list"     "--exec theme" "theme: blue  (blue green orange grey)"
 expect "theme set"      "--exec \"theme green\"" "theme: green"
 grep -qxF 'theme = green' "$GOOBERENGINE_SETTINGS" && ok || bad "theme kept in settings.txt" "$(cat "$GOOBERENGINE_SETTINGS" 2>&1)"
+# ---- RM and the browser's D: deleting a folder here, after Y; in a carts folder of its own ----
+rmc=$PWD/build/rmtest
+rm_reset() { rm -rf "$rmc" && mkdir -p "$rmc/grp/sub" && cp -r tests/carts/spin "$rmc/a" && cp -r tests/carts/spin "$rmc/b" && touch "$rmc/grp/sub/f" "$rmc/notes.txt"; }
+rm_reset
+RGE="GOOBERENGINE_CARTS=$rmc $GE"
+rexpect() { GE=$RGE expect "$@"; }
+rexpect "rm asks"         "--exec \"rm a\"" "delete a and everything in it?"
+rexpect "rm n keeps"      "--exec \"rm a\" --exec n" "not deleted"
+[ -d "$rmc/a" ] && ok || bad "rm n: a is gone"
+rexpect "rm y deletes"    "--exec \"rm grp\" --exec y" "deleted grp"
+[ ! -e "$rmc/grp" ] && ok || bad "rm y: grp is still there"
+rexpect "rm a path"       "--exec \"rm ../a\"" "not a path"
+rexpect "rm a file"       "--exec \"rm notes.txt\"" "not a folder or a zipped cart"
+rexpect "rm nowhere"      "--exec \"rm nope\"" "no folder 'nope'"
+rexpect "rm loaded cart"  "--exec \"load a\" --exec \"rm a\"" "is the loaded cart"
+GE=$RGE eval "\$GE --headless --frames 10 --exec browse --type 'dn'" >/dev/null 2>&1
+[ -d "$rmc/a" ] && ok || bad "browse D N: a is gone"
+rexpect "browse D Y"      "--exec browse --type 'dy'" "deleted a"
+[ ! -e "$rmc/a" ] && [ -d "$rmc/b" ] && ok || bad "browse D Y: deleted the wrong thing"
+rm -rf "$rmc"
+
 expect "theme remembered" "--exec theme" "theme: green  ("
 expect "theme white = grey" "--exec \"theme white\"" "theme: grey"
 expect "theme unknown"  "--exec \"theme pink\"" "no theme 'pink'"
@@ -231,7 +252,7 @@ edit "help: back from the first place leaves" '{ctrl+end}{enter}cls{f1}{click:10
 edit "help: follow a link"    '{ctrl+end}{enter}cls{f1}{tab}{enter}'; said "help: follow a link" '[help] clip'
 edit "help: back"             '{ctrl+end}{enter}cls{f1}{tab}{enter}{alt+left}{alt+left}y{ctrl+s}'; has "help: back" 'clsy'
 edit "help: search"           '{ctrl+end}{enter}{f1}circle_f{enter}'; said "help: search" '[help] circle, circle_fill'
-out=$($GE --headless --frames 30 --type '{f1}' 2>&1);     said "help: F1 in the shell is the index" '[help] Index: 406 names'
+out=$($GE --headless --frames 30 --type '{f1}' 2>&1);     said "help: F1 in the shell is the index" '[help] Index: 407 names'
 out=$($GE --headless --frames 30 --type 'load{f1}' 2>&1); said "help: F1 in the shell narrows to the command" 'first LOAD (shell)'
 out=$($GE --headless --frames 30 --type 'load{f1}{enter}' 2>&1); said "help: F1 in the shell, Enter" '[help] LOAD'
 out=$($GE --headless --frames 30 --type '{f1}{esc}cls{enter}help{enter}' 2>&1); said "help: Esc from the index, back to the prompt" 'RUN [name]'

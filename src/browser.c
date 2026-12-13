@@ -1,6 +1,6 @@
 /* BROWSE: the carts in the carts folder as a list, one row each. Up/Down,
  * PgUp/PgDn, Home/End or the mouse choose, Enter (or a second click) runs,
- * L just loads, Esc goes back. */
+ * L just loads, D deletes (after Y), Esc goes back. */
 #include "engine.h"
 #include <SDL2/SDL_scancode.h>
 #include <dirent.h>
@@ -24,6 +24,8 @@ typedef struct {
 static Entry *carts;
 static int ncarts, sel, top;    /* top: the first cart on screen */
 static bool confirm;            /* Enter pressed once with unsaved work */
+static bool del_ask;            /* D pressed: Y deletes the cart, anything else keeps it */
+static char msg[128];           /* why D couldn't, in the bottom bar until the next key */
 
 static int cmp_entry(const void *a, const void *b) { return strcasecmp(((const Entry *)a)->name, ((const Entry *)b)->name); }
 
@@ -81,7 +83,8 @@ void browse_open(void) {
     sel = top = 0;
     for (int i = 0; i < ncarts; i++) if (cart.loaded && !strcmp(carts[i].name, cart.name)) sel = i;
     if (sel >= NROWS) top = sel - NROWS + 1;   /* the loaded cart starts on screen */
-    confirm = false;
+    confirm = del_ask = false;
+    msg[0] = 0;
     if (!ncarts) { shell_print("no carts here (try FOLDER)", COL_GREY); return; }
     ui_mode = MODE_BROWSE;
 }
@@ -97,13 +100,36 @@ static void choose(bool run) {
     shell_exec_discarding(cmd);           /* this screen already asked */
 }
 
+/* D, then Y: the cart's folder (or zip) goes, and the list is read again */
+static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+static void ask_delete(void) {
+    if (!carts_can_remove(carts[sel].name, msg, sizeof msg)) return;
+    del_ask = true;
+}
+
+static void do_delete(void) {
+    char name[128], err[512];
+    del_ask = false;
+    snprintf(name, sizeof name, "%s", carts[sel].name);
+    if (!carts_remove(name, err, sizeof err)) { snprintf(msg, sizeof msg, "%s", err); return; }
+    char echo[200];
+    snprintf(echo, sizeof echo, "deleted %s", name);
+    shell_print(echo, COL_GREEN);
+    int at = sel;
+    browse_open();                         /* the list again, the cursor where the deleted one was */
+    if (!ncarts) { ui_mode = MODE_SHELL; return; }
+    sel = clampi(at, 0, ncarts - 1);
+    top = clampi(top, sel - NROWS + 1 > 0 ? sel - NROWS + 1 : 0, sel);
+}
+
 static void draw(void) {
     draw_reset();
     draw_cls(UI_RGB(0, 0, 1));
     draw_rect(0, 0, SCREEN_W, FONT_H, UI_RGB(0, 1, 2), true);
     draw_text("CARTS", 3, 0, COL_YELLOW);
     char buf[160];
-    snprintf(buf, sizeof buf, "%d/%d  Enter run  L load  Esc back", sel + 1, ncarts);
+    snprintf(buf, sizeof buf, "%d/%d  Enter run  L load  D delete  Esc back", sel + 1, ncarts);
     draw_text(buf, SCREEN_W - 3 - text_width(buf), 0, UI_RGB(2, 3, 3));
     for (int r = 0; r < NROWS && top + r < ncarts; r++) {
         int i = top + r, y = LIST_Y + r * ROW_H;
@@ -122,13 +148,15 @@ static void draw(void) {
     int by = SCREEN_H - FONT_H;
     draw_rect(0, by, SCREEN_W, FONT_H, UI_RGB(0, 1, 2), true);
     if (confirm) draw_text("unsaved changes: Enter again to discard them, Esc to keep", 3, by, COL_ORANGE);
+    else if (del_ask) {
+        snprintf(buf, sizeof buf, "delete %.24s and all in it? Y deletes, N keeps", carts[sel].name);
+        draw_text(buf, 3, by, COL_ORANGE);
+    } else if (msg[0]) draw_text(msg, 3, by, COL_RED);
     else {
         snprintf(buf, sizeof buf, "%s  (%s)", carts[sel].title, carts[sel].name);
         draw_text(buf, 3, by, UI_RGB(2, 3, 3));
     }
 }
-
-static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 void browse_frame(void) {
     if (!ncarts) { ui_mode = MODE_SHELL; return; }
@@ -137,6 +165,12 @@ void browse_frame(void) {
         const KeyEvent *ev = &in.events[i];
         if (ev->type != EV_KEY) continue;
         int before = sel;
+        msg[0] = 0;
+        if (del_ask) {                     /* answering "delete ...?": only Y deletes */
+            if (ev->sc == SDL_SCANCODE_Y) do_delete();
+            else del_ask = false;
+            continue;
+        }
         switch (ev->sc) {
             case SDL_SCANCODE_ESCAPE: if (confirm) confirm = false; else ui_mode = MODE_SHELL; break;
             case SDL_SCANCODE_UP: sel--; break;
@@ -147,6 +181,7 @@ void browse_frame(void) {
             case SDL_SCANCODE_END: sel = ncarts - 1; break;
             case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: case SDL_SCANCODE_SPACE: choose(true); break;
             case SDL_SCANCODE_L: choose(false); break;
+            case SDL_SCANCODE_D: if (!confirm) ask_delete(); break;
             default: break;
         }
         sel = clampi(sel, 0, ncarts - 1);
@@ -162,7 +197,7 @@ void browse_frame(void) {
         int i = top + (in.mouse_y - LIST_Y) / ROW_H;
         if (i < ncarts && i < top + NROWS) {
             if (sel == i) choose(true);    /* a second click runs it */
-            else { sel = i; confirm = false; }
+            else { sel = i; confirm = del_ask = false; msg[0] = 0; }
         }
     }
     if (ui_mode != MODE_BROWSE) return;

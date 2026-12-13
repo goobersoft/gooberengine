@@ -378,6 +378,8 @@ void carts_root_set(const char *dir);     /* the player unpacks its cart into a 
 bool carts_cd(const char *arg, char *err, size_t errn);   /* CD: move between folders inside the carts folder */
 const char *carts_subdir(void);           /* where CD is, below the carts folder: "" at the top */
 int cart_check(const char *nameOrPath);   /* compile only; prints errors; returns exit code */
+bool carts_can_remove(const char *name, char *err, size_t errn);   /* RM's checks, before it asks */
+bool carts_remove(const char *name, char *err, size_t errn);       /* RM: a folder here and all in it, or a zipped cart */
 bool cart_valid_name(const char *s);      /* letters, digits, - and _ */
 bool cart_header_set(const char *key, const char *value, char *err, int errlen);   /* "title", "author" or "version": header.txt's line, written now */
 void cart_header_fx(int *fx);             /* header.txt's fx_ lines: NPFX values, -1 for one it doesn't set */

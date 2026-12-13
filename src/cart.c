@@ -95,6 +95,59 @@ bool carts_cd(const char *arg, char *err, size_t errn) {
     return true;
 }
 
+/* RM and the browser's D: a folder here (a cart, or a folder of carts) and
+ * everything in it, or a zipped cart. Only a plain name in the folder CD is
+ * in, and never the loaded cart or a folder holding it. */
+static bool remove_all(const char *p) {
+    struct stat st;
+#ifdef _WIN32
+    if (stat(p, &st) != 0) return false;
+#else
+    if (lstat(p, &st) != 0) return false;      /* a link goes, not what it points to */
+#endif
+    if (!S_ISDIR(st.st_mode)) return remove(p) == 0;
+    bool ok = true;
+    DIR *d = opendir(p);
+    struct dirent *e;
+    while (d && (e = readdir(d))) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        char q[PATH_MAX + 260];
+        snprintf(q, sizeof q, "%s/%s", p, e->d_name);
+        ok = remove_all(q) && ok;
+    }
+    if (d) closedir(d);
+    return rmdir(p) == 0 && ok;
+}
+
+bool carts_can_remove(const char *name, char *err, size_t errn) {
+    if (!*name) { snprintf(err, errn, "usage: RM folder"); return false; }
+    if (strpbrk(name, "/\\:") || !strcmp(name, ".") || !strcmp(name, "..")) {
+        snprintf(err, errn, "RM takes a name in this folder, not a path"); return false;
+    }
+    char p[PATH_MAX * 2 + 2], real[PATH_MAX];
+    snprintf(p, sizeof p, "%s/%s", carts_root(), name);
+    if (!is_dir(p) && !(is_file(p) && archive_name(name))) {
+        snprintf(err, errn, is_file(p) ? "'%s' is not a folder or a zipped cart" : "no folder '%s'", name);
+        return false;
+    }
+    if (cart.loaded && !cart.untitled && realpath(p, real)) {
+        size_t n = strlen(real);
+        if (!strncmp(cart.dir, real, n) && (cart.dir[n] == 0 || cart.dir[n] == '/' || cart.dir[n] == '\\')) {
+            snprintf(err, errn, "'%s' %s the loaded cart: LOAD or NEW another first", name, cart.dir[n] ? "holds" : "is");
+            return false;
+        }
+    }
+    return true;
+}
+
+bool carts_remove(const char *name, char *err, size_t errn) {
+    if (!carts_can_remove(name, err, errn)) return false;
+    char p[PATH_MAX * 2 + 2];
+    snprintf(p, sizeof p, "%s/%s", carts_root(), name);
+    if (!remove_all(p)) { snprintf(err, errn, "could not delete all of %s", p); return false; }
+    return true;
+}
+
 /* "name" -> carts/name ; a path to a folder (or to its main.gb) is used as is */
 static bool resolve(const char *arg, char *out, size_t n) {
     char tmp[PATH_MAX];

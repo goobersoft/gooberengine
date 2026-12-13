@@ -133,6 +133,7 @@ bool ui_unsaved(void) { return editor_modified() || (cart.loaded && docs_dirty(-
 
 /* a message in the editors' top bar, after the icons, for 4 seconds (the
  * editors each have their own status line, but save all is everyone's) */
+        {"RM folder", "delete a folder (or zipped cart) here"},
 static char note[128];
 static int note_color, note_until;
 static void top_note(int color, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
@@ -669,6 +670,18 @@ void shell_exec(const char *raw) {
             editor_forget();
             shell_print("new untitled cart: SAVE name to keep it", COL_GREEN);
             open_editor();
+    else if (!strcasecmp(cmd, "rm")) {
+        char err[512];
+        if (!carts_can_remove(arg, err, sizeof err)) shell_print(err, COL_RED);
+        else if (!discarding) {                     /* the same Y/N: Y reruns this RM as confirmed */
+            snprintf(pending, sizeof pending, "%s", again);
+            pending_no = "not deleted";
+            pending_save = false;
+            printf_line(COL_ORANGE, archive_name(arg) ? "delete %s?" : "delete %s and everything in it?", arg);
+            shell_print("this can't be undone (Y/N)", COL_ORANGE);
+        } else if (!carts_remove(arg, err, sizeof err)) shell_print(err, COL_RED);
+        else printf_line(COL_GREEN, "deleted %s", arg);
+    }
         } else if (!cart_create(arg, err, sizeof err)) shell_print(err, COL_RED);
         else {
             editor_forget();
