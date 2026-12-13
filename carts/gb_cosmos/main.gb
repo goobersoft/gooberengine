@@ -22,7 +22,13 @@ local _sweat_y :fixed [20]
 local _sweat_dx:fixed [20]
 local _sweat_dy:fixed [20]
 
-"thing":
+print("test")
+
+local ls:int<> = new int<>
+add_first(ls,10)
+add_last(ls,20)
+ls<1> = 30
+error(ls<1>)
 
 function sweat()
   for local i:int=0 to 19
