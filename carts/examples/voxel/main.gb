@@ -52,10 +52,10 @@ const FOG_START:fixed = 2.0, FOG:fixed = 4.5, DARKEST = 85
 const TALL:fixed = 0.7                ' the player, feet to head, in cells
 const EYE:fixed = 0.6                 ' feet to eyes
 const RAD:fixed = 0.2                 ' half the player's width
-const GRAV:fixed = 0.010              ' per frame, per frame
-const JUMP:fixed = 0.150              ' up to 1.13 cells: one block and a bit
-const SPEED:fixed = 0.08              ' cells per frame
-const TURN = 8                        ' arrows: 1000ths of a turn per frame
+const GRAV:fixed = 0.006              ' per frame, per frame
+const JUMP:fixed = 0.130              ' up to 1.13 cells: one block and a bit
+const SPEED:fixed = 0.06              ' cells per frame
+const TURN = 6                        ' arrows: 1000ths of a turn per frame
 const MOUSE_TURN:fixed = 1.5          ' 1000ths of a turn per pixel the mouse moves
 const SHEAR_MAX = 110
 
@@ -374,11 +374,11 @@ endfunction
 function draw_sky()
   ' a gradient that ends at the horizon, which moves with the shear
   pal(0)
-  local h:int = int(CY + shear)
-  for local y:int = 0 to SCREEN_H - 1 step 4
-    local s:int = clamp(210 - (h - y) * 2, 50, 210)
-    if y >= h then s = 20 endif
-    rect_fill_fast(0, y, SCREEN_W, 4, s)
+  local h:int = int(CY + shear + 50)
+  for local y:int = 0 to SCREEN_H - 1 step 2
+    local s:int = clamp(255 - (h - y), 10, 255)
+    if y >= h then s = 255 endif
+    rect_fill_fast(0, y, SCREEN_W, 2, s)
   next
 endfunction
 

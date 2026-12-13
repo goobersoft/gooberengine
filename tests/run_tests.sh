@@ -384,9 +384,9 @@ edit "paste picture" '{click:87,5}{f8}{right}{ctrl+v}{ctrl+s}';   row "paste pic
 row "paste picture: on into the next tile" 2 2 '.[1c]........'; said "paste picture" 'pasted a 12x3 picture: 1 colored pixel made grey (by brightness)'
 edit "copy here wins" '{click:87,5}{f8}{click:3,13}{ctrl+c}{right}{ctrl+v}{ctrl+s}'; row "copy here wins over a picture" 1 0 '*.........'
 unset GOOBERENGINE_CLIPBOARD_PNG
-edit "color"    '{click:87,5}{f8}{click:368,93}{click:3,13}{ctrl+s}';         row "color" 0 0 '[10].........'
-edit "right click picks" '{click:87,5}{f8}{click:368,93}{click:3,13}{click:368,61}{rclick:3,13}{mouse:3,13}{click:9,13}{ctrl+s}'
-row "right click picks" 0 0 '[10][10]........'
+edit "color"    '{click:87,5}{f8}{click:368,99}{click:3,13}{ctrl+s}';         row "color" 0 0 '[1l].........'
+edit "right click picks" '{click:87,5}{f8}{click:368,99}{click:3,13}{click:368,61}{rclick:3,13}{mouse:3,13}{click:9,13}{ctrl+s}'
+row "right click picks" 0 0 '[1l][1l]........'
 edit "middle click picks" '{click:87,5}{f8}{click:3,13}{click:368,104}{mclick:3,13}{mouse:3,13}{click:9,13}{ctrl+s}'
 row "middle click picks" 0 0 '**........'
 edit "far tile"  '{click:87,5}{f8}{down}{down}{down}{right}{right}{click:123,173}{ctrl+s}'; row "far tile" 122 0 '*.........'

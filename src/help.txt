@@ -272,9 +272,9 @@ The colors mark keywords, commands, type names, constants, numbers, strings and 
 The selection is also the {map-editor|map editor}'s brush: pick a tile (or a block) here, switch to the map, and it paints with it.
 
 - Left button: draw with shade A. Right button: pick up the shade under the mouse into A (or, with the right click {settings|setting} on color B, draw with shade B, which is transparent at first, so it erases).
-- The tools window has 64 shades, from black to white; the palette's 4 colors are its corners and every 21st. Shades between two colors draw dithered. Left click: shade A, right click: shade B; the bar under them is transparent.
+- The tools window has a slider of all 256 shades, from black at the top to white at the bottom; ticks mark the palette's 4 colors, and the slider snaps to them. Shades between two colors draw dithered. Left click or drag: shade A (the marker on the left), right: shade B (on the right); the bar under it is transparent.
 - 1 2 3 4: shade A is one of the palette's 4 colors (0, 85, 170, 255). [ and ]: shade A one darker / lighter (with Shift, 17).
-- , and . (or a click on the palette under the shades, right click to go back): show the tiles in another palette. It is only how they look here, and the map editor shows the same one.
+- , and . (or a click on one of the palette swatches right of the slider, each a square of its 4 colors): show the tiles in another palette. It is only how they look here, and the map editor shows the same one.
 - Middle click: pick up a shade. Middle drag, Space + drag, or the wheel (Shift+wheel: across): pan. Ctrl+wheel: zoom.
 - P F L R O I: pencil, fill, line, rectangle, oval, pick a shade
 - While dragging a line, rectangle or oval: Shift keeps it 1:1 (a line snaps to across, up-down or 45 degrees; a rectangle becomes a square, an oval a circle). Ctrl fills a rectangle or oval, or, if it is set to filled, draws just its outline. A right click on the rectangle or oval button sets it to filled (marked with a dot) or back.
@@ -749,9 +749,11 @@ A type is a record of fields: data only, no methods (write functions that take t
 @ new | new
     new t_type
     new list<int>
-Makes a new object of a {type}, with every field at 0, "" or null, or a new empty {list}.
+    new int[size [, size2 ...]]
+Makes a new object of a {type}, with every field at 0, "" or null, a new empty {list}, or a new {arrays|array}. An array's elements start at 0, "" or null: `new t_bullet[8]` is eight nulls, not eight bullets.
     local p:t_player = new t_player
     global bullets:list<t_bullet> = new list<t_bullet>
+    self.cells = new int[w, h]
 
 @ null | null
 `null` means "no object": the starting value of an object, list, array or function variable. Compare with `=`; setting a variable to `null` lets its object go (see {gc_collect|garbage collection}). Using a null object is a runtime error.
@@ -795,14 +797,14 @@ Items count from 1.
 - `add_last(list, value)`, `add_first(list, value)`: add an item at the end / the start
 - `insert(list, n, value)`: make it item n; below 1 goes first, past the end goes last
 - `first(list)`, `last(list)`: the first / last item
-- `item(list, n)`: item n; `set_item(list, n, value)`: replace item n
+- `item(list, n)`: item n; `set_item(list, n, value)`: replace item n. `q<n>` is short for both: `print(q<2>)`, `q<2> = 7`, `q<2> :+ 1`, `enemies<1>.hp`
 - `remove_first(list)`, `remove_last(list)`: take the first / last item out and return it
 - `remove(list, value)`: take out the first item that matches; its position, or 0
 - `contains(list, value)`: the position of the first match, or 0
 - `count(list)`: how many items; `count(list, value)`: how many match
 - `is_empty(list)`: 1 if there are none
 - `clear(list)`: remove them all
-`first`, `last`, `item`, `remove_first` and `remove_last` give the list's own type (`first(enemies).hp`) and stop with an error on an empty list; `item` and `set_item` also stop on a position outside 1 to `count(list)`. A loop over `item(q, i)`, forwards or backwards, takes one step per item: the list remembers where it last looked. A variable named `count`, `first` or `item` still works. Numbers and strings are compared by value, objects by identity. Putting the wrong type in is a compile error (an int into a fixed list is converted). Lists can't hold null or other lists. See {eachin}.
+`first`, `last`, `item`, `remove_first` and `remove_last` give the list's own type (`first(enemies).hp`) and stop with an error on an empty list; `item` and `set_item` also stop on a position outside 1 to `count(list)`. A loop over `item(q, i)`, forwards or backwards, takes one step per item: the list remembers where it last looked. A variable named `count`, `first` or `item` still works. `q<n>` only means an item after a list (other values still compare with `<`); to compare inside the position use parentheses, `q<(a > b)>`, and inside a list literal put the item in parentheses: `<(q<1>), 2>`. Numbers and strings are compared by value, objects by identity. Putting the wrong type in is a compile error (an int into a fixed list is converted). Lists can't hold null or other lists. See {eachin}.
 
 @ arrays [ ] | Arrays
     local scores:int[10]        ' scores[0] to scores[9]
@@ -811,7 +813,8 @@ Items count from 1.
     print(len(scores))          ' 10
     print(len(grid, 2))         ' 15: the second dimension
     local names:string[]        ' no array yet (null)
-Arrays count from 0 and are checked: an index outside them is an error. They hold any type, objects too. `local a:int[n]` makes a new array each time it runs. To make one already filled, use a {literals|literal}: `local q:int[] = [1, 2, 3]`. See {len}, {dim}.
+    names = new string[n]       ' a new array, anywhere a value goes
+Arrays count from 0 and are checked: an index outside them is an error. They hold any type, objects too. `local a:int[n]` makes a new array each time it runs, and so does `new int[n]` (see {new}), which works anywhere a value goes: a field, a return value, an argument. To make one already filled, use a {literals|literal}: `local q:int[] = [1, 2, 3]`. See {len}, {dim}.
 
 @ literals array-literal list-literal [] <> | Array and list literals
     local q:int[] = [1, 2, 3, 4, 5]      ' an array

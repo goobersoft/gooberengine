@@ -16,10 +16,10 @@
  *     paints with that tile, or stamps the whole block.
  *   - the preview window shows the selection by itself, at a size that fits.
  *     Drag it by its title bar; drag its bottom-right corner to resize it.
- *   - the tools, actions and 64 shades (4 to a row) are in another,
+ *   - the tools, actions and a slider of shades are in another,
  *     narrow window, which can also be dragged around. Tilesets are
  *     monochrome: a pixel is a shade 0-255, shown in one of the cart's
- *     palettes (the row under A and B picks which; so do , and .). Shades
+ *     palettes (the swatches beside the slider pick which; so do , and .). Shades
  *     0, 85, 170 and 255 are the palette's 4 colors, the ones between are
  *     dithered from the two either side.
  *   - the box at the right of either window's title bar minimizes it to just
@@ -50,7 +50,7 @@
 #define MAX_UNDO 64
 #define TOOLS_W 42                 /* room for the title and its minimize box */
 #define TOOLS_IN 5                 /* the contents' left margin: centred */
-#define TOOLS_H 208
+#define TOOLS_H 197
 #define GRIP 6
 
 enum { T_PENCIL, T_FILL, T_LINE, T_RECT, T_OVAL, T_PICK, NTOOLS };
@@ -83,7 +83,9 @@ static struct {
     bool min[NWIN];          /* minimized: only the title bar shows */
     bool placed;             /* windows put in their starting places */
     int placed_w;            /* the editor's width then: the windows keep to its right edge */
-    int drag;                /* 0 none, 1 window move, 2 window resize, 3 pan, 4 paint, 5 select tiles */
+    int drag;                /* 0 none, 1 window move, 2 window resize, 3 pan, 4 paint, 5 select tiles,
+                              * 6 the shade slider (slide_btn: 1 sets A, 2 sets B) */
+    int slide_btn;
     int rs_sel, rs_bw, rs_bh;   /* Shift+click outside the selection: the selection before it grew */
     int drag_win, drag_dx, drag_dy, pan_x, pan_y;
     int pan_btn, pan_sx, pan_sy;   /* the button panning, where it went down */
@@ -590,7 +592,7 @@ static void preview_origin(int *cx, int *cy) {
 }
 
 /* the tools window's parts, top to bottom: tool buttons and action buttons
- * (3 to a row: 2 rows of tools, 1 of actions), 64 shades (4 to a row), the transparent
+ * (3 to a row: 2 rows of tools, 1 of actions), the shade slider, the transparent
  * swatch, A and B with their shades, then the palette they're shown in */
 #define BTN_COLS 3
 #define BTN_STEP 11
@@ -601,17 +603,31 @@ static int btn_at(int i, int row0, int *x, int *y) {
 }
 static int tool_btn(int i, int *x, int *y) { return btn_at(i, 0, x, y); }
 static int act_btn(int i, int *x, int *y) { return btn_at(i, 2, x, y); }
-#define PAL_CELL 8
-#define PAL_COLS 4
-#define NCELLS 64                  /* shades k * 255 / 63: 0, 85, 170 and 255 among them */
-static int cell_shade(int k) { return k * SHADE_MAX / (NCELLS - 1); }
-static int shade_cell(int s) { return (s * (NCELLS - 1) + SHADE_MAX / 2) / SHADE_MAX; }
-#define PAL_ROWS (NCELLS / PAL_COLS)
-#define PAL_W (PAL_COLS * PAL_CELL)
-#define PAL_H (PAL_ROWS * PAL_CELL)
+/* the shade slider: a ramp from shade 0 at the top to 255 at the bottom, with A's
+ * marker on its left and B's on its right; to its right, a column of the 16 palettes,
+ * each a square of its 4 colors, picks the one the tiles are shown in */
+#define PAL_W 32                   /* the slider and swatches together */
+#define PAL_H 128
+#define RAMP_X 5                   /* the ramp, across the slider */
+#define RAMP_W 10
+#define SLIDE_W 21                 /* the slider's part, markers and all */
+#define SW_X 24                    /* the swatch column */
+#define SW 8                       /* a swatch: 8 x 8, 16 of them as tall as the slider */
+#define SNAP 4                     /* shades this near one of the palette's 4 colors snap to it */
+static int slider_shade(int dy) {  /* dy: from the slider's top */
+    if (dy < 0) dy = 0;
+    if (dy > PAL_H - 1) dy = PAL_H - 1;
+    int s = (dy * SHADE_MAX + (PAL_H - 1) / 2) / (PAL_H - 1);
+    int k = (s + PAL_STEP / 2) / PAL_STEP * PAL_STEP;   /* no row lands on 85 or 170 by itself */
+    return abs(s - k) <= SNAP ? k : s;
+}
+static int shade_y(int s) { return (s * (PAL_H - 1) + SHADE_MAX / 2) / SHADE_MAX; }
 static void pal_origin(int *x, int *y) { *x = T.win[W_TOOLS].x + TOOLS_IN; *y = T.win[W_TOOLS].y + TITLE_H + 3 + 3 * BTN_STEP; }
 
-static int pal_row_y(void) { int x, y; pal_origin(&x, &y); return y + PAL_H + 2 + 11 + 21; }
+static int swatch_at(int px, int py) {   /* the palette swatch under the mouse, or -1 */
+    if (!inside(px + SW_X, py, SW, NPALS * SW)) return -1;
+    return (in.mouse_y - py) / SW;
+}
 
 static int floor_div(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
 
@@ -736,6 +752,14 @@ static void region_drag(void) {
     T.bh = r1 - r0 + 1;
 }
 
+/* the shade slider, pressed or dragged: the shade at the mouse into A or B */
+static void slide(void) {
+    int x, y;
+    pal_origin(&x, &y);
+    int c = slider_shade(in.mouse_y - y);
+    if (T.slide_btn == 2) T.col_b = c; else T.col_a = c;
+}
+
 static void tools_press(int btn) {
     int x, y, w;
     for (int i = 0; i < NTOOLS; i++) {
@@ -747,14 +771,15 @@ static void tools_press(int btn) {
     }
     for (int i = 0; i < NACTS; i++) { w = act_btn(i, &x, &y); if (inside(x, y, w, 10)) { act(i); return; } }
     pal_origin(&x, &y);
-    if (inside(x, y, PAL_W, PAL_H)) {
-        int c = cell_shade(((in.mouse_y - y) / PAL_CELL) * PAL_COLS + (in.mouse_x - x) / PAL_CELL);
-        if (btn == 2) T.col_b = c; else T.col_a = c;
+    int p = swatch_at(x, y);
+    if (p >= 0) { edit_pal = p; status(COL_GREY, "showing palette %d", edit_pal); return; }
+    if (inside(x, y, SLIDE_W, PAL_H) && (btn == 1 || btn == 2)) {   /* the slider: drag it */
+        T.drag = 6;
+        T.slide_btn = btn;
+        slide();
         return;
     }
     if (inside(x, y + PAL_H + 2, PAL_W, 10)) { if (btn == 2) T.col_b = CLEAR; else T.col_a = CLEAR; return; }
-    if (inside(x, pal_row_y(), PAL_W, 10))               /* the palette shown: left the next, right the one before */
-        edit_pal = (edit_pal + (btn == 2 ? NPALS - 1 : 1)) % NPALS;
 }
 
 /* ---------------------------------------------------------------- mouse */
@@ -762,7 +787,7 @@ static void tools_press(int btn) {
 static void mouse(void) {
     bool space = in.key[SDL_SCANCODE_SPACE];
     if (T.drag) {
-        int held = T.drag == 4 ? T.stroke_btn : T.drag == 3 ? T.pan_btn : 1;   /* 1, 2 and 5: the left button */
+        int held = T.drag == 4 ? T.stroke_btn : T.drag == 3 ? T.pan_btn : T.drag == 6 ? T.slide_btn : 1;   /* 1, 2, 5: left */
         /* a new press (even one with no frame of release before it) ends the drag */
         if (in.mouse[held] && !in.mouse_hit[held]) {
             Win *w = &T.win[T.drag_win];
@@ -782,6 +807,7 @@ static void mouse(void) {
                     break;
                 case 4: sheet_drag(); break;
                 case 5: region_drag(); break;
+                case 6: slide(); break;
             }
             return;
         }
@@ -999,23 +1025,36 @@ static void draw_tools_window(void) {
     }
     int px, py;
     pal_origin(&px, &py);
-    for (int i = 0; i < NCELLS; i++) {
-        int x0 = px + (i % PAL_COLS) * PAL_CELL, y0 = py + (i / PAL_COLS) * PAL_CELL, sh = cell_shade(i);
-        shade_box(x0, y0, PAL_CELL - 1, PAL_CELL - 1, sh);
-        if (sh % PAL_STEP == 0)                  /* the palette's own 4 colors: a dot in the corner */
-            draw_plot(x0 + PAL_CELL - 3, y0 + 1, sh >= 2 * PAL_STEP ? COL_BLACK : COL_WHITE);
+    int rx = px + RAMP_X;
+    for (int y = 0; y < PAL_H; y++) shade_box(rx, py + y, RAMP_W, 1, (y * SHADE_MAX + (PAL_H - 1) / 2) / (PAL_H - 1));
+    draw_rect(rx - 1, py - 1, RAMP_W + 2, PAL_H + 2, UI_RGB(1, 1, 2), false);
+    for (int k = 0; k < PAL_COLORS; k++) {      /* the palette's own 4 colors: ticks either side */
+        int ty = py + shade_y(k * PAL_STEP);
+        draw_plot(rx - 3, ty, UI_RGB(1, 1, 2));
+        draw_plot(rx + RAMP_W + 2, ty, UI_RGB(1, 1, 2));
     }
+    /* the palettes: a square of each one's 4 colors (2 x 2), the one shown outlined */
+    for (int i = 0; i < NPALS; i++) {
+        int sx = px + SW_X, sy = py + i * SW;
+        const uint8_t *pc = pal_colors(i);
+        draw_rect(sx, sy, SW, SW, UI_RGB(1, 1, 2), false);
+        for (int k = 0; k < PAL_COLORS; k++) draw_rect(sx + 1 + (k % 2) * 3, sy + 1 + (k / 2) * 3, 3, 3, pc[k], true);
+    }
+    draw_rect(px + SW_X, py + edit_pal * SW, SW, SW, COL_WHITE, false);
     int cy = py + PAL_H + 2;
     swatch(px, cy, PAL_W - 1, 9, CLEAR);
     draw_rect(px - 1, cy - 1, PAL_W + 1, 11, UI_RGB(1, 1, 2), false);
     if (live && inside(px, cy, PAL_W, 10)) T.hint = "transparent";
-    /* A and B: outlines on the palette, and swatches */
+    /* A and B: markers beside the slider (A left, B right), or an outline on the transparent bar */
     for (int k = 0; k < 2; k++) {
-        int c = k ? T.col_b : T.col_a;
-        int k_ = c == CLEAR ? 0 : shade_cell(c);
-        int ox = c == CLEAR ? px - 1 : px + (k_ % PAL_COLS) * PAL_CELL - 1;
-        int oy = c == CLEAR ? cy - 1 : py + (k_ / PAL_COLS) * PAL_CELL - 1;
-        draw_rect(ox, oy, c == CLEAR ? PAL_W + 1 : PAL_CELL + 1, c == CLEAR ? 11 : PAL_CELL + 1, k ? COL_GREY : COL_WHITE, false);
+        int c = k ? T.col_b : T.col_a, col = k ? COL_GREY : COL_WHITE;
+        if (c == CLEAR) { draw_rect(px - 1, cy - 1, PAL_W + 1, 11, col, false); continue; }
+        int my = py + shade_y(c);
+        for (int i = 0; i < 4; i++) {           /* a triangle pointing at the ramp */
+            int x0 = k ? rx + RAMP_W + 1 + i : rx - 2 - i;
+            draw_line(x0, my - i, x0, my + i, col);
+        }
+        draw_line(rx, my, rx + RAMP_W - 1, my, c >= 2 * PAL_STEP ? COL_BLACK : COL_WHITE);   /* and a line across it */
     }
     int ay = cy + 11;
     draw_text("A", px, ay, COL_WHITE);
@@ -1030,17 +1069,14 @@ static void draw_tools_window(void) {
         int bx = px + (k ? 18 : 0);
         draw_text(num, bx + (15 - text_width(num)) / 2, ay + 10, k ? COL_GREY : COL_WHITE);
     }
-    /* the palette the shades are shown in: its number and its 4 colors */
-    int ry = pal_row_y();
-    char pn[8];
-    snprintf(pn, sizeof pn, "%d", edit_pal);
-    draw_text(pn, px, ry, UI_RGB(2, 3, 3));
-    const uint8_t *pc = pal_colors(edit_pal);
-    for (int k = 0; k < PAL_COLORS; k++) draw_rect(px + 12 + k * 5, ry + 1, 5, 8, pc[k], true);
-    if (live && inside(px, ry, PAL_W, 10)) T.hint = "palette shown (, .): left next  right back  (PALETTE edits them)";
-    if (live && inside(px, py, PAL_W, PAL_H)) {
+    int hp = live ? swatch_at(px, py) : -1;
+    if (hp >= 0) {
         static char hint[80];
-        int sh = cell_shade(((in.mouse_y - py) / PAL_CELL) * PAL_COLS + (in.mouse_x - px) / PAL_CELL);
+        snprintf(hint, sizeof hint, "palette %d%s  click: show tiles in it (, .)", hp, hp == edit_pal ? " (shown)" : "");
+        T.hint = hint;
+    } else if (live && inside(px, py, SLIDE_W, PAL_H)) {
+        static char hint[80];
+        int sh = slider_shade(in.mouse_y - py);
         snprintf(hint, sizeof hint, "shade %d  left: A  right: B  1-4, [ ]: A", sh);
         T.hint = hint;
     }

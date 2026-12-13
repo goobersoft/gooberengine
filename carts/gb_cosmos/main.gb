@@ -22,6 +22,8 @@ local _sweat_y :fixed [20]
 local _sweat_dx:fixed [20]
 local _sweat_dy:fixed [20]
 
+"thing":
+
 function sweat()
   for local i:int=0 to 19
     if _sweat_a[i]=false
