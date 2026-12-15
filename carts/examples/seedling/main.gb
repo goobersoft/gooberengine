@@ -2,7 +2,7 @@
 ' Arrows / d-pad: move.  Z: restart after the round.  Esc: back to the shell.
 '
 ' Shows off the cart's tileset, map, sound and music (tiles/tileset.g64, maps/map.g64,
-' sfx/sfx.g64, music/music.g64): map_draw, map_tile / map_plot, sfx, music,
+' sfx/sfx.g64, music/music.g64): map, map_tile / map_plot, sfx, music,
 ' sprites with flipping, and a camera that follows the player around a
 ' world two screens wide and two screens tall.
 '
@@ -10,12 +10,12 @@
 ' in palette 1 (black, green, water blue, sand), the player in palette 2 and
 ' the beetles in palette 3, so the same shades come out in different colors.
 '
-' The dot budget: a cart may draw dot_limit() pixels a frame (100,000 to start
-' with), and the screen alone is 96,000. So the game never clears the screen
-' (the map covers all of it), and the map is clipped to below the HUD bar,
-' which covers the top 12 rows anyway: pixels outside the clip don't count.
-' That comes to about 96,500 dots; the "you won" box needs 8,000 more, so the
-' cart raises its limit a little with dot_limit().
+' The dot budget: a cart may draw dot_limit() pixels a frame (300,000 to start
+' with), and the screen alone is 96,000. The game still spends them carefully:
+' it never clears the screen (the map covers all of it), and the map is clipped
+' to below the HUD bar, which covers the top 12 rows anyway: pixels outside the
+' clip don't count. That comes to about 96,500 dots, plus 8,000 for the "you
+' won" box.
 strict
 
 const WORLD_W = 80, WORLD_H = 48          ' cells in use (the map holds up to 160 x 96)
@@ -112,20 +112,20 @@ function draw_world()
   camera(cam_x, cam_y)
   clip(0, 12, SCREEN_W, SCREEN_H - 12)
   pal(1)
-  map_draw(cam_x / TILE_SIZE, cam_y / TILE_SIZE, (cam_x / TILE_SIZE) * TILE_SIZE, (cam_y / TILE_SIZE) * TILE_SIZE, 41, 25)
+  map(cam_x / TILE_SIZE, cam_y / TILE_SIZE, (cam_x / TILE_SIZE) * TILE_SIZE, (cam_y / TILE_SIZE) * TILE_SIZE, 41, 25)
 
   local anim:int = (frame_count() / 12) mod 2
   pal(3)
   for local b:t_beetle = eachin beetles
     local f:int = 0
     if b.dx < 0 then f = FLIP_X endif
-    sprite(SPR_BEETLE + anim, b.x - 1, b.y - 1, 1, 1, f)
+    tile(SPR_BEETLE + anim, b.x - 1, b.y - 1, 1, 1, f)
   next
   pal(2)
   if hurt = 0 or (hurt / 4) mod 2 = 0
     local frame:int = 0
     if btn(BTN_LEFT) or btn(BTN_RIGHT) or btn(BTN_UP) or btn(BTN_DOWN) then frame = anim endif
-    sprite(SPR_PLAYER + frame, px - 1, py - 1, 1, 1, facing)
+    tile(SPR_PLAYER + frame, px - 1, py - 1, 1, 1, facing)
   endif
   camera()
   clip()
@@ -134,7 +134,7 @@ endfunction
 function draw_hud()
   pal(1)
   rect_fill(0, 0, SCREEN_W, 12, SHADE_0)
-  sprite(T_SEED, 2, 1)
+  tile(T_SEED, 2, 1)
   pal(0)
   text("seeds " + str(seeds_total - seeds_left) + " / " + str(seeds_total), 15, 1, SHADE_3)
   local secs$ = str(frames / 60)
@@ -149,8 +149,6 @@ endfunction
 remember_seeds()
 new_round()
 music()                                  ' the garden tune, from the start of the song
-
-dot_limit(110000)
 
 repeat
   if won

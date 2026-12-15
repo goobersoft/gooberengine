@@ -47,8 +47,6 @@ function spin_sprite(tile:int, w:int, h:int, cx:fixed, cy:fixed, a:fixed, scale:
   endif
 endfunction
 
-dot_limit(200000)                      ' a full cls alone is 96,000 of the usual 100,000
-
 repeat
   if btn(BTN_LEFT) then speed :- 0.15 endif
   if btn(BTN_RIGHT) then speed :+ 0.15 endif

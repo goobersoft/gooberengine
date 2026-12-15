@@ -31,7 +31,7 @@ expect "map_pal reads 3-character cells" tests/carts/map_pal "cells 0/2 0/15 5/1
 expect "map cells count up from pal()"   tests/carts/map_pal "drawn 5 2 13 after 3"
 expect "map_plot keeps or sets the palette" tests/carts/map_pal "plotted 5/2 4 1 -1"
 expect "pal(-1) map keeps the pixels' own" tests/carts/map_pal "keep 9"
-expect "sprite_ex scales and flips" tests/carts/sprite_ex "sprite_ex 1111"
+expect "tile_ex scales and flips" tests/carts/tile_ex "tile_ex 1111"
 expect "bright darkens and lightens tiles" tests/carts/bright "bright 0,85,170,255,100 0,43,85,128,100 128,170,213,255,100 0,0,0,0,100 255,255,255,255,100 0,43,85,128,100 0,85,170,255,100"
 stops() {  # stops <name> <args>: the spin cart ran and never got past its loop (the run itself returning is the stop)
     out=$(eval "$GE --headless --frames 30 $2" 2>&1)
@@ -151,7 +151,7 @@ expect "tile 0 is a tile" tests/carts/slots "f 0 -1"
 expect "palette slots"  tests/carts/slots "g 21 6 2"
 expect "palette slot 0" tests/carts/slots "h 21"
 expect "empty slot"     tests/carts/slots "swap_map: slot 7 is empty"
-expect "dot limit"      tests/carts/dots "limit 100000"
+expect "dot limit"      tests/carts/dots "limit 300000"
 expect "cls is free"    tests/carts/dots "cls 0"
 expect "over the limit" tests/carts/dots "full 100000 255 170"
 expect "flip resets"    tests/carts/dots "flip 0"
@@ -159,6 +159,11 @@ expect "clip counts"    tests/carts/dots "clip 100"
 expect "cls ignores limit" tests/carts/dots "cls free 0 85"
 expect "dot_limit(n)"   tests/carts/dots "small 5 255 85"
 expect "rect_fill_fast" tests/carts/dots "fast 0 85 170 170 85"
+expect "dot is plot"    tests/carts/dots "dot 2 255"
+expect "palette argument: each command" tests/carts/call_pal "each 4 5 255 6 7 8 9 10 11"
+expect "palette argument: text, print" tests/carts/call_pal "text 1 1"
+expect "palette argument: cls, -1, pal() kept" tests/carts/call_pal "after 14 170 0 3 85 3"
+expect "palette argument: range" tests/carts/call_pal "plot: palettes are 0-15, got 16"
 expect "dot_limit range" tests/carts/dots "dot_limit: -1 out of range 0-1000000"
 expect "bad .g64"       tests/carts/badg64 "tileset.g64: a 10 x 10 tileset has 100 pixels (100 characters), this one has 3 characters"
 LC=$PWD/build/lcarts; rm -rf "$LC" && mkdir -p "$LC" && cp -r tests/carts/legacy "$LC/"
@@ -270,7 +275,7 @@ edit "help: F1 on own name"   '{ctrl+end}{enter}zzqqx{f1}';          said "help:
 edit "help: Esc back to the code" '{ctrl+end}{enter}cls{f1}{esc}(){esc}edit{enter}{f1}{esc}x{ctrl+s}'; has "help: Esc back to the code" 'cls()x'
 edit "help: F1 in the help is the index" '{ctrl+end}{enter}cls{f1}{f1}';  said "help: F1 in the help is the index" '[help] Index: '
 edit "help: F1 twice, back to the page" '{ctrl+end}{enter}cls{f1}{f1}{f1}{esc}y{ctrl+s}'; has "help: F1 twice, back to the page" 'clsy'
-edit "help: narrow the index" '{ctrl+end}{enter}cls{f1}{f1}sprite{enter}'; said "help: narrow the index" '[help] sprite'
+edit "help: narrow the index" '{ctrl+end}{enter}cls{f1}{f1}tile{enter}'; said "help: narrow the index" '[help] tile'
 out=$($GE --headless --frames 30 --exec "help index" 2>&1); said "help: HELP index" '[help] Index: '
 # the top bar's buttons: back (x 1-43), forward (45-105), contents (268-322), index (324-360), close (362-398)
 went() {    # went <name> <places, | after each>: where the help went, in order
@@ -454,8 +459,8 @@ edit "paste picture" '{click:87,5}{f8}{right}{ctrl+v}{ctrl+s}';   row "paste pic
 row "paste picture: on into the next tile" 2 2 '.[1c]........'; said "paste picture" 'pasted a 12x3 picture: 1 colored pixel made grey (by brightness)'
 edit "copy here wins" '{click:87,5}{f8}{click:3,13}{ctrl+c}{right}{ctrl+v}{ctrl+s}'; row "copy here wins over a picture" 1 0 '*.........'
 unset GOOBERENGINE_CLIPBOARD_PNG
-edit "color"    '{click:87,5}{f8}{click:368,99}{click:3,13}{ctrl+s}';         row "color" 0 0 '[1l].........'
-edit "right click picks" '{click:87,5}{f8}{click:368,99}{click:3,13}{click:368,61}{rclick:3,13}{mouse:3,13}{click:9,13}{ctrl+s}'
+edit "color"    '{click:87,5}{f8}{click:368,86}{click:3,13}{ctrl+s}';         row "color" 0 0 '[1l].........'
+edit "right click picks" '{click:87,5}{f8}{click:368,86}{click:3,13}{click:368,61}{rclick:3,13}{mouse:3,13}{click:9,13}{ctrl+s}'
 row "right click picks" 0 0 '[1l][1l]........'
 edit "middle click picks" '{click:87,5}{f8}{click:3,13}{click:368,104}{mclick:3,13}{mouse:3,13}{click:9,13}{ctrl+s}'
 row "middle click picks" 0 0 '**........'

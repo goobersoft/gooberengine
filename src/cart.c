@@ -474,7 +474,7 @@ void cart_slot_forget(int kind, const char *name) {
  *   key r 48        (optional: make 'r' mean palette index 48 in this file)
  *   tile 1
  *   ..rrrrrr..      (10 rows of 10 characters follow)
- * Tile numbers stay the same, so sprite(5, ...) still draws the same tile. */
+ * Tile numbers stay the same, so tile(5, ...) still draws the same tile. */
 bool res_parse_legacy_tiles(const char *path, Tileset *ts, char *err, int errlen) {
     FILE *f = fopen(path, "r");
     if (!f) { snprintf(err, (size_t)errlen, "cannot read %s", path); return false; }

@@ -46,7 +46,27 @@ void gfx_shutdown(void) {}
 
 /* ---- screen ---- */
 
-static Value a_cls(VM *vm, int argc, Value *args) { UNUSED; draw_cls(OPT_I(0, 0)); print_home(); RET_VOID; }
+static int need_pal(VM *vm, const char *what, int p);
+/* A drawing command's optional palette, the argument after its color: it draws
+ * in palette p (0-15, or -1 for each pixel's own) for this call alone, as if
+ * pal(p) came first and pal() went back after. Gives the palette to restore. */
+static int call_pal(VM *vm, const char *what, int argc, Value *args, int i) {
+    int was = ds.pal;
+    if (argc > i) {
+        int p = ARG_I(i);
+        ds.pal = (int8_t)(p == -1 ? -1 : need_pal(vm, what, p));
+    }
+    return was;
+}
+
+static Value a_cls(VM *vm, int argc, Value *args) {
+    UNUSED;
+    int was = call_pal(vm, "cls", argc, args, 1);
+    draw_cls(OPT_I(0, 0));
+    ds.pal = (int8_t)was;
+    print_home();
+    RET_VOID;
+}
 static int need_shade(VM *vm, const char *what, int s) {
     if (s < 0 || s > SHADE_MAX) vm_error(vm, "%s: a shade is 0-%d, got %d", what, SHADE_MAX, s);
     return s;
@@ -62,48 +82,68 @@ static Value a_shade(VM *vm, int argc, Value *args) {
 /* bright([b]): tiles, sprites, maps and tex_quads drawn darker (b < 0) or
  * lighter (b > 0), -100 to 100 percent; bright() is 0, as they are */
 static Value a_bright(VM *vm, int argc, Value *args) { UNUSED; draw_set_bright(OPT_I(0, 0)); RET_VOID; }
-static Value a_plot(VM *vm, int argc, Value *args) { UNUSED; draw_plot(ARG_I(0), ARG_I(1), OPT_I(2, -1)); RET_VOID; }
+static Value a_plot(VM *vm, int argc, Value *args) {
+    UNUSED;
+    int was = call_pal(vm, "plot", argc, args, 3);
+    draw_plot(ARG_I(0), ARG_I(1), OPT_I(2, -1));
+    ds.pal = (int8_t)was;
+    RET_VOID;
+}
 /* shade_at(x, y) / pal_at(x, y): the shade and the palette of the pixel on
  * screen at (x, y), through the camera; 0 off the screen */
 static Value a_shade_at(VM *vm, int argc, Value *args) { UNUSED; return v_int(draw_shade_at(ARG_I(0), ARG_I(1))); }
 static Value a_pal_at(VM *vm, int argc, Value *args) { UNUSED; return v_int(draw_pal_at(ARG_I(0), ARG_I(1))); }
 static Value a_line(VM *vm, int argc, Value *args) {
     UNUSED;
+    int was = call_pal(vm, "line", argc, args, 5);
     draw_line(ARG_I(0), ARG_I(1), ARG_I(2), ARG_I(3), OPT_I(4, -1));
+    ds.pal = (int8_t)was;
     RET_VOID;
 }
 static Value a_rect(VM *vm, int argc, Value *args) {
     UNUSED;
+    int was = call_pal(vm, "rect", argc, args, 5);
     draw_rect(ARG_I(0), ARG_I(1), ARG_I(2), ARG_I(3), OPT_I(4, -1), false);
+    ds.pal = (int8_t)was;
     RET_VOID;
 }
 static Value a_rect_fill(VM *vm, int argc, Value *args) {
     UNUSED;
+    int was = call_pal(vm, "rect_fill", argc, args, 5);
     draw_rect(ARG_I(0), ARG_I(1), ARG_I(2), ARG_I(3), OPT_I(4, -1), true);
+    ds.pal = (int8_t)was;
     RET_VOID;
 }
 /* rect_fill_fast(x, y, w, h [, c]): filled like cls(), so free of the dot limit,
  * depth set to the far plane, no blending */
 static Value a_rect_fill_fast(VM *vm, int argc, Value *args) {
     UNUSED;
+    int was = call_pal(vm, "rect_fill_fast", argc, args, 5);
     draw_rect_fill_fast(ARG_I(0), ARG_I(1), ARG_I(2), ARG_I(3), OPT_I(4, -1));
+    ds.pal = (int8_t)was;
     RET_VOID;
 }
 static Value a_circle(VM *vm, int argc, Value *args) {
     UNUSED;
+    int was = call_pal(vm, "circle", argc, args, 4);
     draw_circle(ARG_I(0), ARG_I(1), ARG_I(2), OPT_I(3, -1), false);
+    ds.pal = (int8_t)was;
     RET_VOID;
 }
 static Value a_circle_fill(VM *vm, int argc, Value *args) {
     UNUSED;
+    int was = call_pal(vm, "circle_fill", argc, args, 4);
     draw_circle(ARG_I(0), ARG_I(1), ARG_I(2), OPT_I(3, -1), true);
+    ds.pal = (int8_t)was;
     RET_VOID;
 }
 /* text is drawn with the cart's font in use (the built-in one if its slot is empty) */
 static Value a_text(VM *vm, int argc, Value *args) {
     UNUSED;
     ds.font = cur_font ? cur_font : &sys_font;   /* never the UI font */
+    int was = call_pal(vm, "text", argc, args, 4);
     int x = draw_text(ARG_S(0), ARG_I(1), ARG_I(2), OPT_I(3, -1));
+    ds.pal = (int8_t)was;
     ds.font = NULL;
     return v_int(x);
 }
@@ -118,7 +158,9 @@ static Value a_print(VM *vm, int argc, Value *args) {
     if (argc > 1) print_x = ARG_I(1);
     if (argc > 2) print_y = ARG_I(2);
     ds.font = cur_font ? cur_font : &sys_font;   /* never the UI font */
+    int was = call_pal(vm, "print", argc, args, 4);
     draw_text(s, print_x, print_y, OPT_I(3, -1));
+    ds.pal = (int8_t)was;
     int lines = 1;
     for (const char *p = s; *p; p++) lines += *p == '\n';
     print_y += lines * (cur_font ? cur_font->h : sys_font.h);
@@ -185,13 +227,13 @@ static Value a_clip(VM *vm, int argc, Value *args) {
 
 /* ---- depth, blending and the extra drawing commands ---- */
 
-/* set_depth([z]): draw at depth z from now on (-32768..32767, lower is nearer).
+/* depth([z]): draw at depth z from now on (-32768..32767, lower is nearer).
  * A pixel is only drawn where the depth buffer is z or further. cls() clears the
  * buffer to the far plane (32767) and the drawing depth to 0 */
-static Value a_set_depth(VM *vm, int argc, Value *args) {
+static Value a_depth(VM *vm, int argc, Value *args) {
     UNUSED;
     int z = OPT_I(0, 0);
-    if (z < INT16_MIN || z > INT16_MAX) vm_error(vm, "set_depth: %d out of range %d to %d", z, INT16_MIN, INT16_MAX);
+    if (z < INT16_MIN || z > INT16_MAX) vm_error(vm, "depth: %d out of range %d to %d", z, INT16_MIN, INT16_MAX);
     draw_set_depth(z);
     RET_VOID;
 }
@@ -214,7 +256,9 @@ static Value a_spray(VM *vm, int argc, Value *args) {
     if (n < 0) vm_error(vm, "spray: %d dots", n);
     if (n > DOT_LIMIT_MAX) n = DOT_LIMIT_MAX;      /* more could never be drawn in one frame */
     if (!rnd_fn) rnd_fn = native_get(native_find("rnd"))->fn;
+    int was = call_pal(vm, "spray", argc, args, 6);
     draw_spray(ARG_I(0), ARG_I(1), ARG_I(2), ARG_I(3), n, OPT_I(5, -1), spray_rng);
+    ds.pal = (int8_t)was;
     RET_VOID;
 }
 
@@ -254,16 +298,16 @@ static void need_tile(VM *vm, const char *what, int n) {
 
 static Value a_sprite(VM *vm, int argc, Value *args) {
     UNUSED;
-    need_tile(vm, "sprite", ARG_I(0));
+    need_tile(vm, "tile", ARG_I(0));
     draw_sprite(ARG_I(0), ARG_I(1), ARG_I(2), OPT_I(3, 1), OPT_I(4, 1), OPT_I(5, 0));
     RET_VOID;
 }
 
-/* sprite_ex(n, x, y, tw, th, dw, dh [, flags]): a tw x th block of tiles
+/* tile_ex(n, x, y, tw, th, dw, dh [, flags]): a tw x th block of tiles
  * stretched to dw x dh pixels */
 static Value a_sprite_ex(VM *vm, int argc, Value *args) {
     UNUSED;
-    need_tile(vm, "sprite_ex", ARG_I(0));
+    need_tile(vm, "tile_ex", ARG_I(0));
     draw_sprite_ex(ARG_I(0), ARG_I(1), ARG_I(2), ARG_I(3), ARG_I(4), ARG_I(5), ARG_I(6), OPT_I(7, 0));
     RET_VOID;
 }
@@ -549,21 +593,22 @@ static Value a_cpu(VM *vm, int argc, Value *args) { UNUSED; return v_int(platfor
 static Value a_cart_title(VM *vm, int argc, Value *args) { UNUSED; return v_str(str_from_c(vm, cart.title)); }
 
 NativeDef gb_gfx_natives[] = {
-    {"cls", 'v', "|i", a_cls},
+    {"cls", 'v', "|ii", a_cls},
     {"shade", 'v', "|i", a_shade},
     {"bright", 'v', "|i", a_bright},
-    {"plot", 'v', "ii|i", a_plot},
+    {"plot", 'v', "ii|ii", a_plot},
+    {"dot", 'v', "ii|ii", a_plot},   /* an alias of plot */
     {"shade_at", 'i', "ii", a_shade_at},
     {"pal_at", 'i', "ii", a_pal_at},
-    {"line", 'v', "iiii|i", a_line},
-    {"rect", 'v', "iiii|i", a_rect},
-    {"rect_fill", 'v', "iiii|i", a_rect_fill},
-    {"rect_fill_fast", 'v', "iiii|i", a_rect_fill_fast},
-    {"circle", 'v', "iii|i", a_circle},
-    {"circle_fill", 'v', "iii|i", a_circle_fill},
-    {"text", 'i', "sii|i", a_text},
+    {"line", 'v', "iiii|ii", a_line},
+    {"rect", 'v', "iiii|ii", a_rect},
+    {"rect_fill", 'v', "iiii|ii", a_rect_fill},
+    {"rect_fill_fast", 'v', "iiii|ii", a_rect_fill_fast},
+    {"circle", 'v', "iii|ii", a_circle},
+    {"circle_fill", 'v', "iii|ii", a_circle_fill},
+    {"text", 'i', "sii|ii", a_text},
     {"text_width", 'i', "s", a_text_width},
-    {"print", 'v', "|siii", a_print},
+    {"print", 'v', "|siiii", a_print},
     {"font_w", 'i', "", a_font_w},
     {"font_h", 'i', "", a_font_h},
     {"rgb", 'i', "iii", a_rgb},
@@ -572,17 +617,17 @@ NativeDef gb_gfx_natives[] = {
     {"palette", 'i', "|i", a_pal},  /* an alias of pal */
     {"pal_color", 'i', "ii", a_pal_color},
     {"clip", 'v', "|iiii", a_clip},
-    {"set_depth", 'v', "|i", a_set_depth},
+    {"depth", 'v', "|i", a_depth},
     {"blend", 'v', "|i", a_blend},
-    {"spray", 'v', "iiiii|i", a_spray},
+    {"spray", 'v', "iiiii|ii", a_spray},
     {"tex_quad", 'v', "iiiiiiiiiii", a_tex_quad},
     {"tex_quad_3d", 'v', "iiiiiiiiiiiiiii", a_tex_quad_3d},
 
-    {"sprite", 'v', "iii|iii", a_sprite},
-    {"sprite_ex", 'v', "iiiiiii|i", a_sprite_ex},
+    {"tile", 'v', "iii|iii", a_sprite},
+    {"tile_ex", 'v', "iiiiiii|i", a_sprite_ex},
     {"tile_pixel", 'i', "iii", a_tile_pixel},
     {"tile_plot", 'v', "iiii", a_tile_plot},
-    {"map_draw", 'v', "|iiiiii", a_map_draw},
+    {"map", 'v', "|iiiiii", a_map_draw},
     {"map_tile", 'i', "ii", a_map_tile},
     {"map_plot", 'v', "iii|i", a_map_plot},
     {"map_pal", 'i', "ii", a_map_pal},

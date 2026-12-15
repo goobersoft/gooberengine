@@ -70,8 +70,6 @@ function panel(m:int, px:int, py:int)
   clip()
 endfunction
 
-dot_limit(300000)                   ' seven panels plus the circles: about 200,000 dots
-
 repeat
   if btn_hit(BTN_A) then paused = not paused endif
   if btn_hit(BTN_B) then set = (set + 1) mod 3 endif

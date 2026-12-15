@@ -1,0 +1,31 @@
+' a drawing command's palette argument, after its shade: that call alone draws in
+' that palette, and pal() stays as it was. A shade of -1 is the pen.
+function pals_in(x0, y0, w, h, p)
+    local n = 0
+    for y = y0 to y0 + h - 1
+        for x = x0 to x0 + w - 1
+            if pal_at(x, y) = p then n = n + 1 endif
+        next
+    next
+    return n
+endfunction
+
+cls(SHADE_0)
+pal(3)
+plot(1, 1, SHADE_3, 4)
+dot(2, 1, -1, 5)
+line(0, 3, 9, 3, SHADE_2, 6)
+rect(0, 5, 3, 3, SHADE_1, 7)
+rect_fill(10, 0, 3, 3, SHADE_3, 8)
+rect_fill_fast(20, 0, 3, 3, SHADE_3, 9)
+circle_fill(30, 5, 2, SHADE_3, 10)
+spray(40, 0, 1, 1, 1, SHADE_3, 11)
+text("W", 50, 0, SHADE_3, 12)
+print("W", 100, 100, SHADE_3, 13)
+clip(70, 0, 5, 5) : cls(SHADE_2, 14) : clip()
+plot(60, 0, SHADE_3)
+plot(1, 1, SHADE_1, -1)
+write("each " + str(pal_at(1, 1)) + " " + str(pal_at(2, 1)) + " " + str(shade_at(2, 1)) + " " + str(pal_at(5, 3)) + " " + str(pal_at(0, 6)) + " " + str(pal_at(11, 1)) + " " + str(pal_at(21, 1)) + " " + str(pal_at(30, 5)) + " " + str(pal_at(40, 0)) + "~n")
+write("text " + str(pals_in(50, 0, 6, 10, 12) > 0) + " " + str(pals_in(100, 100, 6, 10, 13) > 0) + "~n")
+write("after " + str(pal_at(72, 2)) + " " + str(shade_at(72, 2)) + " " + str(pal_at(76, 2)) + " " + str(pal_at(60, 0)) + " " + str(shade_at(1, 1)) + " " + str(pal()) + "~n")
+plot(0, 0, SHADE_3, 16)

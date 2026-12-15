@@ -11,7 +11,9 @@
  *   ...                the file in it). Slotted files come first, by slot.
  *                      load_tileset() and friends still work on top of that.
  *
- * The file each editor has open is highlighted; * = changed, not saved.
+ * The file each editor has open is highlighted: brightly in the editor
+ * showing, by a line at its left in the others, so it shows which
+ * tileset and palette the map and tile previews use. * = changed, not saved.
  *
  * Right-click a file for rename (type the new name, Enter) or delete (Y to
  * confirm). main.gb can't be renamed or deleted: a cart starts there.
@@ -420,6 +422,7 @@ static void tree_frame(void) {
         bool active = row_active(r);
         if (active && r->sec == mode_sec) draw_rect(0, y, TREE_W, ROW, UI_RGB(1, 2, 3), true);
         else if (hover) draw_rect(0, y, TREE_W, ROW, UI_RGB(0, 1, 1), true);
+        if (active && r->sec != mode_sec) draw_rect(0, y, 1, ROW, UI_RGB(1, 2, 3), true);   /* another kind's pick, what the previews use: a line at its left */
         char label[16];
         snprintf(label, sizeof label, "%.*s%s", has_slot(r) ? 9 : 10, row_label(r), row_dirty(r) ? "*" : "");   /* clear of the slot */
         bool dark = active && r->sec == mode_sec;           /* black text on the bright highlight */

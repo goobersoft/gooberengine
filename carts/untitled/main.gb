@@ -7,6 +7,6 @@ while running
   if btn(BTN_A)
     running = false
   endif
-  map_draw()
+  map()
   flip()
 wend

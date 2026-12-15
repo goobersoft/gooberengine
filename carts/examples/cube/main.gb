@@ -89,7 +89,6 @@ function draw_cube()
 endfunction
 
 setup()
-dot_limit(300000)                     ' a full cls alone is 96,000 of the usual 100,000
 
 repeat
   if btn(BTN_LEFT) then vy :- 0.15 endif
@@ -113,14 +112,14 @@ repeat
     draw_cube()
   endif
 
-  set_depth(-32768)                   ' the HUD in front of everything
+  depth(-32768)                   ' the HUD in front of everything
   pal(7)
   rect_fill(0, 0, SCREEN_W, 12, SHADE_0)
   local c:string = "on" : if not cull then c = "off" endif
   text("tex_quad_3d cube   culling " + c + "   faces " + str(faces_drawn), 4, 1, SHADE_1)
   rect_fill(0, SCREEN_H - 12, SCREEN_W, 12, SHADE_0)
   text("arrows spin  A pause  B culling  C second cube", 4, SCREEN_H - 11, SHADE_2)
-  set_depth()
+  depth()
 
   text(dots_used(),0,20)
 

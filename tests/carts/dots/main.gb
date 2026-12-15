@@ -1,5 +1,6 @@
 ' the dot limit: pixels a cart may draw per frame
 write("limit " + str(dot_limit()) + "~n")
+dot_limit(100000)                ' low enough that a full screen plus a box goes over
 cls(SHADE_1)
 write("cls " + str(dots_used()) + "~n")
 rect_fill(0, 0, 400, 240, SHADE_2) : rect_fill(0, 0, 100, 100, SHADE_3)
@@ -19,4 +20,8 @@ camera(-10, 0) : clip(0, 0, 20, 240)
 rect_fill_fast(0, 0, 400, 2, SHADE_2)
 camera() : clip()
 write("fast " + str(dots_used()) + " " + str(shade_at(9, 0)) + " " + str(shade_at(10, 0)) + " " + str(shade_at(19, 1)) + " " + str(shade_at(20, 0)) + "~n")
+' dot is plot by another name: one pixel, one dot
+flip() : dot_limit(10)
+dot(3, 4, SHADE_3) : plot(5, 4)
+write("dot " + str(dots_used()) + " " + str(shade_at(3, 4)) + "~n")
 dot_limit(-1)

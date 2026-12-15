@@ -383,7 +383,7 @@ function draw_sky()
 endfunction
 
 function draw_hud()
-  set_depth(-32768)                    ' in front of everything
+  depth(-32768)                    ' in front of everything
   pal(0)
   'line(CX - 4, CY, CX + 4, CY, SHADE_3)
   'line(CX, CY - 4, CX, CY + 4, SHADE_3)
@@ -393,7 +393,7 @@ function draw_hud()
     local at:string = int(px) + "," + int(py) + "," + int(pz)
     text(at, SCREEN_W - 3 - text_width(at), 1, SHADE_2)
   endif
-  set_depth()
+  depth()
 endfunction
 
 ' ---------------------------------------------------------------- main

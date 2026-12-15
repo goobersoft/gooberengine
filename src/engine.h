@@ -10,7 +10,7 @@
  *            each pixel a shade or transparent (tilesets are monochrome)
  *   maps     1-10 screens (40 x 24 cells) each way, a tile number and a palette per cell
  *   slots    10 slots each for tilesets, maps, sound banks and songs (load_*, swap_*)
- *   dots     at most dot_limit() pixels drawn per frame (default 100,000)
+ *   dots     at most dot_limit() pixels drawn per frame (default 300,000)
  *   text     6 x 10 font cells (66 x 24 characters on screen), 5-wide letters
  *   input    pad: d-pad + A B C + Start (keyboard or game controller), keyboard, mouse
  *   frame    60 frames per second
@@ -41,7 +41,7 @@ const char *ge_version(void);      /* version.c: the compile date, YYYY-MM-DD */
 #define MAP_MAX_H (SCREEN_CELLS_H * MAP_MAX_SCREENS)
 #define MAP_EMPTY 0xFFFF      /* a map cell with no tile ('..' on disk); tile 0 is a real tile */
 #define NSLOTS 10
-#define DOT_LIMIT_DEFAULT 100000
+#define DOT_LIMIT_DEFAULT 300000
 #define DOT_LIMIT_MAX 1000000
 #define FONT_W 6               /* a character of the built-in font: 6 x 10 */
 #define FONT_H 10
@@ -173,7 +173,7 @@ extern const char *const res_default[NRES];  /* "tile-0", "map-0", "sfx-0", "mus
 extern const char *const res_old_default[NRES];  /* "tileset", "map", "sfx", "music", "font": older carts' */
 extern const char *const res_word[NRES];     /* "tileset", "map", "sound", "music", "font": for messages */
 
-/* the current resource of each kind: what drawing, sprite(), map_tile(), sfx()
+/* the current resource of each kind: what drawing, tile(), map_tile(), sfx()
  * and music() use. While a cart runs: its swapped-in slot (NULL if that slot
  * is empty). Otherwise: the file each editor has open. */
 extern Tileset *cur_tiles;
@@ -241,7 +241,7 @@ typedef struct {
     int8_t pal;                  /* pal(): the palette shades and tiles are drawn in, 0-15; -1 keeps each pixel's own */
     bool count_dots;             /* a cart is drawing: pixels count against the dot limit */
     const Font *font;            /* what draw_char uses; NULL = sys_font */
-    int16_t depth;               /* set_depth(): lower is nearer; a pixel is drawn if depth <= zbuf there */
+    int16_t depth;               /* depth(): lower is nearer; a pixel is drawn if depth <= zbuf there */
     uint8_t blend;               /* blend(): BLEND_NORMAL ... */
     int16_t bright;              /* bright(): -100 to 100 %, tiles drawn darker / lighter; 0 as they are */
 } DrawState;

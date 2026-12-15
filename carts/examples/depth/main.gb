@@ -2,7 +2,7 @@
 ' A: depth on / off.  B: shuffle the draw order.  Up / Down: tilt the rings.
 '
 ' Every pixel on screen remembers a depth, and lower numbers are nearer.
-' set_depth(z) sets the depth everything after it is drawn at, and a pixel
+' depth(z) sets the depth everything after it is drawn at, and a pixel
 ' only lands where nothing nearer is there already. So the order things are
 ' drawn in stops mattering: the planet is drawn LAST, yet the moons in front
 ' of it still cover it, because their depth is lower.
@@ -41,7 +41,7 @@ function draw_shape(k:int, t:fixed)
   local z:fixed = sin(a) * r            ' > 0 behind the planet, < 0 in front of it
   local size:fixed = 1 + (-z / 400.0)   ' a little bigger when nearer
 
-  if depth_on then set_depth(int(z)) else set_depth(0) endif
+  if depth_on then depth(int(z)) else depth(0) endif
   if outer
     local s:int = int(9 * size)
     pal(2)                            ' the boxes: orange to yellow, white edges
@@ -56,7 +56,6 @@ function draw_shape(k:int, t:fixed)
   endif
 endfunction
 
-dot_limit(200000)                      ' a full cls alone is 96,000 of the usual 100,000
 shuffle()
 
 repeat
@@ -76,7 +75,7 @@ repeat
   next
 
   ' the planet, drawn last, at depth 0
-  set_depth(0)
+  depth(0)
   pal(1)
   circle_fill(CX, CY, PLANET_R, SHADE_2)
   circle_fill(CX - 8, CY - 9, 16, 213)   ' between blue and sky: dithered
@@ -84,7 +83,7 @@ repeat
   circle(CX, CY, PLANET_R, SHADE_3)
 
   ' the HUD at the nearest depth there is, so nothing covers it
-  set_depth(-32768)
+  depth(-32768)
   pal(4)
   rect_fill(0, 0, SCREEN_W, 12, SHADE_0)
   local mode:string = "depth ON: lower z is nearer, draw order doesn't matter"

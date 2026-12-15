@@ -60,10 +60,10 @@ In every editor: Ctrl+S saves, Ctrl+R saves and runs, and Esc goes back to the {
 - Screen: 400 x 240 pixels, 60 frames a second.
 - Color: 64 fixed colors, 2 bits each of red, green and blue (r*16 + g*4 + b, see {rgb}). A cart doesn't draw in them directly: it draws in {shades} 0 to 255, through one of 16 {pal|palettes} of 4 of those colors. A shade between a palette's colors is dithered.
 - Tilesets are monochrome: their pixels are shades, so the same tiles can be drawn in any palette.
-- Tiles: a tileset is a 400 x 240 sheet of 960 tiles, 10 x 10 pixels each, 40 to a row: see {sprite}.
-- Maps: 1 to 10 screens each way, a screen being 40 x 24 cells: see {map_draw}.
+- Tiles: a tileset is a 400 x 240 sheet of 960 tiles, 10 x 10 pixels each, 40 to a row: see {tile}.
+- Maps: 1 to 10 screens each way, a screen being 40 x 24 cells: see {map}.
 - Slots: 10 each for tilesets, maps, sound banks, songs, fonts and palette files: see {slots}.
-- Dots: a cart may draw 100,000 pixels a frame: see {dot_limit}.
+- Dots: a cart may draw 300,000 pixels a frame (about three screens' worth): see {dot_limit}.
 - Text: the built-in font is 6 x 10, so 66 x 24 characters fit: see {text}.
 - Input: a pad (d-pad, A, B, C, Start), the keyboard and the mouse: see {btn}.
 - Sound: 8 voices, 8 drawable waves, 8 instruments and noise, 64 pitches, 64 sound effects: see {sfx}, {instruments}.
@@ -286,7 +286,7 @@ The selection is also the {map-editor|map editor}'s brush: pick a tile (or a blo
 - Left button: draw with shade A. Right button: pick up the shade under the mouse into A (or, with the right click {settings|setting} on color B, draw with shade B, which is transparent at first, so it erases).
 - The tools window has a slider of all 256 shades, from black at the top to white at the bottom; ticks mark the palette's 4 colors, and the slider snaps to them. Shades between two colors draw dithered. Left click or drag: shade A (the marker on the left), right: shade B (on the right); the bar under it is transparent.
 - 1 2 3 4: shade A is one of the palette's 4 colors (0, 85, 170, 255). [ and ]: shade A one darker / lighter (with Shift, 17).
-- , and . (or a click on one of the palette swatches right of the slider, each a square of its 4 colors): show the tiles in another palette. It is only how they look here, and the map editor shows the same one.
+- , and . (or a click on one of the palette strips under the slider, each a row of its 4 colors): show the tiles in another palette. It is only how they look here, and the map editor shows the same one.
 - Middle click: pick up a shade. Middle drag, Space + drag, or the wheel (Shift+wheel: across): pan. Ctrl+wheel: zoom.
 - P F L R O I: pencil, fill, line, rectangle, oval, pick a shade
 - While dragging a line, rectangle or oval: Shift keeps it 1:1 (a line snaps to across, up-down or 45 degrees; a rectangle becomes a square, an oval a circle). Ctrl fills a rectangle or oval, or, if it is set to filled, draws just its outline. A right click on the rectangle or oval button sets it to filled (marked with a dot) or back.
@@ -302,7 +302,7 @@ The selection is also the {map-editor|map editor}'s brush: pick a tile (or a blo
 
 A tileset drawn in another program comes in with {:import|IMPORT file.png}, or by dropping the .png on the window.
 
-A cart draws tiles with {sprite} and changes them with {tile_plot}.
+A cart draws tiles with {tile} and changes them with {tile_plot}.
 
 @ map-editor | Map editor
 `MAP` edits a map. The left button paints with the brush, the right button picks up the tile under the mouse (and its palette).
@@ -320,7 +320,7 @@ The brush follows the {tile-editor|tile editor}: the tile selected there (tile 0
 - G: guides. Ctrl+Z / Y: undo, redo.
 - Ctrl+S: save `maps/NAME.g64`. Ctrl+R: run. Esc: the shell.
 
-A cart draws the map with {map_draw} and reads it with {map_tile} and {map_pal}.
+A cart draws the map with {map} and reads it with {map_tile} and {map_pal}.
 
 @ sound-editor | Sound editor
 `SOUND` edits a sound bank: 64 sound effects and the 8 waves they play. Each effect has 32 steps; a step is a pitch, a wave, a volume and an effect. A wave is 0 to 7 (drawn), 8 to f (an {instruments|instrument}: sfx 0 to 7), or n (noise).
@@ -446,7 +446,7 @@ GooberBASIC is a BASIC in the style of BlitzBasic, written in lowercase.
 @ basics syntax statements .. | Basics
 - Keywords and names don't care about case: `print`, `Print` and `PRINT` are the same. Underscores count: `draw_rect` and `drawrect` are different.
 - Line ends are only spaces: a statement ends where its grammar says, so one can run over several lines and several can share a line (`x = 1 y = 2`). A `:` (or `;`) between them is allowed but never needed.
-- {comments|Comments} start with `'`. Longer ones go between `rem` and `endrem`.
+- {comments|Comments} start with `'`. Longer ones go between `'[[` and `]]`, or `rem` and `endrem`.
 - Calls always take parentheses, even with no arguments: `cls()`, `flip()`.
 - `include "other.gb"` pastes in another file: see {include}.
 - Code is written in lowercase with snake_case names. Types are named `t_something`, constants `UPPER_CASE`.
@@ -455,11 +455,15 @@ GooberBASIC is a BASIC in the style of BlitzBasic, written in lowercase.
             z                 ' one statement over two lines
 
 @ comments rem endrem | Comments
-A comment starts with `'` and runs to the end of the line. `rem` ... `endrem` makes a block comment over several lines.
+A comment starts with `'` and runs to the end of the line. `'[[` ... `]]` makes a block comment over several lines; it ends at the first `]]`, and a `'` just before that is only for looks. `rem` ... `endrem` does the same, ending at a line starting with `endrem`.
     ' a whole-line comment
     x = 1   ' after code
+    '[[
+    all of this
+    is ignored
+    ']]
     rem
-      all of this is ignored
+      so is this
     endrem
 In the code editor, Ctrl+/ comments or uncomments the selected lines.
 
@@ -633,7 +637,7 @@ See {exit} to leave a loop early.
     next
 Counts from `first` to `last` (both included), by 1 or by `step`. `step` must be a constant and may be negative. `next` takes no name (`next i` is an error). `for local i = ...` declares the loop variable too.
     for local i:int = 0 to 9
-      sprite(i, i * 10, 0)
+      tile(i, i * 10, 0)
     next
     for y = 10 to 0 step -2 ... next
 For lists use {eachin}. {exit} leaves the loop, {continue} goes on to the next number.
@@ -910,7 +914,7 @@ These come with GooberBASIC itself.
 - Memory: {gc_collect}
 
 @ print write input | print, write, input
-    print([text [, x, y [, c]]])
+    print([text [, x, y [, c [, p]]]])
     write(text)
     input([prompt])
 `print` draws a line of text on the screen like {text}, at a cursor that starts at the top-left. Each `print` goes on the line below the last one, and {cls} puts the cursor back at the top-left (so does running the cart). Give `x` and `y` to move the cursor first; the lines after carry on below from there, at that `x`. A new line in the string (`~n`) moves down a line too.
@@ -1052,9 +1056,9 @@ See also {len}, {str}, {string|strings}.
 @ API commands | The console API
 GooberEngine adds these to GooberBASIC. Arguments in brackets are optional. A color `c` is a {shades|shade}, 0 (darkest) to 255 (lightest), drawn in the palette {pal} picked; left out, the pen ({shade}) is used.
 # Screen
-{cls} {shade} {plot} {shade_at} {line} {rect} {rect_fill_fast} {circle} {text} {print} {text_width} {font_w} {shades} {pal} {pal_color} {palette-cycling|cycling} {rgb} {camera} {clip} {spray} {tex_quad} {set_depth} {blend}
+{cls} {shade} {plot} {shade_at} {line} {rect} {rect_fill_fast} {circle} {text} {print} {text_width} {font_w} {shades} {pal} {pal_color} {palette-cycling|cycling} {rgb} {camera} {clip} {spray} {tex_quad} {depth} {blend}
 # Tiles and maps
-{sprite} {sprite_ex} {bright} {tile_pixel} {map_draw} {map_tile} {map_pal} {map_pixel} {map_w} {slots}
+{tile} {tile_ex} {bright} {tile_pixel} {map} {map_tile} {map_pal} {map_pixel} {map_w} {slots}
 # Limits
 {dot_limit} {dots_used}
 # Sound
@@ -1067,8 +1071,8 @@ GooberEngine adds these to GooberBASIC. Arguments in brackets are optional. A co
 {SCREEN_W|sizes} {SHADE_0|shades} {PALETTES} {BTN_A|buttons} {KEY_A|keys} {BLEND_NORMAL|blend modes} {FLIP_X|flips}
 
 @ cls | cls
-    cls([c])
-Clears the screen to shade `c` (0, the palette's darkest, if left out), or just the {clip} rectangle if one is set. It doesn't count against the {dot_limit}. It also resets the depth buffer (see {set_depth}), ignores {blend}, and puts the {print} cursor back at the top-left.
+    cls([c [, p]])
+Clears the screen to shade `c` (0, the palette's darkest, if left out), or just the {clip} rectangle if one is set. It doesn't count against the {dot_limit}. It also resets the depth buffer (see {depth}), ignores {blend}, and puts the {print} cursor back at the top-left.
     repeat
       cls()
       draw_everything()
@@ -1077,15 +1081,16 @@ Clears the screen to shade `c` (0, the palette's darkest, if left out), or just 
 
 @ shade pen | shade
     shade([s])
-Sets the pen to the shade `s`, 0 (darkest) to 255 (lightest), the range {cls} takes: 0, 85, 170 and 255 are the palette's 4 colors, and the shades between are dithered (see {shades}). A drawing command whose shade is left out draws with the pen. A shade below 0 is taken as 0 and one above 255 as 255. A cart starts with the pen at 255, and `shade()` puts it back there.
+Sets the pen to the shade `s`, 0 (darkest) to 255 (lightest), the range {cls} takes: 0, 85, 170 and 255 are the palette's 4 colors, and the shades between are dithered (see {shades}). A drawing command whose shade is left out, or given as -1, draws with the pen. A shade below 0 is taken as 0 and one above 255 as 255. A cart starts with the pen at 255, and `shade()` puts it back there.
     shade(170)
     shade(SHADE_2)          ' the same
     rect(10, 10, 50, 20)    ' the palette's third color
     line(0, 0, 399, 239)    ' that too
 
-@ plot | plot
-    plot(x, y [, c])
-Draws one pixel of shade `c` (the pen if left out) at (x, y), through the {camera}. To read a pixel back, see {shade_at}.
+@ plot dot | plot, dot
+    plot(x, y [, c [, p]])
+    dot(x, y [, c [, p]])
+Draws one pixel of shade `c` (the pen if left out) at (x, y), through the {camera}. To read a pixel back, see {shade_at}. `dot` is another name for `plot`.
     plot(mouse_x(), mouse_y(), SHADE_3)
 
 @ shade_at pal_at pixel | shade_at, pal_at
@@ -1096,30 +1101,30 @@ A pixel on screen holds what it was drawn with: a {shades|shade} 0 to 255 and a 
     if pal_at(x, y) = 1 then hit_lava = true endif
 
 @ line | line
-    line(x1, y1, x2, y2 [, c])
+    line(x1, y1, x2, y2 [, c [, p]])
 Draws a line between two points, both ends included.
     line(0, 120, 399, 120, SHADE_2)
 
 @ rect rect_fill | rect, rect_fill
-    rect(x, y, w, h [, c])
-    rect_fill(x, y, w, h [, c])
+    rect(x, y, w, h [, c [, p]])
+    rect_fill(x, y, w, h [, c [, p]])
 An outlined / filled rectangle, `w` by `h` pixels, with its top-left at (x, y). For big solid boxes {rect_fill_fast} is free of the dot limit.
     rect(10, 10, 100, 50, SHADE_3)
     rect_fill(12, 12, 96, 46, 40)    ' dithered: 0 to 85
 
 @ rect_fill_fast | rect_fill_fast
-    rect_fill_fast(x, y, w, h [, c])
+    rect_fill_fast(x, y, w, h [, c [, p]])
 A filled rectangle drawn the way {cls} clears: whole rows at once, so it doesn't count against the {dot_limit}. In exchange there's no blending or depth test, and the depth there goes back to the far plane. Good for panels, bars and backgrounds.
     rect_fill_fast(0, 220, SCREEN_W, 20, SHADE_1)  ' a bar
 
 @ circle circle_fill | circle, circle_fill
-    circle(x, y, r [, c])
-    circle_fill(x, y, r [, c])
+    circle(x, y, r [, c [, p]])
+    circle_fill(x, y, r [, c [, p]])
 An outlined / filled circle with its centre at (x, y) and radius r.
     circle_fill(x, y, 6, SHADE_3)
 
 @ text | text
-    text(s, x, y [, c])
+    text(s, x, y [, c [, p]])
 Draws text with its top-left at (x, y), and gives back the x just after it. A new line in the string (`~n`) starts a line below. It uses the cart's font if it has one (see {load_font}), else the built-in 6 x 10 one. Text has one case: `"Hi"` and `"HI"` draw the same letters (capitals, in the built-in font).
     text("SCORE " + score, 4, 4, SHADE_3)
     local x = text("hp: ", 4, 14)
@@ -1156,7 +1161,7 @@ Tilesets hold shades too (see {tile_pixel}), so one set of tiles draws in any pa
     camera([x, y])
 Moves everything drawn afterwards by (-x, -y), so (x, y) becomes the screen's top-left corner: scroll a world bigger than the screen. `camera()` puts it back.
     camera(player_x - 200, player_y - 120)
-    map_draw()
+    map()
     camera()                 ' the score stays put
     text("SCORE " + score, 4, 4)
 
@@ -1167,9 +1172,13 @@ Picks palette `p` (0 to 15, `PALETTES` is 16) for everything drawn from now on, 
 
 `pal(-1)` draws in no palette: each pixel drawn keeps the palette it already has, and only its shade changes (with {blend}, shade a picture without recoloring it). {pal_at} reads a pixel's palette back.
 
+A drawing command that takes a shade `c` ({cls}, {plot}, {line}, {rect}, {rect_fill_fast}, {circle}, {text}, {print}, {spray}) also takes a palette `p` after it, 0 to 15 or -1. It draws in that palette for that one call, and `pal` stays as it was. Give the shade as -1 to draw with the pen ({shade}) in another palette.
+    rect_fill(0, 0, 50, 10, SHADE_3, 4)  ' in palette 4
+    text("HOT", 4, 4, -1, 2)  ' the pen, in palette 2
+
 The palettes come from the cart's palette file (`palettes/pal-0.g64`, made in the {palette-editor|palette editor}): 16 palettes of 4 colors, and {shades} 0 to 255 run from a palette's first color to its fourth. The same tiles drawn in another palette are another color: a red and a blue enemy, a hit flash, night and day.
-    pal(1) : sprite(12, ex, ey)     ' the red one
-    pal(8) : sprite(12, fx, fy)     ' the blue one
+    pal(1) : tile(12, ex, ey)     ' the red one
+    pal(8) : tile(12, fx, fy)     ' the blue one
     pal(0)
 A cart doesn't change palette colors; to animate them, see {palette-cycling|palette cycling}. A cart with more than one palette file switches between them with {load_palette} and {swap_palette}. Without a palette file a cart uses the default palettes.
 
@@ -1182,7 +1191,7 @@ Color `i` (0 to 3) of palette `p`: one of the console's 64 colors (see {rgb}).
 Lava that flows, water that runs, lights that blink: draw it once, in shades, then switch which palette it is drawn in each few frames. Make the palettes in the {palette-editor|palette editor}: the same 4 colors in each, turned one step along (Ctrl+Shift+Left / Right there).
     ' palettes 4, 5, 6 and 7: lava's colors, each turned one step
     pal(4 + (frame_count() / 8) mod 4)
-    map_draw(0, 20, 0, 200, 40, 4)   ' the lava rows
+    map(0, 20, 0, 200, 40, 4)   ' the lava rows
     pal(0)
 Only what is drawn after `pal` changes, so the rest of the screen keeps its colors. The example cart `examples/cycle` shows it all.
 
@@ -1193,7 +1202,7 @@ Limits drawing to a rectangle; pixels outside it aren't drawn (and don't count a
     cls(SHADE_1)         ' only the left half
 
 @ spray | spray
-    spray(x, y, w, h, n [, c])
+    spray(x, y, w, h, n [, c [, p]])
 Draws `n` dots at random places in a rectangle: stars, snow, sparks, static. It uses {rnd}'s numbers, so {seed_rnd} with the same seed repeats a spray.
     seed_rnd(7) : spray(0, 0, SCREEN_W, SCREEN_H, 200, SHADE_3)
 
@@ -1202,14 +1211,14 @@ Draws `n` dots at random places in a rectangle: stars, snow, sparks, static. It 
     tex_quad_3d(x0, y0, z0, ... x3, y3, z3, spr, sw, sh)
 Stretches the `sw` x `sh` block of tiles starting at tile `spr` over any four-cornered shape: corners top-left, top-right, bottom-right, bottom-left. The edges don't have to be parallel, so it rotates, skews and squashes. Give the corners in another order to flip or turn it.
 
-`tex_quad_3d` gives each corner a depth too, blended across the shape into the depth buffer, so shapes hide each other correctly in any order (see {set_depth}).
+`tex_quad_3d` gives each corner a depth too, blended across the shape into the depth buffer, so shapes hide each other correctly in any order (see {depth}).
     tex_quad(100, 50, 150, 60, 140, 110, 90, 100, 0, 2, 2)
 
-@ set_depth depth Z-buffer | set_depth
-    set_depth([z])
-Draws at depth `z` from now on (-32768 to 32767; `set_depth()` is 0). Lower is nearer. A pixel is drawn only where what's there already is as far or further, so near things hide far ones whatever order they're drawn in. {cls} pushes the screen back to the far plane and the depth back to 0.
-    set_depth(10) : sprite(tree, 100, 80)    ' behind
-    set_depth(0)  : sprite(hero, 104, 84)    ' in front
+@ depth Z-buffer | depth
+    depth([z])
+Draws at depth `z` from now on (-32768 to 32767; `depth()` is 0). Lower is nearer. A pixel is drawn only where what's there already is as far or further, so near things hide far ones whatever order they're drawn in. {cls} pushes the screen back to the far plane and the depth back to 0.
+    depth(10) : tile(tree, 100, 80)    ' behind
+    depth(0)  : tile(hero, 104, 84)    ' in front
 See {tex_quad_3d}, {blend}.
 
 @ blend BLEND_* set_blend | blend
@@ -1228,7 +1237,7 @@ In every mode the pixel takes the palette drawn in ({pal}): palettes are only nu
 
 @ bright brightness | bright
     bright([b])
-Draws tiles darker or lighter from now on: {sprite}, {sprite_ex}, {map_draw} and {tex_quad|tex_quad / tex_quad_3d}. `b` is a percentage, -100 to 100 (outside that it's taken as the nearest end), and `bright()` is 0: tiles as they are. A cart starts at 0.
+Draws tiles darker or lighter from now on: {tile}, {tile_ex}, {map} and {tex_quad|tex_quad / tex_quad_3d}. `b` is a percentage, -100 to 100 (outside that it's taken as the nearest end), and `bright()` is 0: tiles as they are. A cart starts at 0.
 
 Below 0 every shade of the tile goes that far of the way down to 0, so it keeps its detail as it fades: at -50 the shades 85, 170 and 255 come out as 43, 85 and 128. Above 0 each goes that far of the way up to 255. At -100 a tile is solid shade 0 (a silhouette), at 100 solid shade 255. Transparent pixels stay transparent.
 
@@ -1237,20 +1246,20 @@ It moves along the palette, so it looks like darkening when the palette runs fro
     tex_quad_3d(...)
     bright()
 
-@ sprite FLIP_X FLIP_Y | sprite
-    sprite(n, x, y [, w, h, flags])
+@ tile FLIP_X FLIP_Y | tile
+    tile(n, x, y [, w, h, flags])
 Draws tile `n` (0 to 959) from the tileset in use at (x, y), or a `w` x `h` block of tiles starting there (the sheet is 40 tiles wide, so the tile below `n` is `n + 40`). Transparent pixels aren't drawn. Flags: `FLIP_X`, `FLIP_Y`, or both added together.
-    sprite(0, x, y)                       ' one tile
-    sprite(4, x, y, 2, 2)                 ' a 20 x 20 sprite
-    sprite(4, x, y, 2, 2, FLIP_X)         ' facing left
-Tiles are drawn in the {tile-editor|tile editor}; see also {slots}. To draw one bigger or smaller, use {sprite_ex}.
+    tile(0, x, y)                       ' one tile
+    tile(4, x, y, 2, 2)                 ' a 20 x 20 sprite
+    tile(4, x, y, 2, 2, FLIP_X)         ' facing left
+Tiles are drawn in the {tile-editor|tile editor}; see also {slots}. To draw one bigger or smaller, use {tile_ex}.
 
-@ sprite_ex | sprite_ex
-    sprite_ex(n, x, y, tw, th, dw, dh [, flags])
-Draws a `tw` x `th` block of tiles starting at tile `n`, like {sprite}, but stretched or squashed to `dw` x `dh` pixels on screen. Each screen pixel takes the nearest pixel of the tiles, so whole-number scales stay sharp. Flags: `FLIP_X`, `FLIP_Y`, as for {sprite}. Every pixel drawn counts against the {dot_limit}, so a big sprite costs more.
-    sprite_ex(0, x, y, 1, 1, 20, 20)           ' one tile at 2x
-    sprite_ex(4, x, y, 2, 2, 60, 60, FLIP_X)   ' 3x, facing left
-    sprite_ex(4, x, y, 2, 2, 20, 10)           ' squashed flat
+@ tile_ex | tile_ex
+    tile_ex(n, x, y, tw, th, dw, dh [, flags])
+Draws a `tw` x `th` block of tiles starting at tile `n`, like {tile}, but stretched or squashed to `dw` x `dh` pixels on screen. Each screen pixel takes the nearest pixel of the tiles, so whole-number scales stay sharp. Flags: `FLIP_X`, `FLIP_Y`, as for {tile}. Every pixel drawn counts against the {dot_limit}, so a big sprite costs more.
+    tile_ex(0, x, y, 1, 1, 20, 20)           ' one tile at 2x
+    tile_ex(4, x, y, 2, 2, 60, 60, FLIP_X)   ' 3x, facing left
+    tile_ex(4, x, y, 2, 2, 20, 10)           ' squashed flat
 For turning a sprite, see {tex_quad}.
 
 @ tile_pixel tile_plot | tile_pixel, tile_plot
@@ -1259,12 +1268,12 @@ For turning a sprite, see {tex_quad}.
 Read / change pixel (x, y), 0 to 9, of tile `n` in the tileset in use: a {shades|shade} 0 to 255, or -1, transparent. Changes last until the cart stops.
     tile_plot(5, 4, 4, SHADE_3)
 
-@ map_draw | map_draw
-    map_draw([mx, my, sx, sy, w, h])
+@ map | map
+    map([mx, my, sx, sy, w, h])
 Draws `w` x `h` map cells, starting at cell (mx, my), with the first at screen pixel (sx, sy). Each cell is a 10 x 10 tile; empty cells aren't drawn. Each cell is drawn in the {pal|palette in use} plus its own palette ({map_pal}), wrapping past 15; with `pal(-1)` every pixel keeps its own palette. With nothing given it draws the whole map from (0, 0); pixels off the screen aren't drawn and don't count against the {dot_limit}.
-    map_draw(0, 0, 0, 0, 40, 24)   ' the map's first screen
+    map(0, 0, 0, 0, 40, 24)   ' the map's first screen
     camera(cam_x, cam_y)
-    map_draw()                     ' a scrolling level
+    map()                     ' a scrolling level
 See {map_tile}, {camera}, {map-editor|the map editor}.
 
 @ map_tile map_plot | map_tile, map_plot
@@ -1280,7 +1289,7 @@ See {map_pal}, {map_pixel}, {map_w}.
 
 @ map_pal | map_pal
     map_pal(x, y)
-The palette of cell (x, y) of the map in use, 0 to 15, or -1 for an empty cell or one outside the map. {map_draw} draws a cell in the palette in use ({pal}) plus this one, wrapping past 15, so a map whose cells are all palette 0 draws in whatever `pal()` chose, and cycling `pal()` still recolors the whole map. Set it in the {map-editor|map editor} (, and .) or with {map_plot}.
+The palette of cell (x, y) of the map in use, 0 to 15, or -1 for an empty cell or one outside the map. {map} draws a cell in the palette in use ({pal}) plus this one, wrapping past 15, so a map whose cells are all palette 0 draws in whatever `pal()` chose, and cycling `pal()` still recolors the whole map. Set it in the {map-editor|map editor} (, and .) or with {map_plot}.
     p = (map_pal(x, y) + 1) mod 16   ' the next palette
     map_plot(x, y, map_tile(x, y), p)
 
@@ -1300,8 +1309,8 @@ The map's size in cells: 40 to 400 wide, 24 to 240 high (1 to 10 screens each wa
     load_tileset(slot, "name")    swap_tileset(slot)
     load_map  load_sfx  load_music  load_font  load_palette
 Each kind of data has 10 slots, 0 to 9. The {file-tree|file tree} puts files in them before the cart starts; these functions change them while it runs. (Code has no slots: `main.gb` runs, and {include|includes} the rest.) `load_...(slot, "name")` loads a file of the cart into a slot; `swap_...(slot)` uses that slot from then on (and gives it back; with no slot, it gives the slot in use). `load_...(slot)` with no name empties a slot.
-- `load_tileset`: `tiles/name.g64`, for {sprite} and {map_draw}
-- `load_map`: `maps/name.g64`, for {map_draw} and {map_tile}
+- `load_tileset`: `tiles/name.g64`, for {tile} and {map}
+- `load_map`: `maps/name.g64`, for {map} and {map_tile}
 - `load_sfx`: `sfx/name.g64`, for {sfx} and the music's waves
 - `load_music`: `music/name.g64`, for {music} (swapping stops the song)
 - `load_font`: `fonts/name.g64`, for {text}
@@ -1313,7 +1322,7 @@ When the cart starts, each slot holds the file the {file-tree|file tree} gave it
 @ dot_limit dots_used dots | dot_limit, dots_used
     dot_limit([n])
     dots_used()
-Each frame may draw `dot_limit` pixels (100,000 to start with, at most 1,000,000). Past it, further pixels are dropped until the next {flip}, so an over-budget frame shows up unfinished. `dot_limit()` alone reads the limit; `dots_used()` is how many have been drawn since the last flip. F1 in a running cart shows them every frame (see {function-keys}).
+Each frame may draw `dot_limit` pixels (300,000 to start with, at most 1,000,000). Past it, further pixels are dropped until the next {flip}, so an over-budget frame shows up unfinished. `dot_limit()` alone reads the limit; `dots_used()` is how many have been drawn since the last flip. F1 in a running cart shows them every frame (see {function-keys}).
 
 The screen is 96,000 pixels, so draw only what changes: {cls} and {rect_fill_fast} are free, transparent and {clip}ped pixels don't count.
     text("dots " + dots_used(), 4, 230)
@@ -1388,7 +1397,7 @@ A cart that draws once and ends without calling `flip()` keeps its picture until
 @ frame_count | frame_count
     frame_count()
 Frames since the console started: 60 a second. Good for animation and timers.
-    sprite(16 + (frame_count() / 8) mod 4, x, y)    ' 4 frames
+    tile(16 + (frame_count() / 8) mod 4, x, y)    ' 4 frames
 
 @ cpu | cpu
     cpu()

@@ -65,10 +65,10 @@ function draw_frame()
 
   local w:int = int(t / 4) mod 4, l:int = int(t / 10) mod 4
   pal(3 + w)                             ' the same tiles every frame, in the next palette
-  sprite(WATER, 160, 20, 8, 16)
-  sprite(POOL, 120, 180, 16, 3)
+  tile(WATER, 160, 20, 8, 16)
+  tile(POOL, 120, 180, 16, 3)
   pal(7 + l)
-  sprite(LAVA, 305, 195, 9, 4)
+  tile(LAVA, 305, 195, 9, 4)
 
   pal(11 + int(t / 8) mod 5)
   text("PALETTE CYCLING", 4, 4, SHADE_3)

@@ -45,8 +45,6 @@ function bounce_walls()
   endif
 endfunction
 
-dot_limit(200000)                  ' a full cls alone is 96,000 of the usual 100,000
-
 repeat
   local mx:int = mouse_x(), my:int = mouse_y()
   local dx:int = mouse_dx(), dy:int = mouse_dy()

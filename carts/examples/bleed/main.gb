@@ -154,8 +154,6 @@ function labels()
   text("shades", 325 - text_width("shades") / 2, POOL_Y + 10, SHADE_3)
 endfunction
 
-dot_limit(250000)                   ' the sky alone is a full screen of dots
-
 repeat
   if btn_hit(BTN_A) then show_falls = not show_falls endif
   if btn_hit(BTN_B) then paused = not paused endif

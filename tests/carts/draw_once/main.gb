@@ -1,7 +1,7 @@
 ' draws one picture and ends without flip(): the console keeps it up
 pal(7) : cls(SHADE_0)
 text("drawn once: " + str(rgb(3, 2, 1)) + " " + str(text_width("abc")), 10, 10, SHADE_3)
-sprite(0, 0, 0)
+tile(0, 0, 0)
 map_plot(1, 1, 7) : print("map " + str(map_tile(1, 1)) + " " + str(map_tile(-1, 0)))
 tile_plot(7, 0, 0, SHADE_2) : print("tile " + str(tile_pixel(7, 0, 0)) + " " + str(tile_pixel(7, 1, 0)))
 print("pixel " + str(shade_at(10, 10)) + " " + str(pal_at(10, 10)))

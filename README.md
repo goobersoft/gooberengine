@@ -21,7 +21,7 @@ editor on a cart folder at any time.
 | Tiles | a tileset is a 400 × 240 sheet: 960 tiles of 10 × 10 pixels, 40 per row. Tiles are monochrome: a pixel is a shade 0–255 (0, 85, 170, 255 are a palette's 4 colors; the shades between are dithered) or transparent, so the same tiles draw in any palette |
 | Map | 1 to 10 screens each way (a screen is 40 × 24 cells), so up to 400 × 240 cells. A cell holds a tile number 0–959 and a palette 0–15, or nothing; tile 0 is a tile like any other |
 | Slots | 10 slots each for tilesets, maps, sound banks, songs, fonts and palette files. A cart loads files into slots and swaps between them while it runs |
-| Dots | a cart may draw 100,000 pixels a frame (`dot_limit` changes it, up to 1,000,000). The screen alone is 96,000, so redrawing only what changed pays off |
+| Dots | a cart may draw 300,000 pixels a frame (`dot_limit` changes it, up to 1,000,000). The screen alone is 96,000, so that's about three screens' worth of drawing |
 | Text | built-in 6×10 font, letters 5 wide: 66 × 24 characters. A cart can bring fonts of its own, 4×4 to 20×20. Capitals and lowercase letters, with descenders (see [The font](#the-font)) |
 | Input | a pad with a d-pad, three buttons **A B C** and **Start** (keyboard or game controller), plus raw keyboard and mouse |
 | Sound | 8 voices. Each plays one of 8 drawable waveforms (32 samples each), one of 8 instruments (sound effects 0–7 played as a note) or noise, at 64 pitches (C-2 to D#7) and 8 volumes. There are 64 sound effects |
@@ -585,21 +585,22 @@ A140c365                   C-5 on wave 1 and C-3 on wave 3 fading out
 
 These are added on top of the GooberBASIC core: `print`, math, strings, lists, `rnd`, `millisecs` and the rest.
 Arguments in `[brackets]` are optional.
-A color `c` is a **shade** 0–255, drawn in the palette `pal()` picked (see [Shades and palettes](#shades-and-palettes)). If you leave it out, the pen is used (color 3, shade 255, when a cart starts).
+A color `c` is a **shade** 0–255, drawn in the palette `pal()` picked (see [Shades and palettes](#shades-and-palettes)). If you leave it out, or give -1, the pen is used (color 3, shade 255, when a cart starts).
+A palette `p` after the color (0–15, or −1 for each pixel's own) draws that one call in that palette; `pal()` stays as it was.
 All drawing goes through `camera` and `clip`.
 
 ### Screen
 
 | Command | |
 |---|---|
-| `cls([c])` | clear the screen, or the clip rectangle if one is set (default shade 0) |
+| `cls([c [, p]])` | clear the screen, or the clip rectangle if one is set (default shade 0) |
 | `shade([s])` | set the pen, the shade 0–255 (like `cls`; values outside it are clamped) used when a command's color is left out; `shade()` is `shade(255)` |
-| `plot(x, y [, c])` | draw one pixel; read it back with `shade_at` / `pal_at` (see [Shades and palettes](#shades-and-palettes)) |
-| `line(x1, y1, x2, y2 [, c])` | draw a line |
-| `rect(x, y, w, h [, c])` / `rect_fill(...)` | outline / filled rectangle |
-| `rect_fill_fast(x, y, w, h [, c])` | filled rectangle drawn the way `cls` clears: free of the dot limit, but no blending or depth test, and its depth goes back to the far plane |
-| `circle(x, y, r [, c])` / `circle_fill(...)` | outline / filled circle |
-| `text(s, x, y [, c])` | draw text (`\n` breaks lines). Returns the x after the text |
+| `plot(x, y [, c [, p]])` / `dot(...)` | draw one pixel; read it back with `shade_at` / `pal_at` (see [Shades and palettes](#shades-and-palettes)) |
+| `line(x1, y1, x2, y2 [, c [, p]])` | draw a line |
+| `rect(x, y, w, h [, c [, p]])` / `rect_fill(...)` | outline / filled rectangle |
+| `rect_fill_fast(x, y, w, h [, c [, p]])` | filled rectangle drawn the way `cls` clears: free of the dot limit, but no blending or depth test, and its depth goes back to the far plane |
+| `circle(x, y, r [, c [, p]])` / `circle_fill(...)` | outline / filled circle |
+| `text(s, x, y [, c [, p]])` | draw text (`\n` breaks lines). Returns the x after the text |
 | `text_width(s)` | width of a string in pixels, in the font in use (6 per character in the built-in one) |
 | `font_w()` / `font_h()` | the size of a character of the font in use: `text` steps this far across, and down at a line break |
 | `rgb(r, g, b)` | a color's index (0–63) from channels 0–3: what `pixel` and `pal_color` give |
@@ -607,7 +608,7 @@ All drawing goes through `camera` and `clip`.
 | `pal([p])` / `palette([p])` | draw in palette `p` (0–15) from now on; gives back the palette in use before. `pal()` is `pal(0)` |
 | `pal_color(p, i)` | color `i` (0–3) of palette `p`, as an index 0–63 |
 | `clip([x, y, w, h])` | limit drawing to a rectangle. With no arguments, resets |
-| `spray(x, y, w, h, n [, c])` | `n` dots at random places in a rectangle. It uses `rnd()`'s numbers, so `seed_rnd()` repeats a spray |
+| `spray(x, y, w, h, n [, c [, p]])` | `n` dots at random places in a rectangle. It uses `rnd()`'s numbers, so `seed_rnd()` repeats a spray |
 | `tex_quad(x0, y0, x1, y1, x2, y2, x3, y3, spr, sw, sh)` | stretch the `sw` × `sh` block of tiles at tile `spr` over any four-cornered shape: top-left, top-right, bottom-right, bottom-left. The edges don't have to be parallel. Order the corners differently to flip or turn it |
 | `tex_quad_3d(x0, y0, z0, ..., x3, y3, z3, spr, sw, sh)` | the same, with a depth at each corner: x and y go straight to the screen (orthographic), and z, blended across the quad, goes into the depth buffer, so quads hide each other correctly whatever order they are drawn in |
 
@@ -619,7 +620,7 @@ Every pixel has a depth (−32768 to 32767). **Lower numbers are nearer.** A pix
 
 | Command | |
 |---|---|
-| `set_depth([z])` | draw at depth `z` from now on. `set_depth()` is 0 |
+| `depth([z])` | draw at depth `z` from now on. `depth()` is 0 |
 | `blend([b])` | how a drawn shade combines with the shade on screen: `BLEND_NORMAL` replaces, `BLEND_ADD` adds (up to 255), `BLEND_SUB` subtracts from the screen (down to 0), `BLEND_MAX` / `BLEND_MIN` (or `BLEND_HIGH` / `BLEND_LOW`) keep the higher / lower, `BLEND_AVG` takes the halfway shade, `BLEND_XOR` XORs. The pixel takes the palette drawn in, or keeps its own with `pal(-1)`. `blend()` is `BLEND_NORMAL`. `cls()` ignores it |
 
 ### Shades and palettes
@@ -643,8 +644,8 @@ Constants: `SHADE_0` (0), `SHADE_1` (85), `SHADE_2` (170), `SHADE_3` (255), `PAL
 
 ```
 cls(SHADE_0)
-pal(1) : sprite(12, ex, ey)          ' the red enemy
-pal(8) : sprite(12, fx, fy)          ' the same tile, blue
+pal(1) : tile(12, ex, ey)          ' the red enemy
+pal(8) : tile(12, fx, fy)          ' the same tile, blue
 pal(0) : rect_fill(0, 200, 400, 40, 128)   ' dithered: half grey 1, half grey 2 (shade_at() reads 128)
 ```
 
@@ -662,11 +663,11 @@ These use the tileset and map in use: the one swapped in last (slot 0 to start w
 
 | Command | |
 |---|---|
-| `sprite(n, x, y [, w, h, flags])` | draw tile `n` (0–959), or a w×h block of tiles from the sheet (40 per row). Flags: `FLIP_X`, `FLIP_Y` |
-| `sprite_ex(n, x, y, tw, th, dw, dh [, flags])` | a tw×th block of tiles stretched to dw×dh pixels (nearest pixel). Flags as for `sprite` |
-| `bright([b])` | draw tiles darker (−100 to 0) or lighter (0 to 100) from now on, a percentage of the way to shade 0 or 255 (−50 halves every shade, so detail stays): `sprite`, `sprite_ex`, `map_draw`, `tex_quad`, `tex_quad_3d`. `bright()` is 0, as drawn |
+| `tile(n, x, y [, w, h, flags])` | draw tile `n` (0–959), or a w×h block of tiles from the sheet (40 per row). Flags: `FLIP_X`, `FLIP_Y` |
+| `tile_ex(n, x, y, tw, th, dw, dh [, flags])` | a tw×th block of tiles stretched to dw×dh pixels (nearest pixel). Flags as for `tile` |
+| `bright([b])` | draw tiles darker (−100 to 0) or lighter (0 to 100) from now on, a percentage of the way to shade 0 or 255 (−50 halves every shade, so detail stays): `tile`, `tile_ex`, `map`, `tex_quad`, `tex_quad_3d`. `bright()` is 0, as drawn |
 | `tile_pixel(n, x, y)` / `tile_plot(n, x, y, c)` | read / write a tile pixel: a shade 0–255, or −1, transparent |
-| `map_draw([mx, my, sx, sy, w, h])` | draw map cells `mx,my` .. `+w,+h` at screen `sx,sy`. Empty cells are not drawn |
+| `map([mx, my, sx, sy, w, h])` | draw map cells `mx,my` .. `+w,+h` at screen `sx,sy`. Empty cells are not drawn |
 | `map_tile(x, y)` / `map_plot(x, y, t[, p])` | read / change a map cell. An empty cell, or one outside the map, reads as −1; `map_plot(x, y, -1)` empties a cell. `p` is its palette; left out, the cell keeps its own |
 | `map_pal(x, y)` | a map cell's palette 0–15 (−1: empty or outside), drawn counted up from `pal()` |
 | `map_pixel(px, py)` | the shade at pixel (`px`, `py`) of the map, counted from its top-left corner: what `tile_pixel(map_tile(px / 10, py / 10), px mod 10, py mod 10)` would give. −1 where the tile is transparent, the cell is empty, or it's outside the map. The camera doesn't apply: for pixel-perfect collisions in world coordinates |
@@ -702,7 +703,7 @@ GooberEngine draws in software, so each frame has a budget of pixels ("dots"). E
 
 | Command | |
 |---|---|
-| `dot_limit([n])` | set the limit (0 to 1,000,000; 100,000 to start with). Returns the limit; `dot_limit()` alone reads it |
+| `dot_limit([n])` | set the limit (0 to 1,000,000; 300,000 to start with). Returns the limit; `dot_limit()` alone reads it |
 | `dots_used()` | pixels drawn since the last `flip()` |
 
 The screen is 96,000 pixels, so filling it with a map or a full-screen `rect_fill` uses almost the whole budget. Draw only what changes: clear with `cls()` instead of drawing a background, use `rect_fill_fast()` for solid boxes like panels and bars, and use `clip()` to keep drawing to the part that needs it. [Seedling](carts/examples/seedling/main.gb) does both.
@@ -792,7 +793,7 @@ The examples are in their own folder: `CD examples`, then `DIR`, `RUN depth` and
 | Cart | Shows |
 |---|---|
 | [carts/hello](carts/hello/main.gb) | shades and palettes, shapes, text, pad input |
-| [carts/examples/depth](carts/examples/depth/main.gb) | the depth buffer: circles and squares orbiting a planet, drawn in a shuffled order and still sorted by `set_depth`. A turns depth off to compare with plain draw order |
+| [carts/examples/depth](carts/examples/depth/main.gb) | the depth buffer: circles and squares orbiting a planet, drawn in a shuffled order and still sorted by `depth`. A turns depth off to compare with plain draw order |
 | [carts/examples/rotate](carts/examples/rotate/main.gb) | sprites of 1×1, 2×2 and 4×4 tiles turning around their centres with `tex_quad`, big and at their real size |
 | [carts/examples/mouse](carts/examples/mouse/main.gb) | grab a bouncing ball and throw it: `mouse_dx` / `mouse_dy` become its speed, the right button pulls it to the pointer, the middle one changes its color and the wheel its size |
 | [carts/examples/cube](carts/examples/cube/main.gb) | a dice cube (a 2×2-tile texture per face) spinning in perspective with `tex_quad_3d`: back-face culling, and a second cube cutting through the first |
@@ -972,7 +973,7 @@ GooberEngine finds the runtimes in `$GOOBERENGINE_RUNTIMES`, then in `runtimes/`
 9. **Many files** ✅
    - Tilesets of 960 tiles (400 × 240) and maps of 1–10 screens each way, in compact base-64 `.g64` files under `tiles/` and `maps/`. Sound banks and songs live under `sfx/` and `music/`.
    - 10 run-time slots per kind: `load_tileset` / `swap_tileset`, `load_map` / `swap_map`, `load_sfx` / `swap_sfx`, `load_music` / `swap_music`.
-   - The dot limit: `dot_limit()` and `dots_used()`, 100,000 pixels a frame by default.
+   - The dot limit: `dot_limit()` and `dots_used()`, 300,000 pixels a frame by default.
    - A file tree beside every editor, several `.gb` files in the code editor, and a tile editor with a pannable, zoomable tileset and floating tile and tools windows.
    - Old carts' `tiles.txt` / `map.txt` / `sfx.txt` / `music.txt` are read and converted by the next `SAVE`.
    - Right-click in the tree to rename or delete a file.

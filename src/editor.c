@@ -63,7 +63,7 @@ typedef struct {
     char path[PATH_MAX];
     Snap undo[MAX_UNDO], redo[MAX_UNDO];
     int nundo, nredo, last_kind, last_kind_line;
-    bool *rem_at;                /* rem-block state at the start of each line */
+    uint8_t *rem_at;             /* comment-block state at each line start: 0, REM_BLOCK or REM_BRACKET */
     int rem_cap;
     bool rem_dirty;
     char status[512];
@@ -566,21 +566,30 @@ static bool word_is(const char *s, int n, int i, const char *w) {
     return i + wl == n || !is_ident((unsigned char)s[i + wl]);
 }
 
-/* colors one line; col may be NULL to only track the rem-block state */
-static void color_line(const char *s, int n, uint8_t *col, bool *rem) {
+enum { REM_BLOCK = 1, REM_BRACKET = 2 };   /* inside Rem ... EndRem / '[[ ... ]] */
+
+/* colors one line; col may be NULL to only track the comment-block state */
+static void color_line(const char *s, int n, uint8_t *col, uint8_t *rem) {
 #define PAINT(a, b, c) do { if (col) for (int k_ = (a); k_ < (b); k_++) col[k_] = (uint8_t)(c); } while (0)
     int i = 0;
     while (i < n) {
         if (*rem) {
-            int j = i;
-            while (j < n && !word_is(s, n, j, "endrem")) j++;
+            bool br = *rem == REM_BRACKET;
+            int j = i, wl = br ? 2 : 6;
+            while (j < n && !(br ? j + 1 < n && s[j] == ']' && s[j + 1] == ']' : word_is(s, n, j, "endrem"))) j++;
             if (j >= n) { PAINT(i, n, C_COMMENT); return; }
-            PAINT(i, j + 6, C_COMMENT);
-            i = j + 6;
-            *rem = false;
+            PAINT(i, j + wl, C_COMMENT);
+            i = j + wl;
+            *rem = 0;
             continue;
         }
         unsigned char c = (unsigned char)s[i];
+        if (c == '\'' && i + 2 < n && s[i + 1] == '[' && s[i + 2] == '[') {
+            PAINT(i, i + 3, C_COMMENT);
+            i += 3;
+            *rem = REM_BRACKET;
+            continue;
+        }
         if (c == '\'') { PAINT(i, n, C_COMMENT); return; }
         if (c == '"') {
             int j = i + 1;
@@ -610,7 +619,7 @@ static void color_line(const char *s, int n, uint8_t *col, bool *rem) {
                 lower[wl] = 0;
                 if (!strcmp(lower, "rem")) {
                     PAINT(i, j, C_COMMENT);
-                    *rem = true;
+                    *rem = REM_BLOCK;
                     i = j;
                     continue;
                 }
@@ -629,7 +638,7 @@ static void color_line(const char *s, int n, uint8_t *col, bool *rem) {
 }
 
 void editor_color_code(const char *s, int n, uint8_t *col) {
-    bool rem = false;
+    uint8_t rem = 0;
     color_line(s, n, col, &rem);
 }
 
@@ -649,7 +658,7 @@ bool editor_word_at_cursor(char *out, size_t n) {
     static uint8_t cols[4096];
     if (len > (int)sizeof cols) len = (int)sizeof cols;
     if (x > len) x = len;
-    bool rem = E.rem_at[E.cy];
+    uint8_t rem = E.rem_at[E.cy];
     color_line(s, len, cols, &rem);
     /* the character to look at: a name's character at or just before the cursor wins, then any non-space */
     #define IDENT_AT(i) ((i) >= 0 && (i) < len && (is_ident((unsigned char)s[i]) || \
@@ -690,9 +699,9 @@ static void update_rem_state(void) {
     if (!E.rem_dirty) return;
     if (E.rem_cap < E.n + 1) {
         E.rem_cap = E.n + 64;
-        E.rem_at = realloc(E.rem_at, sizeof(bool) * (size_t)E.rem_cap);
+        E.rem_at = realloc(E.rem_at, sizeof(uint8_t) * (size_t)E.rem_cap);
     }
-    bool rem = false;
+    uint8_t rem = 0;
     for (int y = 0; y < E.n; y++) {
         E.rem_at[y] = rem;
         color_line(E.lines[y].s, E.lines[y].len, NULL, &rem);
@@ -1257,7 +1266,7 @@ static void draw(void) {
             if (b > a) draw_rect(GUTTER + a * CW - 1, py, (b - a) * CW, CH, C_SEL, true);
         }
 
-        bool rem = E.rem_at[y];
+        uint8_t rem = E.rem_at[y];
         int len = l->len < (int)sizeof cols ? l->len : (int)sizeof cols;
         color_line(l->s, len, cols, &rem);
         for (int c = 0; c < COLS; c++) {
