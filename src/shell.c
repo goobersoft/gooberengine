@@ -493,17 +493,25 @@ static int do_run(void) {
     return r;
 }
 
-/* run from an editor; however the cart stops, land in the console, which has
- * printed its error, if any. An error in one of the cart's .gb files
- * is also marked at its line in the code editor, ready for the next Esc. */
-void ui_run_from_editor(void) {
+/* run, then land where the STOP TO CONSOLE setting says. On: in the console,
+ * which has printed the error, if any; an error in one of the cart's .gb
+ * files is also marked at its line in the code editor, ready for the next Esc.
+ * Off: back in `from`, the editor it was run from (the code editor when run
+ * from the shell), or at the error's line in the code editor. An error with
+ * no line to show stays in the console, where its message is. */
+static void run_and_land(int from) {
     int r = do_run();
     ui_mode = MODE_SHELL;
     size_t fl = strlen(cart_err_file);
     bool cart_file = fl > 3 && !strcmp(cart_err_file + fl - 3, ".gb") && !strchr(cart_err_file, '/');
-    if (r == 1 && cart_err_line > 0 && cart_file && editor_open_file(cart_err_file))
-        editor_show_error(cart_err_line, cart_err_msg);
+    bool marked = r == 1 && cart_err_line > 0 && cart_file && editor_open_file(cart_err_file);
+    if (marked) editor_show_error(cart_err_line, cart_err_msg);
+    if (settings.stop_to_console || !cart.loaded) return;
+    if (marked) ui_mode = MODE_EDITOR;
+    else if (r != 1) ui_switch(from == MODE_SHELL ? MODE_EDITOR : from);
 }
+
+void ui_run_from_editor(void) { run_and_land(ui_mode); }
 
 void ui_switch(int mode) {
     if (mode != MODE_SHELL && !cart.loaded) {
@@ -820,7 +828,7 @@ void shell_exec(const char *raw) {
         else if (confirm_discard(again)) do_load(arg);
     } else if (!strcasecmp(cmd, "run")) {
         if (*arg && (!confirm_discard(again) || !do_load(arg))) return;
-        do_run();
+        run_and_land(MODE_SHELL);
     } else if (!strcasecmp(cmd, "export") || !strcasecmp(cmd, "download")) {
         char err[512], out[4096], first[16] = "";
         sscanf(arg, "%15s", first);
@@ -1075,7 +1083,7 @@ void shell_frame(void) {
     if (in.key_hit[SDL_SCANCODE_F10]) { settings_open(); return; }
     for (int i = 0; i < in.nevents; i++)    /* Ctrl+R: same as RUN, like in the editors */
         if (in.events[i].type == EV_KEY && in.events[i].sc == SDL_SCANCODE_R &&
-            (in.events[i].mod & MOD_CTRL) && !(in.events[i].mod & MOD_ALT)) { do_run(); return; }
+            (in.events[i].mod & MOD_CTRL) && !(in.events[i].mod & MOD_ALT)) { run_and_land(MODE_SHELL); return; }
     if (in.escape) {
         if (inlen == 0 && cart.loaded) { open_editor(); return; }
         inlen = cur = 0;

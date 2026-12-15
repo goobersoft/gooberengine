@@ -15,6 +15,7 @@
  *   code font    tiny  small  normal  large  huge   (Ctrl + wheel in the editor too)
  *   ui font      normal  bold          (the shell's and editors', not games')
  *   right click  eyedrop  color B      (the tile editor's)
+ *   stop to console  on               a stopped cart lands in the console; off: the editor
  *   effects      post-processing >
  *
  * Up / Down pick a line, Left / Right (or clicks) change it, Esc or F10 goes
@@ -38,16 +39,16 @@
 
 #define TOP FONT_H
 #define BOT (SCREEN_H - FONT_H)
-#define ROWS_Y (TOP + 16)
-#define ROW_H 18
+#define ROWS_Y (TOP + 12)
+#define ROW_H 16                /* 12 lines and the keys line fit above the bottom bar */
 #define LABEL_X 10
 #define CTRL_X 86
 #define CELL 8                  /* a volume step */
 
 static const char *const right_labels[NRIGHTS] = {"eyedrop", "color B"};
 
-enum { S_THEME, S_VOLUME, S_MUSIC, S_SFX, S_FULLSCREEN, S_SCALE, S_INDENT, S_CODEFONT, S_UIFONT, S_RIGHT, S_EFFECTS, NSET };
-static const char *const labels[NSET] = {"theme", "volume", "music", "sound fx", "fullscreen", "window size", "indent", "code font", "ui font", "right click", "effects"};
+enum { S_THEME, S_VOLUME, S_MUSIC, S_SFX, S_FULLSCREEN, S_SCALE, S_INDENT, S_CODEFONT, S_UIFONT, S_RIGHT, S_STOP, S_EFFECTS, NSET };
+static const char *const labels[NSET] = {"theme", "volume", "music", "sound fx", "fullscreen", "window size", "indent", "code font", "ui font", "right click", "stop to console", "effects"};
 static const char *const hints[NSET] = {
     "the colors of the shell and the editors",
     "all sound",
@@ -59,6 +60,7 @@ static const char *const hints[NSET] = {
     "the code editor's font (Ctrl + wheel there too)",
     "the shell's and editors' letters (not games')",
     "the tile editor's right button: pick a color up, or draw with color B",
+    "off: a stopped cart goes back to its editor",
     "CRT bend, tint, saturation, scanlines, burn, bleed",
 };
 
@@ -184,6 +186,10 @@ static void change(int row, int d) {
         case S_RIGHT:
             settings.tile_right = (settings.tile_right + d + NRIGHTS) % NRIGHTS;
             status(ui_col(COL_SKY), "right click: %s", right_labels[settings.tile_right]);
+            break;
+        case S_STOP:
+            settings.stop_to_console = !settings.stop_to_console;
+            status(ui_col(COL_SKY), "stop to console: %s", settings.stop_to_console ? "on" : "off (back to the editor)");
             break;
         case S_EFFECTS:
             if (d > 0) { S.page = 1; S.drag = -1; }
@@ -345,13 +351,14 @@ static void draw_row(int row, bool click) {
             draw_text(n, CTRL_X + VOLUME_MAX * CELL + 6, cy, UI_RGB(2, 3, 3));
             break;
         }
-        case S_FULLSCREEN: {
-            const char *t = settings.fullscreen ? "on" : "off";
+        case S_FULLSCREEN: case S_STOP: {
+            bool v = row == S_FULLSCREEN ? settings.fullscreen : settings.stop_to_console;
+            int x = row == S_STOP ? LABEL_X + text_width(labels[S_STOP]) + 8 : CTRL_X;   /* its label runs past CTRL_X */
             int w = text_width("off") + 6;
-            bool over = inside(CTRL_X - 2, cy - 1, w, FONT_H + 2);
-            draw_rect(CTRL_X - 2, cy - 1, w, FONT_H + 2, settings.fullscreen ? UI_RGB(1, 2, 3) : UI_RGB(0, 1, 2), true);
-            if (over) draw_rect(CTRL_X - 3, cy - 2, w + 2, FONT_H + 4, COL_YELLOW, false);
-            draw_text(t, CTRL_X + 1, cy, settings.fullscreen ? COL_BLACK : UI_RGB(2, 3, 3));
+            bool over = inside(x - 2, cy - 1, w, FONT_H + 2);
+            draw_rect(x - 2, cy - 1, w, FONT_H + 2, v ? UI_RGB(1, 2, 3) : UI_RGB(0, 1, 2), true);
+            if (over) draw_rect(x - 3, cy - 2, w + 2, FONT_H + 4, COL_YELLOW, false);
+            draw_text(v ? "on" : "off", x + 1, cy, v ? COL_BLACK : UI_RGB(2, 3, 3));
             if (over && click) change(row, 1);
             break;
         }
@@ -475,12 +482,12 @@ static void draw(void) {
         if (S.drag >= 0 && !in.mouse[1]) { S.drag = -1; save(); }      /* a drag saves when it lets go */
         draw_text("settings > effects", LABEL_X, TOP + 3, COL_WHITE);
         for (int r = 0; r < NFXROWS; r++) draw_fx_row(r, click);
-        draw_text("left/right: change (shift: by 1)   Esc: back", LABEL_X, row_y(NFXROWS) + 6, UI_RGB(1, 2, 2));
+        draw_text("left/right: change (shift: by 1)   Esc: back", LABEL_X, row_y(NFXROWS) + 4, UI_RGB(1, 2, 2));
         hint = S.fx_row == F_RESET ? reset_hint : S.fx_row == F_CART ? cart_hint : fx[S.fx_row].hint;
     } else {
         draw_text("settings", LABEL_X, TOP + 3, COL_WHITE);
         for (int r = 0; r < NSET; r++) draw_row(r, click);
-        draw_text("up/down: choose   left/right: change   Esc: back", LABEL_X, row_y(NSET) + 6, UI_RGB(1, 2, 2));
+        draw_text("up/down: choose   left/right: change   Esc: back", LABEL_X, row_y(NSET) + 4, UI_RGB(1, 2, 2));
         hint = hints[S.row];
     }
 

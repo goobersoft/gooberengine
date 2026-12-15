@@ -303,21 +303,30 @@ out=$($GE --headless --frames 30 --exec "help zzqqx" 2>&1); said "help: HELP unk
 out=$($GE --headless --frames 40 --exec "load examples/seedling" --type 'tiles{enter}{f1}' 2>&1); said "help: F1 in the tile editor" '[help] Tile editor'
 
 # the indent line (the 7th, fourth from the bottom): smart, auto, none
-out=$($GE --headless --frames 30 --exec settings --type '{up}{up}{up}{up}{up}{right}' 2>&1); said "settings: indent" '[settings] indent: auto'
+out=$($GE --headless --frames 30 --exec settings --type '{up}{up}{up}{up}{up}{up}{right}' 2>&1); said "settings: indent" '[settings] indent: auto'
 sethas "settings: indent kept" 'indent = auto'
 # the right click line (second from the bottom): the tile editor's right button, eyedrop at first
 sethas "settings: right click is eyedrop at first" 'tile_right = eyedrop'
-out=$($GE --headless --frames 30 --exec settings --type '{up}{up}{right}' 2>&1); said "settings: right click" '[settings] right click: color B'
+out=$($GE --headless --frames 30 --exec settings --type '{up}{up}{up}{right}' 2>&1); said "settings: right click" '[settings] right click: color B'
 sethas "settings: right click kept" 'tile_right = color_b'
 # the code font line (fourth from the bottom): tiny, small, normal (at first), large, huge
 sethas "settings: code font is normal at first" 'code_font = normal'
-out=$($GE --headless --frames 30 --exec settings --type '{up}{up}{up}{up}{right}' 2>&1); said "settings: code font" '[settings] code font: large'
+out=$($GE --headless --frames 30 --exec settings --type '{up}{up}{up}{up}{up}{right}' 2>&1); said "settings: code font" '[settings] code font: large'
 sethas "settings: code font kept" 'code_font = large'
 # the ui font line (third from the bottom): normal (at first), bold; games keep the built-in font
 sethas "settings: ui font is normal at first" 'ui_font = normal'
-out=$($GE --headless --frames 30 --exec settings --type '{up}{up}{up}{right}' 2>&1); said "settings: ui font" '[settings] ui font: bold'
+out=$($GE --headless --frames 30 --exec settings --type '{up}{up}{up}{up}{right}' 2>&1); said "settings: ui font" '[settings] ui font: bold'
 sethas "settings: ui font kept" 'ui_font = bold'
-out=$($GE --headless --frames 30 --exec settings --type '{up}{up}{up}{right}' 2>&1); sethas "settings: ui font wraps" 'ui_font = normal'
+out=$($GE --headless --frames 30 --exec settings --type '{up}{up}{up}{up}{right}' 2>&1); sethas "settings: ui font wraps" 'ui_font = normal'
+sethas "settings: stop to console is on at first" 'stop_to_console = yes'
+out=$($GE --headless --frames 30 --exec settings --type '{up}{up}{enter}' 2>&1); said "settings: stop to console" '[settings] stop to console: off'
+sethas "settings: stop to console kept" 'stop_to_console = no'
+# off: a run from an editor comes back to it, and so does RUN from the shell (to the code editor)
+edit "stop to editor" '{ctrl+r}{esc}{ctrl+end}{enter}zzz{ctrl+s}';                     has "stop to editor: back in the editor" 'zzz'
+edit "stop to editor, font" '{click:127,5}{f8}a{del}{ctrl+r}{esc}help{enter}'
+printf '%s' "$out" | grep -qF 'RUN [name]' && bad "stop to editor, font: landed in the console" "$out" || ok
+edit "stop to editor, shell" '{esc}run{enter}{esc}{ctrl+end}{enter}yyy{ctrl+s}';         has "stop to editor, shell RUN" 'yyy'
+$GE --headless --frames 30 --exec settings --type '{up}{up}{enter}' > /dev/null 2>&1; sethas "settings: stop to console back on" 'stop_to_console = yes'
 cp "$ST" build/settings.bak
 for f in normal bold; do
     printf 'ui_font = %s\n' $f > "$ST"

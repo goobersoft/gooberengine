@@ -531,7 +531,7 @@ void shell_exec(const char *line);
 void shell_exec_discarding(const char *line);  /* shell_exec, answering Y to "discard them?" */
 void shell_import_png(const char *file, const char *name);   /* IMPORT file.png [name], or a dropped PNG */
 void shell_frame(void);
-void ui_run_from_editor(void);   /* save, run, then come back to the editor (on the error line) */
+void ui_run_from_editor(void);   /* save, run, then land in the console, or (stop_to_console off) back in this editor */
 extern bool shell_quit;
 bool ui_global_key(const KeyEvent *ev);   /* F1 help, F8 tree, F10 settings: true if used */
 void ui_tree_button(void);                /* the file tree's toggle, at the view's top left */
@@ -667,6 +667,7 @@ typedef struct {
     int fx_burn;                            /* 0-FX_BURN_MAX: how slowly lit pixels fade out */
     int fx_bleed;                           /* 0-100: how far each color smears to the right */
     bool cart_fx;                           /* a running cart's header.txt fx_ lines take over these (postfx_cart) */
+    bool stop_to_console;                   /* a stopped cart lands in the console; off: in the editor it ran from */
     char bbs_handle[17];                    /* the name the BBS shows on your posts and uploads */
     char bbs_key[65];                       /* the handle's password, as a key (bbs.h): "" if it has none */
     char last_cart[4096];                   /* the cart open at the last quit: its folder, "untitled", or "" */

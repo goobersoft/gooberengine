@@ -132,7 +132,7 @@ For the code editor, GooberBASIC also exports two read-only lookups: `lex_is_key
 | `TITLE`, `AUTHOR`, `VERSION [text]` | show the cart's title (author, version), or set it: `header.txt` is written at once. `TITLE ""` goes back to the folder's name |
 | `HEADER` | edit the title, author and version on a screen (or the **header** button at the bottom of the file tree): each change is written as you type |
 | `THEME [name]` | the editors' colors: `blue` (the default), `green`, `orange` or `grey` (`white` works too). Remembered for next time. `THEME` alone shows the one in use |
-| `SETTINGS` | open the [settings](#settings) screen (F10): theme, volume, fullscreen, window size, indent, code font, right click, effects |
+| `SETTINGS` | open the [settings](#settings) screen (F10): theme, volume, fullscreen, window size, indent, code font, right click, stop to console, effects |
 | `HELP [word]` | list the commands; with a word, open its page in the [manual](#help) (`DOCS` alone opens the contents) |
 | `FOLDER` | where carts are read from |
 | `CLS` | clear the screen |
@@ -185,6 +185,7 @@ F10, `SETTINGS` in the shell, or the **settings** button at the bottom left of t
 | code font | the code editor's letters: **tiny** (3×5), **small** (4×8), **normal** (the system font, the default), **large** (a bold 5×6, the size of normal) or **huge** (8×8). Ctrl + the mouse wheel in the code editor steps through them too. Text has one case: every letter shows as a capital, in every font (games' text too), and what you type or paste into the console becomes lowercase |
 | ui font | the shell's and editors' letters: **normal** (the default) or **bold** (the large code font, the same 6×10 size, so nothing moves). Games aren't affected: they draw in their own font or the built-in one |
 | right click | the tile editor's right button: **eyedrop** (pick a color up into A, the default) or **color B** (draw with color B) |
+| stop to console | **on** (the default): a cart that stops (Esc) or ends lands in the console. **Off**: it goes back to the editor you ran it from (the code editor, when run from the shell), or to the line of its error in the code editor. An error with no line to show still lands in the console |
 | effects | opens the post-processing effects page (below) |
 
 ### Post-processing effects
@@ -201,7 +202,7 @@ The **effects** line opens a second page of sliders that change how the screen i
 | bleed | 0–100%: each color smears to the right along its row, like a composite video signal, and dithered shades blend together. The trail is the same length (in console pixels) at every window size. `examples/bleed` shows it off: waterfalls of one-pixel columns that blend into see-through water |
 | reset | every effect off |
 
-Every change takes effect at once and is kept for next time in `settings.txt`, beside the save-data folder. That's `~/.local/share/gooberengine/settings.txt`, `%APPDATA%\GooberEngine\settings.txt` on Windows, the browser's storage on the web, or `$GOOBERENGINE_SETTINGS`. The file is `key = value` lines (`theme`, `volume`, `music_volume`, `sfx_volume`, `fullscreen`, `scale`, `indent`, `tile_right`, `code_font`, `fx_crt`, `fx_tint`, `fx_saturation`, `fx_scanlines`, `fx_burn`, `fx_bleed`, `last_cart`), and other lines in it are left alone. Exported games don't read it: the settings belong to the console, not to the games it makes.
+Every change takes effect at once and is kept for next time in `settings.txt`, beside the save-data folder. That's `~/.local/share/gooberengine/settings.txt`, `%APPDATA%\GooberEngine\settings.txt` on Windows, the browser's storage on the web, or `$GOOBERENGINE_SETTINGS`. The file is `key = value` lines (`theme`, `volume`, `music_volume`, `sfx_volume`, `fullscreen`, `scale`, `indent`, `tile_right`, `code_font`, `fx_crt`, `fx_tint`, `fx_saturation`, `fx_scanlines`, `fx_burn`, `fx_bleed`, `cart_fx`, `stop_to_console`, `last_cart`), and other lines in it are left alone. Exported games don't read it: the settings belong to the console, not to the games it makes.
 
 ## The file tree
 

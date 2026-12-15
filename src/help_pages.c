@@ -220,6 +220,7 @@ const HelpPage help_pages[] = {
     "- code font: the {code-editor|code editor}'s letters: tiny, small, normal, large (bold) or huge (Ctrl + the mouse wheel there changes it too). Text has one case: every letter shows as a capital (a cart's text too), and what you type or paste into the console becomes lowercase.\n"
     "- ui font: the shell's and editors' letters: normal or bold (the same size, so nothing moves). Games keep their own font, or the built-in one.\n"
     "- right click: the {tile-editor|tile editor}'s right button: eyedrop (pick a color up) or color B\n"
+    "- stop to console: on (the default), a cart that stops or ends lands in the console. Off, it goes back to the editor it was run from (the {code-editor|code editor} when run from the shell), or to an error's line\n"
     "- effects: opens the {effects|post-processing effects} page\n"
     "\n"
     "Every change takes effect at once and is kept in `settings.txt`.\n"
