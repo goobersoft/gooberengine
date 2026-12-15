@@ -902,7 +902,7 @@ Limits: 64 callers at once, a caller is hung up on after 10 minutes of silence, 
 
 GooberEngine finds the runtimes in `$GOOBERENGINE_RUNTIMES`, then in `runtimes/` next to the executable, then in `./runtimes`. The web version fetches them as one `runtimes.zip` from its own server, the first time it exports.
 
-**Your game is yours.** You can sell an exported game, or give it away, under any license you like. You don't have to publish its code or GooberEngine's source with it, as long as you leave the player runtime unmodified. See [License](#license).
+**Your game is yours.** You can sell an exported game, or give it away, under any license you like. You don't have to publish its code or GooberEngine's source with it, or include a license file. See [License](#license).
 
 ## Milestone plan
 
@@ -1027,10 +1027,10 @@ GooberEngine finds the runtimes in `$GOOBERENGINE_RUNTIMES`, then in `runtimes/`
 
 ## License
 
-GooberEngine is free software, under the [GNU General Public License, version 3](LICENSE), with the [GooberEngine Game Exception](GAME-EXCEPTION.txt). GooberBASIC is under the same terms.
+GooberEngine is free software under the [zlib license](LICENSE). GooberBASIC is under the same license.
 
-- **The engine stays free.** If you share GooberEngine or a modified version of it, you must do so under the GPLv3, with its source.
-- **Your carts and games are yours.** A cart isn't covered by the GPLv3 just because it's written in GooberBASIC or runs on GooberEngine. License it however you want. An exported game can be sold or shared under any terms, without its source or the engine's, as long as the player runtime inside it is unmodified.
+- **Use it for anything.** You may use, change and share GooberEngine, commercially too. If you share its source, keep the license notice in it and mark your changes as yours.
+- **Your carts and games are yours.** License them however you want. An exported game can be sold or shared under any terms, with or without its source, with or without changes to the player runtime, and without a license file or credit (a credit is welcome but not required).
 - **The example carts** in `carts/` can be copied into your own carts freely.
 
-SDL2, which is built into the player runtimes, is under the [zlib license](https://www.libsdl.org/license.php).
+SDL2, which is built into the player runtimes, is under the same [zlib license](https://www.libsdl.org/license.php).
