@@ -118,8 +118,9 @@ For the code editor, GooberBASIC also exports two read-only lookups: `lex_is_key
 | `FONT` | open the font editor |
 | `PALETTE` (or `PAL`) | open the [palette editor](#palette-editor) |
 | `NEW [name]` | make a cart folder with a starter `main.gb` and open it in the editor. Without a name: a fresh untitled cart |
-| `SAVE [name]` | save everything being edited: code, tiles, map, sound, palettes. On an untitled cart, `SAVE mygame` makes `carts/mygame`, and `SAVE` alone makes `carts/untitled` (asking first if that name is taken) |
-| `BROWSE` | pick a cart from a list: Up/Down, PgUp/PgDn, Home/End or the mouse (the wheel scrolls), Enter (or a second click) runs, L loads, D deletes (Y confirms) |
+| `SAVE [name]` | save everything being edited: code, tiles, map, sound, palettes. On an untitled cart, `SAVE mygame` makes `carts/mygame`, and `SAVE` alone makes `carts/untitled` (asking first if that name is taken). On a named cart, `SAVE othername` saves it as a new cart and goes on with that one; the old cart stays as last saved |
+| `RENAME name` | rename the loaded cart's folder (and its save data). With unsaved changes it asks to save first: Y saves then renames, N renames and leaves the changes unsaved. Won't overwrite a cart |
+| `BROWSE` | pick a cart from a list (or click its icon, right of the shell's, at the top of an editor): Up/Down, PgUp/PgDn, Home/End or the mouse (the wheel scrolls), Enter (or a second click) runs, L loads, D deletes (Y confirms) |
 | `BBS [address]` | call a [BBS](#the-bbs): read and post on its boards, get carts others put up, upload yours. `BBS` alone calls `bbs.goobersoft.com`. Not in the browser |
 | `EXPORT [file]` | zip the loaded cart folder: `carts/<name>.zip`, or `file` (`.zip` is added; `file.tar.gz` writes a gzipped tar). SAVE first. See [Sharing carts](#sharing-carts) |
 | `EXPORT FONT [file]` | the cart's font, as the font editor has it (unsaved changes too), as a picture: `carts/<cart>-<font>.png`, or `file` (`.png` is added). Its 70 glyphs, 16 to a row in the editor's order, white on transparent, one pixel each |
@@ -143,7 +144,7 @@ The console also reopens your **last project**: whatever cart was open when you 
 
 **Themes** recolor the shell, the editors and the file tree: their bars, highlights and backgrounds. Carts, the tileset and map you're editing, and the code editor's syntax colors look the same in every theme. Pick one with `THEME` or on the [settings](#settings) screen.
 
-Up/Down recalls history. If anything being edited has unsaved changes, `LOAD`, `NEW` and `RUN name` ask `discard them? (Y/N)` first. Press Y to discard the changes and go ahead, or N (or Esc) to keep them. `QUIT` asks `save changes? (Y/N)` instead: Y saves everything and quits, N quits without saving, and Esc stays in the shell. If the window is closed with unsaved work, it is kept next to each file as `NAME.unsaved` (`main.gb.unsaved`, `tiles/tile-0.g64.unsaved` …).
+Up/Down recalls history. Tab completes the word before the cursor: a command name, or what that command takes, from the folder you're in (carts and folders for `LOAD`, `RUN` and `RM`, folders for `CD`, zips and pictures for `IMPORT`, themes, `EXPORT` targets). A folder completes with a `/`, so `LOAD ex`, Tab, `cu`, Tab reaches `LOAD examples/cube`. When several names fit, Tab fills in what they share, and a second Tab lists them. If anything being edited has unsaved changes, `LOAD`, `NEW` and `RUN name` ask `discard them? (Y/N)` first. Press Y to discard the changes and go ahead, or N (or Esc) to keep them. `QUIT` asks `save changes? (Y/N)` instead: Y saves everything and quits, N quits without saving, and Esc stays in the shell. If the window is closed with unsaved work, it is kept next to each file as `NAME.unsaved` (`main.gb.unsaved`, `tiles/tile-0.g64.unsaved` …).
 
 To switch between the code, tile, map, sound, music, font and palette editors, pick a file in the [file tree](#the-file-tree) or click the icons at the top of any editor (hover over one for its name; the one at the right, beside save, save all and run, goes back to the shell; one drawn in red has unsaved changes). From the shell, `EDIT`, `TILES`, `MAP`, `SOUND`, `MUSIC`, `FONT` and `PALETTE` open them.
 
@@ -652,6 +653,8 @@ In the built-in font every character is 6 × 10 pixels: a letter 5 pixels wide, 
 
 This is the **built-in font**. The shell and the editors always use it. A cart's `text()` uses it too, until the cart has a font of its own: `fonts/font-0.g64`, made in the [font editor](#font-editor), or others loaded with `load_font`.
 
+**Changing the built-in fonts.** Every built-in font is a picture in `media/fonts`, compiled into the engine: `system.png` (this font, which must stay 6 × 10) and the code editor's `tiny.png`, `small.png`, `large.png` (also the bold UI font) and `huge.png`. Edit one in any paint program and run `make`: the build turns the pictures into `src/font_pngs.c` and the engine reads them when it starts. Each is laid out the way `EXPORT FONT` writes a font: the 70 glyphs, 16 to a row, in the font editor's order, each cell the font's size (so the picture is 16 cells wide and 5 tall). A pixel is ink if it is mostly opaque and light; anything else is blank. So you can also draw a font in the font editor, `EXPORT FONT` it, and copy the picture over one of these.
+
 ### Tiles and map
 
 These use the tileset and map in use: the one swapped in last (slot 0 to start with).
@@ -995,8 +998,9 @@ GooberEngine finds the runtimes in `$GOOBERENGINE_RUNTIMES`, then in `runtimes/`
 | `src/platform.c` | window, timing, input, sound device, screenshots (PNG) |
 | `src/video.c` | framebuffer drawing: shapes, text, tiles, map, the dot limit; the default palettes, and shades as two-color mixes |
 | `src/postfx.c` | the frame on its way to the window: the sub-pixel dither and the post-processing effects |
-| `src/font.c` | the system font (drawn in the font editor: `carts/default/fonts/font.g64`, `carts/default-font.png`) |
-| `src/code_fonts.c` | the code editor's tiny, small, large and huge fonts, made from `media/mono-1.png` and `carts/font2/fonts/font-0.g64` by `tools/code_fonts.py` |
+| `src/font.c` | the built-in fonts: decodes `media/fonts/*.png` at startup (see [The font](#the-font)) |
+| `src/font_pngs.c` | those PNGs as C bytes, made by `make` (edit the PNGs, not this) |
+| `src/code_fonts.c` | the editors' toolbar icons, made from `media/mono-1.png` by `tools/code_fonts.py` |
 | `src/cart.c` | folder cart loading, the sfx / music text formats and the old file formats, compile + run on the GooberBASIC VM |
 | `src/res.c` | resource files (.g64 tilesets, maps and palettes), the files open in the editors, the run-time slots |
 | `src/tree.c` | the file tree, and running each editor beside it |

@@ -12,28 +12,34 @@
 #include <sys/stat.h>
 
 #define VIEW_ROWS (SCREEN_H / FONT_H)
-#define MAX_LINES 256
-#define HISTORY 32
+#define MAX_LINES 1024            /* the console's output kept for scrolling back (HISTORY is the commands) */
+#define HISTORY 256             /* commands kept, in history.txt beside settings.txt */
 
 bool shell_quit;
 
+/* the console's output, a ring: line i (0 the oldest) is LINE(i); once full, a new line takes the oldest's place */
 static struct { char text[TEXT_COLS + 1]; uint8_t color; } lines[MAX_LINES];
-static int nlines;
+static int nlines, oldest;
+#define LINE(i) lines[(oldest + (i)) % MAX_LINES]
 static char input[TEXT_COLS - 1];
 static int inlen;
+static int cur;                 /* the cursor: 0..inlen, where typing goes in */
+static long blink_from;         /* the cursor's blink starts again (shown) at a key, as in the code editor */
 static char history[HISTORY][sizeof input];
 static int nhistory, hpos;
+static int scroll;              /* output rows scrolled back from the bottom (0: following it) */
 
 static void push_line(const char *s, int len, int color) {
-    if (nlines == MAX_LINES) {
-        memmove(lines, lines + 1, sizeof lines[0] * (MAX_LINES - 1));
+    if (nlines == MAX_LINES) {          /* full: the oldest goes, and its slot is the new line's */
+        oldest = (oldest + 1) % MAX_LINES;
         nlines--;
     }
     if (len > TEXT_COLS) len = TEXT_COLS;
-    memcpy(lines[nlines].text, s, (size_t)len);
-    lines[nlines].text[len] = 0;
-    lines[nlines].color = (uint8_t)color;
+    memcpy(LINE(nlines).text, s, (size_t)len);
+    LINE(nlines).text[len] = 0;
+    LINE(nlines).color = (uint8_t)color;
     nlines++;
+    if (scroll) scroll++;       /* scrolled back: what's on screen stays put */
 }
 
 /* prints text, wrapping long lines and splitting on \n */
@@ -45,6 +51,11 @@ void shell_print(const char *s, int color) {
         size_t n = strlen(player_errors);
         snprintf(player_errors + n, sizeof player_errors - n, "%s\n", s);
     }
+    shell_log(s, color);
+}
+
+/* just the console's lines: the cart's print() (which writes stdout itself) */
+void shell_log(const char *s, int color) {
     do {
         const char *nl = strchr(s, '\n');
         int len = nl ? (int)(nl - s) : (int)strlen(s);
@@ -68,7 +79,51 @@ static void printf_line(int color, const char *fmt, ...) {
     shell_print(buf, color);
 }
 
+/* the command history lives in history.txt, one command a line, oldest first, so it's there next time */
+static void history_path(char *out, size_t n) {
+    char dir[PATH_MAX];
+    settings_folder(dir, sizeof dir);
+    snprintf(out, n, "%s/history.txt", dir);
+}
+
+static void history_load(void) {
+    char path[PATH_MAX + 16], line[sizeof history[0] + 2];
+    history_path(path, sizeof path);
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    while (fgets(line, sizeof line, f)) {
+        size_t n = strlen(line);
+        if (n && line[n - 1] != '\n' && !feof(f)) {     /* longer than a command can be: skip the rest */
+            int c;
+            while ((c = fgetc(f)) != EOF && c != '\n') {}
+            continue;
+        }
+        while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
+        if (!n) continue;
+        if (nhistory == HISTORY) { memmove(history, history + 1, sizeof history[0] * (HISTORY - 1)); nhistory--; }
+        snprintf(history[nhistory++], sizeof history[0], "%s", line);
+    }
+    fclose(f);
+    hpos = nhistory;
+}
+
+static void history_save(void) {     /* the whole file each time: it's small, and a crash can't leave half of it */
+    if (opt.player) return;
+    char dir[PATH_MAX], path[PATH_MAX + 16], tmp[PATH_MAX + 32];
+    settings_folder(dir, sizeof dir);
+    for (char *p = dir + 1; *p; p++)                 /* the folders on the way, as settings_save makes them */
+        if (*p == '/') { *p = 0; mkdir(dir, 0755); *p = '/'; }
+    mkdir(dir, 0755);
+    history_path(path, sizeof path);
+    snprintf(tmp, sizeof tmp, "%s.saving", path);
+    FILE *f = fopen(tmp, "w");
+    if (!f) return;                                  /* not kept: the history still works this session */
+    for (int i = 0; i < nhistory; i++) fprintf(f, "%s\n", history[i]);
+    if (fclose(f) != 0 || rename(tmp, path) != 0) remove(tmp);
+}
+
 void shell_init(void) {
+    if (!opt.player) history_load();
     printf_line(COL_YELLOW, "GOOBERENGINE - VER: %s", ge_version());
     shell_print("HELP = COMMANDS, LS = CART LIST", COL_GREY);
     shell_print("", COL_WHITE);
@@ -78,6 +133,7 @@ static void cmd_help(void) {
     static const char *rows[][2] = {
         {"DIR", "list the carts (and folders) here"},
         {"CD folder", "go into a folder of carts (CD .. goes back)"},
+        {"RM folder", "delete a folder (or zipped cart) here"},
         {"LOAD name", "load a cart (a folder with main.gb)"},
         {"RUN [name]", "save, then run the loaded cart (or load one)"},
         {"EDIT", "edit the cart's code (or Esc on an empty line)"},
@@ -88,7 +144,8 @@ static void cmd_help(void) {
         {"MUSIC", "edit the cart's music"},
         {"FONT", "edit the cart's font"},
         {"F8", "in an editor: show or hide the cart's files"},
-        {"SAVE [name]", "save everything (an untitled cart is saved as untitled)"},
+        {"SAVE [name]", "save everything; with a name, save as a new cart"},
+        {"RENAME name", "rename the loaded cart (asks to save first)"},
         {"BROWSE", "pick a cart from a list"},
 #ifndef __EMSCRIPTEN__
         {"BBS [address]", "call a BBS: boards, and carts to get and share"},
@@ -109,6 +166,7 @@ static void cmd_help(void) {
         {"SETTINGS", "theme, volume, fullscreen, window size (F10)"},
         {"FOLDER", "show where carts are read from"},
         {"CLS", "clear the screen"},
+        {"Tab", "complete a command, cart or folder name"},
         {"QUIT", "leave GooberEngine"},
     };
     for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++)
@@ -133,7 +191,6 @@ bool ui_unsaved(void) { return editor_modified() || (cart.loaded && docs_dirty(-
 
 /* a message in the editors' top bar, after the icons, for 4 seconds (the
  * editors each have their own status line, but save all is everyone's) */
-        {"RM folder", "delete a folder (or zipped cart) here"},
 static char note[128];
 static int note_color, note_until;
 static void top_note(int color, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
@@ -270,6 +327,127 @@ static void cmd_dir(void) {
     }
 }
 
+/* ends in .png */
+static bool png_name(const char *f) { size_t n = strlen(f); return n > 4 && !strcasecmp(f + n - 4, ".png"); }
+
+/* ---- Tab: complete the word before the cursor ----
+ * The first word against the commands; after it, against what that command
+ * takes: carts, folders of carts (with a / to go on into them), zipped carts,
+ * pictures, themes, export targets. One match is filled in whole; several go
+ * as far as they agree, and a Tab that can't add anything lists them. */
+static const char *const commands[] = {
+    "author", "bbs", "browse", "carts", "cd", "clear", "cls", "dir", "docs", "download", "edit", "exit",
+    "export", "folder", "font", "header", "help", "import", "info", "load", "ls", "manual", "map", "music",
+    "new", "pal", "palette", "quit", "ren", "rename", "rm", "run", "save", "settings", "sfx", "shutdown",
+    "sound", "theme", "tiles", "title", "upload", "version",
+};
+enum { C_CARTS = 1, C_FOLDERS = 2, C_ZIPS = 4, C_PNGS = 8 };     /* what an argument can be, in the carts folder */
+
+typedef struct { char *name[256]; int n; } Matches;
+static void match_add(Matches *m, const char *s) { if (m->n < 256) m->name[m->n++] = strdup(s); }
+
+/* the entries of carts/<sub> that start with `pre` (case ignored), of the kinds in `kinds` */
+static void match_files(Matches *m, const char *sub, const char *pre, int kinds) {
+    char dir[PATH_MAX + 260];
+    snprintf(dir, sizeof dir, "%s%s%s", carts_root(), *sub ? "/" : "", sub);
+    DIR *d = opendir(dir);
+    if (!d) return;
+    struct dirent *e;
+    size_t pl = strlen(pre);
+    while ((e = readdir(d))) {
+        if (e->d_name[0] == '.' || strncasecmp(e->d_name, pre, pl)) continue;
+        char p[PATH_MAX + 600], show[300];
+        struct stat st;
+        snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+        if (stat(p, &st) != 0) continue;
+        bool folder = S_ISDIR(st.st_mode);
+        snprintf(p, sizeof p, "%s/%s/main.gb", dir, e->d_name);
+        bool is_cart = folder && stat(p, &st) == 0;
+        if (is_cart ? !(kinds & C_CARTS)
+            : folder ? !(kinds & (C_FOLDERS | C_CARTS))     /* LOAD examples/cube: a folder leads to carts */
+            : archive_name(e->d_name) ? !(kinds & C_ZIPS)
+            : png_name(e->d_name) ? !(kinds & C_PNGS) : true) continue;
+        snprintf(show, sizeof show, "%s%s", e->d_name, folder && !is_cart ? "/" : "");
+        match_add(m, show);
+    }
+    closedir(d);
+}
+
+static void shell_complete(void) {
+    int start = cur;
+    while (start > 0 && input[start - 1] != ' ') start--;
+    char word[sizeof input];
+    snprintf(word, sizeof word, "%.*s", cur - start, input + start);
+    int first = 0;
+    while (first < start && input[first] == ' ') first++;
+    Matches m = {{0}, 0};
+    const char *base = word;                    /* the part of the word being matched (after the last /) */
+    if (first == start) {                       /* the command itself */
+        for (size_t i = 0; i < sizeof commands / sizeof commands[0]; i++)
+            if (!strncasecmp(commands[i], word, strlen(word))) match_add(&m, commands[i]);
+    } else {
+        char cmd[16] = "";
+        sscanf(input + first, "%15s", cmd);
+        int kinds = 0;
+        const char *const *words = NULL;
+        int nwords = 0;
+        static const char *const targets[] = {"all", "font", "linux", "pi", "web", "windows"};
+        if (!strcasecmp(cmd, "cd")) kinds = C_FOLDERS;
+        else if (!strcasecmp(cmd, "load") || !strcasecmp(cmd, "run")) kinds = C_CARTS | C_FOLDERS | C_ZIPS;
+        else if (!strcasecmp(cmd, "rm")) kinds = C_CARTS | C_FOLDERS | C_ZIPS;
+        else if (!strcasecmp(cmd, "save") || !strcasecmp(cmd, "rename") || !strcasecmp(cmd, "ren") || !strcasecmp(cmd, "new")) kinds = C_CARTS;
+        else if (!strcasecmp(cmd, "import")) kinds = C_ZIPS | C_PNGS;
+        else if (!strcasecmp(cmd, "theme")) words = theme_names, nwords = NTHEMES;
+        else if (!strcasecmp(cmd, "export")) words = targets, nwords = (int)(sizeof targets / sizeof targets[0]);
+        else if (!strcasecmp(cmd, "help") || !strcmp(cmd, "?") || !strcasecmp(cmd, "docs") || !strcasecmp(cmd, "manual"))
+            words = commands, nwords = (int)(sizeof commands / sizeof commands[0]);
+        for (int i = 0; i < nwords; i++) if (!strncasecmp(words[i], word, strlen(word))) match_add(&m, words[i]);
+        if (kinds) {
+            char sub[sizeof input] = "";
+            const char *slash = strrchr(word, '/');
+            if (slash) {                        /* examples/cu: inside carts/examples */
+                snprintf(sub, sizeof sub, "%.*s", (int)(slash - word), word);
+                base = slash + 1;
+            }
+            if (strstr(word, "..") || word[0] == '/') return;   /* only below the folder you're in */
+            match_files(&m, sub, base, kinds);
+        }
+    }
+    if (!m.n) return;
+    qsort(m.name, (size_t)m.n, sizeof m.name[0], cmp_str);
+    size_t common = strlen(m.name[0]);          /* how far they all agree */
+    for (int i = 1; i < m.n; i++) {
+        size_t k = 0;
+        while (k < common && tolower((unsigned char)m.name[i][k]) == tolower((unsigned char)m.name[0][k])) k++;
+        common = k;
+    }
+    size_t have = strlen(base);
+    if (m.n == 1 || common > have) {            /* fill in what's agreed, and a space after a whole name */
+        char add[300];
+        snprintf(add, sizeof add, "%.*s", (int)common, m.name[0]);
+        if (m.n == 1 && add[common ? common - 1 : 0] != '/') strcat(add, " ");
+        int from = cur - (int)have, len = (int)strlen(add);
+        if (m.n == 1 && cur < inlen && input[cur] == ' ' && add[len - 1] == ' ') add[--len] = 0;   /* a space is there already */
+        if (inlen - (int)have + len < (int)sizeof input) {
+            memmove(input + from + len, input + cur, (size_t)(inlen - cur + 1));
+            memcpy(input + from, add, (size_t)len);
+            inlen += len - (int)have;
+            cur = from + len;
+        }
+    } else {                                    /* nothing to add: show what it could be */
+        char line[TEXT_COLS * 8] = "";
+        for (int i = 0; i < m.n; i++) {
+            size_t l = strlen(line);
+            snprintf(line + l, sizeof line - l, "%s%s", i ? "  " : "", m.name[i]);
+        }
+        char echo[sizeof input + 2];
+        snprintf(echo, sizeof echo, "> %s", input);
+        push_line(echo, (int)strlen(echo), COL_WHITE);
+        shell_print(line, ui_col(COL_SKY));
+    }
+    for (int i = 0; i < m.n; i++) free(m.name[i]);
+}
+
 /* a cart folder: a path to one, or a name in the carts folder */
 static bool is_cart_folder(const char *name) {
     char p[4096 + 160];
@@ -312,12 +490,11 @@ static int do_run(void) {
     } while (r == 3);
     draw_reset();
     if (r == 0) printf_line(COL_GREY, "%s ended", cart.title);
-    else if (r == 2) printf_line(COL_GREY, "%s stopped", cart.title);
     return r;
 }
 
 /* run from an editor; however the cart stops, land in the console, which has
- * printed how it ended (or its error). An error in one of the cart's .gb files
+ * printed its error, if any. An error in one of the cart's .gb files
  * is also marked at its line in the code editor, ready for the next Esc. */
 void ui_run_from_editor(void) {
     int r = do_run();
@@ -339,9 +516,6 @@ void ui_switch(int mode) {
 }
 
 static void open_editor(void) { ui_switch(MODE_EDITOR); }
-
-/* ends in .png */
-static bool png_name(const char *f) { size_t n = strlen(f); return n > 4 && !strcasecmp(f + n - 4, ".png"); }
 
 /* IMPORT file.png [name], or a PNG dropped on the window: it becomes a tileset.
  * The file is looked for as given, then in the carts folder, then in the cart. */
@@ -461,7 +635,8 @@ void ui_tree_button(void) {
 
 /* the editors' top bar: the file tree's button, an icon per editor, red while
  * unsaved, the hovered icon's name (or a note: save all's), and at the right
- * the shell's icon, then save, save all and run if there is room */
+ * the shell's icon and the cart browser's, then save, save all and run if
+ * there is room, then fullscreen and quit */
 int ui_draw_tabs(void) {
     static const struct { const char *word; int mode, kind; } tabs[] = {
         {"shell", MODE_SHELL, -2}, {"code", MODE_EDITOR, -1}, {"tiles", MODE_TILES, RES_TILES}, {"map", MODE_MAP, RES_MAP},
@@ -474,8 +649,8 @@ int ui_draw_tabs(void) {
     if (view_x == 0) ui_tree_button(), x = 10;
     const char *hovered = NULL;
     int ntabs = (int)(sizeof tabs / sizeof tabs[0]), here = -2;
-    /* the shell (tabs[0]) sits at the right, before save, save all and run; the editors from here */
-    int sx = UI_W - 4 * 10 - 1;
+    /* the shell (tabs[0]) and the browser sit at the right, before save, save all and run; the editors from here */
+    int sx = UI_W - 7 * 10 - 1;
     for (int i = 0; i < ntabs; i++) {
         int ix = i == 0 ? sx : x;
         if (ui_mode == tabs[i].mode) here = tabs[i].kind;
@@ -488,12 +663,24 @@ int ui_draw_tabs(void) {
         }
         if (i > 0) x += 10;
     }
+    {   /* the cart browser (BROWSE), right of the shell: Esc there comes back here */
+        int bx = sx + 10;
+        bool hot = in.mouse_y >= 0 && in.mouse_y < FONT_H && in.mouse_x >= bx && in.mouse_x < bx + 10;
+        draw_icon(UI_ICON_BROWSE, bx, 0, ui_mode == MODE_BROWSE, hot, false);
+        if (hot) {
+            hovered = "browse";
+            if (in.mouse_hit[1]) {
+                browse_open();
+                if (ui_mode != MODE_BROWSE) ui_switch(MODE_SHELL);   /* no carts here: the shell says so */
+            }
+        }
+    }
     /* save (Ctrl+S), save all (Ctrl+Shift+S), run (Ctrl+R): save and run send the editor its key,
      * so they do just what the key does; not on the settings screen, which has nothing to save.
      * Save is red while this editor's file is unsaved, save all while anything is. */
     static const struct { const char *word; int sc, mod; } keys[] = {
         {"save ^S", SDL_SCANCODE_S, MOD_CTRL}, {"save all shift ^S", SDL_SCANCODE_S, MOD_CTRL | MOD_SHIFT}, {"run ^R", SDL_SCANCODE_R, MOD_CTRL}};
-    int kx = UI_W - 3 * 10 - 1;
+    int kx = UI_W - 5 * 10 - 1;
     if (ui_mode != MODE_SETTINGS && x + 3 + text_width("music") + 3 <= sx) {
         bool here_dirty = here == -1 ? editor_modified() : here >= 0 && docs_dirty(here);
         bool dirty[3] = {here_dirty, ui_unsaved(), false};
@@ -505,6 +692,26 @@ int ui_draw_tabs(void) {
             if (!in.mouse_hit[1]) continue;
             if (keys[i].mod & MOD_SHIFT) ui_save_all_note();
             else platform_queue_key(keys[i].sc, keys[i].mod);
+        }
+    }
+    {   /* fullscreen (F11), lit while on; quit: EXIT in the shell, which asks about unsaved changes there */
+        int fx = UI_W - 2 * 10 - 1;
+        bool hot = in.mouse_y >= 0 && in.mouse_y < FONT_H && in.mouse_x >= fx && in.mouse_x < fx + 10;
+        draw_icon_at(UI_ICON_FULLSCREEN, fx, 0, platform_fullscreen(), false, hot, false);
+        if (hot) {
+            hovered = "fullscreen F11";
+            if (in.mouse_hit[1]) platform_toggle_fullscreen();
+        }
+        fx += 10;
+        hot = in.mouse_y >= 0 && in.mouse_y < FONT_H && in.mouse_x >= fx && in.mouse_x < fx + 10;
+        draw_icon(UI_ICON_QUIT, fx, 0, false, hot, false);
+        if (hot) {
+            hovered = "quit";
+            if (in.mouse_hit[1]) {
+                ui_switch(MODE_SHELL);
+                push_line("> exit", 6, COL_WHITE);
+                shell_exec("exit");
+            }
         }
     }
     draw_clip(x, 0, sx - x, FONT_H);
@@ -588,12 +795,24 @@ void shell_exec(const char *raw) {
         if (!help_open_word(*arg ? arg : "contents", true)) printf_line(COL_RED, "no help for '%s'", arg);
     }
     else if (!strcasecmp(cmd, "dir") || !strcasecmp(cmd, "ls")) cmd_dir();
-    else if (!strcasecmp(cmd, "cls") || !strcasecmp(cmd, "clear")) nlines = 0;
+    else if (!strcasecmp(cmd, "cls") || !strcasecmp(cmd, "clear")) nlines = oldest = 0;
     else if (!strcasecmp(cmd, "folder")) shell_print(carts_root(), ui_col(COL_SKY));
     else if (!strcasecmp(cmd, "cd")) {
         char err[512];
         if (!carts_cd(arg, err, sizeof err)) shell_print(err, COL_RED);
         else printf_line(ui_col(COL_SKY), "in %s/", carts_subdir()[0] ? carts_subdir() : "carts");
+    }
+    else if (!strcasecmp(cmd, "rm")) {
+        char err[512];
+        if (!carts_can_remove(arg, err, sizeof err)) shell_print(err, COL_RED);
+        else if (!discarding) {                     /* the same Y/N: Y reruns this RM as confirmed */
+            snprintf(pending, sizeof pending, "%s", again);
+            pending_no = "not deleted";
+            pending_save = false;
+            printf_line(COL_ORANGE, archive_name(arg) ? "delete %s?" : "delete %s and everything in it?", arg);
+            shell_print("this can't be undone (Y/N)", COL_ORANGE);
+        } else if (!carts_remove(arg, err, sizeof err)) shell_print(err, COL_RED);
+        else printf_line(COL_GREEN, "deleted %s", arg);
     }
     else if (!strcasecmp(cmd, "theme")) cmd_theme(arg);
     else if (!strcasecmp(cmd, "load")) {
@@ -670,18 +889,6 @@ void shell_exec(const char *raw) {
             editor_forget();
             shell_print("new untitled cart: SAVE name to keep it", COL_GREEN);
             open_editor();
-    else if (!strcasecmp(cmd, "rm")) {
-        char err[512];
-        if (!carts_can_remove(arg, err, sizeof err)) shell_print(err, COL_RED);
-        else if (!discarding) {                     /* the same Y/N: Y reruns this RM as confirmed */
-            snprintf(pending, sizeof pending, "%s", again);
-            pending_no = "not deleted";
-            pending_save = false;
-            printf_line(COL_ORANGE, archive_name(arg) ? "delete %s?" : "delete %s and everything in it?", arg);
-            shell_print("this can't be undone (Y/N)", COL_ORANGE);
-        } else if (!carts_remove(arg, err, sizeof err)) shell_print(err, COL_RED);
-        else printf_line(COL_GREEN, "deleted %s", arg);
-    }
         } else if (!cart_create(arg, err, sizeof err)) shell_print(err, COL_RED);
         else {
             editor_forget();
@@ -706,11 +913,45 @@ void shell_exec(const char *raw) {
             editor_follow_cart();
             ui_save_all();                         /* the edits the scratch copy didn't have yet */
             printf_line(COL_GREEN, "saved as %s", short_dir());
-        } else if (*arg) printf_line(COL_RED, "the cart is already named %s: SAVE alone saves it", cart.name);
+        } else if (*arg && strcmp(arg, cart.name)) {   /* SAVE other: a copy, and the copy is the cart from now on */
+            if (!cart_valid_name(arg)) { shell_print("a cart name uses letters, digits, - and _ only", COL_RED); return; }
+            if (cart_exists(arg) && !discarding) {
+                snprintf(pending, sizeof pending, "%s", again);
+                pending_no = "not saved: SAVE another name";
+                pending_save = false;
+                printf_line(COL_ORANGE, "cart '%s' already exists", arg);
+                shell_print("overwrite it? (Y/N)", COL_ORANGE);
+                return;
+            }
+            char old[sizeof cart.name];
+            snprintf(old, sizeof old, "%s", cart.name);
+            if (!cart_copy_to(arg, discarding, err, sizeof err)) { shell_print(err, COL_RED); return; }
+            editor_follow_cart();
+            ui_save_all();                         /* the unsaved edits go to the copy; the old cart keeps its last save */
+            printf_line(COL_GREEN, "saved as %s (%s is as last saved)", short_dir(), old);
+        }
         else if (!ui_unsaved()) shell_print("nothing to save", COL_GREY);
         else {
             bool code = editor_modified();
             if (ui_save_all() && code) shell_print("saved the code", COL_GREEN);
+        }
+    } else if (!strcasecmp(cmd, "rename") || !strcasecmp(cmd, "ren")) {
+        char err[512], old[sizeof cart.name];
+        if (!*arg) shell_print("usage: RENAME name", COL_RED);
+        else if (!cart.loaded) shell_print("no cart loaded", COL_RED);
+        else if (cart.untitled) {                  /* naming the untitled cart is saving it */
+            char line[sizeof again];
+            snprintf(line, sizeof line, "save %s", arg);
+            shell_exec(line);
+        }
+        else if (!cart_valid_name(arg)) shell_print("a cart name uses letters, digits, - and _ only", COL_RED);
+        else if (!strcmp(arg, cart.name)) printf_line(COL_GREY, "the cart is already named %s", arg);
+        else if (!confirm_unsaved(again, true)) return;   /* "save changes?" Y saves first; N renames, edits stay unsaved */
+        else {
+            snprintf(old, sizeof old, "%s", cart.name);
+            if (!cart_rename(arg, err, sizeof err)) { shell_print(err, COL_RED); return; }
+            editor_follow_cart();
+            printf_line(COL_GREEN, "renamed %s to %s", old, cart.name);
         }
     } else if (!strcasecmp(cmd, "info")) {
         if (!cart.loaded) { shell_print("no cart loaded", COL_GREY); return; }
@@ -789,11 +1030,47 @@ static bool answer_key(void) {
 
 void shell_frame(void) {
     /* keys */
+    if (in.text[0]) blink_from = frame_count;
+    for (int i = 0; i < in.nevents; i++)
+        if (in.events[i].type == EV_KEY) blink_from = frame_count;
     if (answer_key()) { in.text[0] = 0; in.escape = false; }    /* the answer key is used up */
+    if (cur > inlen) cur = inlen;
     for (const char *p = in.text; *p; p++)
-        if (*p >= 32 && *p < 127 && inlen < (int)sizeof input - 1) input[inlen++] = (char)ui_input_case((unsigned char)*p);
+        if (*p >= 32 && *p < 127 && inlen < (int)sizeof input - 1) {
+            memmove(input + cur + 1, input + cur, (size_t)(inlen - cur));
+            input[cur++] = (char)ui_input_case((unsigned char)*p);
+            inlen++;
+        }
     input[inlen] = 0;
-    if (in.key_hit[SDL_SCANCODE_BACKSPACE] && inlen > 0) input[--inlen] = 0;
+    if (in.key_hit[SDL_SCANCODE_BACKSPACE] && cur > 0) {
+        memmove(input + cur - 1, input + cur, (size_t)(inlen - cur + 1));
+        cur--, inlen--;
+    }
+    if (in.key_hit[SDL_SCANCODE_DELETE] && cur < inlen) {
+        memmove(input + cur, input + cur + 1, (size_t)(inlen - cur));
+        inlen--;
+    }
+    for (int i = 0; i < in.nevents; i++) {  /* Left/Right move the cursor; with Ctrl, a word at a time */
+        const KeyEvent *e = &in.events[i];
+        if (e->type != EV_KEY || (e->sc != SDL_SCANCODE_LEFT && e->sc != SDL_SCANCODE_RIGHT)) continue;
+        bool word = e->mod & MOD_CTRL;
+        if (e->sc == SDL_SCANCODE_LEFT && cur > 0) {
+            cur--;
+            if (word) {
+                while (cur > 0 && input[cur] == ' ') cur--;
+                while (cur > 0 && input[cur - 1] != ' ') cur--;
+            }
+        } else if (e->sc == SDL_SCANCODE_RIGHT && cur < inlen) {
+            cur++;
+            if (word) {
+                while (cur < inlen && input[cur] == ' ') cur++;
+                while (cur < inlen && input[cur] != ' ') cur++;
+            }
+        }
+    }
+    if (in.key_hit[SDL_SCANCODE_HOME]) cur = 0;
+    if (in.key_hit[SDL_SCANCODE_END]) cur = inlen;
+    if (in.key_hit[SDL_SCANCODE_TAB]) { shell_complete(); scroll = 0; }   /* complete the name before the cursor */
     if (in.key_hit[SDL_SCANCODE_F1]) { help_open_shell(input); return; }   /* the command being typed, or the shell page */
     if (in.key_hit[SDL_SCANCODE_F10]) { settings_open(); return; }
     for (int i = 0; i < in.nevents; i++)    /* Ctrl+R: same as RUN, like in the editors */
@@ -801,17 +1078,31 @@ void shell_frame(void) {
             (in.events[i].mod & MOD_CTRL) && !(in.events[i].mod & MOD_ALT)) { do_run(); return; }
     if (in.escape) {
         if (inlen == 0 && cart.loaded) { open_editor(); return; }
-        inlen = 0;
+        inlen = cur = 0;
         input[0] = 0;
     }
-    if (in.key_hit[SDL_SCANCODE_UP] && hpos > 0) {
-        snprintf(input, sizeof input, "%s", history[--hpos]);
-        inlen = (int)strlen(input);
-    }
-    if (in.key_hit[SDL_SCANCODE_DOWN] && hpos < nhistory) {
-        hpos++;
-        snprintf(input, sizeof input, "%s", hpos < nhistory ? history[hpos] : "");
-        inlen = (int)strlen(input);
+    /* scrolling back through the output: PgUp/PgDn a screen, Shift+Up/Down a line, the wheel 3 lines.
+     * Up/Down alone go through the history; typing anything goes back to the bottom. */
+    scroll += in.wheel * 3;
+    if (in.text[0]) scroll = 0;
+    for (int i = 0; i < in.nevents; i++) {
+        const KeyEvent *e = &in.events[i];
+        if (e->type != EV_KEY) continue;
+        bool shift = e->mod & MOD_SHIFT;
+        if (e->sc == SDL_SCANCODE_PAGEUP) scroll += VIEW_ROWS - 1;
+        else if (e->sc == SDL_SCANCODE_PAGEDOWN) scroll -= VIEW_ROWS - 1;
+        else if (e->sc == SDL_SCANCODE_UP && shift) scroll++;
+        else if (e->sc == SDL_SCANCODE_DOWN && shift) scroll--;
+        else if (e->sc == SDL_SCANCODE_UP && hpos > 0) {
+            snprintf(input, sizeof input, "%s", history[--hpos]);
+            inlen = cur = (int)strlen(input);
+            scroll = 0;
+        } else if (e->sc == SDL_SCANCODE_DOWN && hpos < nhistory) {
+            hpos++;
+            snprintf(input, sizeof input, "%s", hpos < nhistory ? history[hpos] : "");
+            inlen = cur = (int)strlen(input);
+            scroll = 0;
+        } else if (e->sc == SDL_SCANCODE_BACKSPACE || e->sc == SDL_SCANCODE_DELETE) scroll = 0;
     }
     if (in.key_hit[SDL_SCANCODE_RETURN] || in.key_hit[SDL_SCANCODE_KP_ENTER]) {
         char cmd[sizeof input];
@@ -822,9 +1113,11 @@ void shell_frame(void) {
         if (inlen && (nhistory == 0 || strcmp(history[nhistory - 1], cmd))) {
             if (nhistory == HISTORY) { memmove(history, history + 1, sizeof history[0] * (HISTORY - 1)); nhistory--; }
             snprintf(history[nhistory++], sizeof history[0], "%s", cmd);
+            history_save();
         }
         hpos = nhistory;
-        inlen = 0;
+        inlen = cur = 0;
+        scroll = 0;
         input[0] = 0;
         shell_exec(cmd);
     }
@@ -832,14 +1125,29 @@ void shell_frame(void) {
     /* draw: scrollback, then the prompt on the line after the last output */
     draw_reset();
     draw_cls(COL_BLACK);
-    int total = nlines + 1;
-    int first = total > VIEW_ROWS ? total - VIEW_ROWS : 0;
+    int total = nlines + 1;     /* the prompt is the last row */
+    int bottom = total > VIEW_ROWS ? total - VIEW_ROWS : 0;    /* the first row shown when following the output */
+    if (scroll > bottom) scroll = bottom;
+    if (scroll < 0) scroll = 0;
+    int first = bottom - scroll;
     int y = 0;
-    for (int i = first; i < nlines; i++, y += FONT_H) draw_text(lines[i].text, 0, y, lines[i].color);
+    for (int i = first; i < nlines && y < VIEW_ROWS * FONT_H; i++, y += FONT_H) draw_text(LINE(i).text, 0, y, LINE(i).color);
+    if (scroll) {               /* scrolled back: a scrollbar on the right edge, and no prompt until it's back in view */
+        int h = VIEW_ROWS * FONT_H, th = h * VIEW_ROWS / total;
+        if (th < 4) th = 4;
+        int ty = (h - th) * first / bottom;
+        draw_rect(SCREEN_W - 2, 0, 2, h, COL_DARK_GREY, true);
+        draw_rect(SCREEN_W - 2, ty, 2, th, COL_GREY, true);
+        if (y >= VIEW_ROWS * FONT_H) return;
+    }
     char prompt[64] = "> ";
     const char *sd = carts_subdir(), *last = strrchr(sd, '/');
     if (*sd) snprintf(prompt, sizeof prompt, "%.40s> ", last ? last + 1 : sd);
     int x = draw_text(pending[0] && !inlen ? "(Y/N) > " : prompt, 0, y, pending[0] ? COL_ORANGE : COL_GREEN);
-    x = draw_text(input, x, y, COL_WHITE);
-    if ((frame_count / 30) % 2 == 0) draw_char(127, x, y, COL_GREEN);
+    draw_text(input, x, y, COL_WHITE);
+    if (((frame_count - blink_from) / 30) % 2 == 0) {      /* the block on the character it's on, which shows through in black */
+        int cx = x + cur * FONT_W;
+        draw_char(127, cx, y, COL_GREEN);
+        if (cur < inlen && input[cur] != ' ') draw_char((unsigned char)input[cur], cx, y, COL_BLACK);
+    }
 }

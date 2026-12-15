@@ -1,123 +1,31 @@
-/* The GooberEngine system font: 6 x 10 cells holding a 6 x 8 design (from
- * carts/default/fonts/font.g64, exported as carts/default-font.png), one row
- * down so it sits in the middle: letters are 5 x 6 at most, with a column
- * of space to the right and two rows above and below.
+/* The built-in fonts, drawn as pictures in media/fonts and built in as
+ * font_pngs.c (the Makefile makes it with xxd, like the window icon):
  *
- * Each glyph is up to 8 rows of 5 pixels, separated by spaces, from the
- * cell's second row; missing rows are blank. Character 127 is a block (the
- * shell's cursor).
+ *   system.png   sys_font, 6 x 10: the shell's and editors' letters, and a
+ *                cart's until it has fonts/font-0.g64 of its own. Its size
+ *                is fixed (FONT_W x FONT_H): the screen's text grid is built on it
+ *   tiny.png, small.png, large.png, huge.png   the code editor's other fonts
+ *                (code_font_*; large is also the bold UI font). Any cell
+ *                size from 4 x 4 to 20 x 20
  *
- * This is the built-in font, sys_font: the shell and editors draw with it,
- * and it's a cart's font until the cart has fonts/font-0.g64 of its own.
+ * Each picture is EXPORT FONT's layout: the 70 glyphs font_shown lists
+ * (characters 32-127 with one case of letters), 16 to a row, each a cell of
+ * the font's size, so a cell is the picture's width / 16 by its height / 5.
+ * A pixel is lit if it is mostly opaque and light; everything else is blank.
+ * So a font drawn in the font editor and exported drops straight in.
  *
  * GooberEngine keeps case out of text: every font is drawn with one case of
- * letters (UI_CASE, engine.h), and this one has only one: the capitals, at
- * a-z (as in every font: the code fonts' sheet and .g64 files). font_init
- * copies them to A-Z too. */
+ * letters (UI_CASE, engine.h), the glyphs at a-z. font_init copies them to
+ * A-Z too. */
 #include "engine.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-static const char *glyphs[96] = {
-    /* ' '  */ "",
-    /* '!'  */ "..... .#... .#... .#... .#... ..... .#...",
-    /* '"'  */ "..... .#.#. .#.#.",
-    /* '#'  */ "..... ..... .#.#. ##### .#.#. ##### .#.#.",
-    /* '$'  */ "..#.. .#### #.#.. .###. ..#.# ####. ..#..",
-    /* '%'  */ "..... ..... ##..# ##.#. ..#.. .#.## #..##",
-    /* '&'  */ "..... .##.. #..#. .##.. #.#.# #..#. .##.#",
-    /* "'"  */ "..... ..#.. ..#..",
-    /* '('  */ "..... ...#. ..#.. .#... .#... ..#.. ...#.",
-    /* ')'  */ "..... .#... ..#.. ...#. ...#. ..#.. .#...",
-    /* '*'  */ "..... ..... #.#.# .###. .###. #.#.#",
-    /* '+'  */ "..... ..... ..#.. ..#.. ##### ..#.. ..#..",
-    /* ','  */ "..... ..... ..... ..... ..... ..#.. .#...",
-    /* '-'  */ "..... ..... ..... #####",
-    /* '.'  */ "..... ..... ..... ..... ..... ..... ..#..",
-    /* '/'  */ "..... ..... ....# ...#. ..#.. .#... #....",
-    /* '0'  */ "..... .###. #...# #.#.# #.#.# #...# .###.",
-    /* '1'  */ "..... .##.. ..#.. ..#.. ..#.. ..#.. .###.",
-    /* '2'  */ "..... .###. #...# ...#. ..#.. .#... #####",
-    /* '3'  */ "..... .###. #...# ..##. ....# #...# .###.",
-    /* '4'  */ "..... #...# #...# #...# ##### ....# ....#",
-    /* '5'  */ "..... ##### #.... ####. ....# ....# ####.",
-    /* '6'  */ "..... .#### #.... ####. #...# #...# .###.",
-    /* '7'  */ "..... ##### ....# ...#. ..#.. .#... #....",
-    /* '8'  */ "..... .###. #...# .###. #...# #...# .###.",
-    /* '9'  */ "..... .###. #...# .#### ....# ....# ....#",
-    /* ':'  */ "..... ..... ..... ..#.. ..... ..#..",
-    /* ';'  */ "..... ..... ..... ..#.. ..... ..#.. ..#..",
-    /* '<'  */ "..... ..... ...#. ..#.. .#... ..#.. ...#.",
-    /* '='  */ "..... ..... ..... ##### ..... #####",
-    /* '>'  */ "..... ..... .#... ..#.. ...#. ..#.. .#...",
-    /* '?'  */ "..... .###. #...# ....# ..##. ..... ..#..",
-    /* '@'  */ "..... .###. #...# #.### #.### #.... .####",
-    /* 'A'  */ "",                     /* one case: the letter is at a */
-    /* 'B'  */ "",                     /* one case: the letter is at b */
-    /* 'C'  */ "",                     /* one case: the letter is at c */
-    /* 'D'  */ "",                     /* one case: the letter is at d */
-    /* 'E'  */ "",                     /* one case: the letter is at e */
-    /* 'F'  */ "",                     /* one case: the letter is at f */
-    /* 'G'  */ "",                     /* one case: the letter is at g */
-    /* 'H'  */ "",                     /* one case: the letter is at h */
-    /* 'I'  */ "",                     /* one case: the letter is at i */
-    /* 'J'  */ "",                     /* one case: the letter is at j */
-    /* 'K'  */ "",                     /* one case: the letter is at k */
-    /* 'L'  */ "",                     /* one case: the letter is at l */
-    /* 'M'  */ "",                     /* one case: the letter is at m */
-    /* 'N'  */ "",                     /* one case: the letter is at n */
-    /* 'O'  */ "",                     /* one case: the letter is at o */
-    /* 'P'  */ "",                     /* one case: the letter is at p */
-    /* 'Q'  */ "",                     /* one case: the letter is at q */
-    /* 'R'  */ "",                     /* one case: the letter is at r */
-    /* 'S'  */ "",                     /* one case: the letter is at s */
-    /* 'T'  */ "",                     /* one case: the letter is at t */
-    /* 'U'  */ "",                     /* one case: the letter is at u */
-    /* 'V'  */ "",                     /* one case: the letter is at v */
-    /* 'W'  */ "",                     /* one case: the letter is at w */
-    /* 'X'  */ "",                     /* one case: the letter is at x */
-    /* 'Y'  */ "",                     /* one case: the letter is at y */
-    /* 'Z'  */ "",                     /* one case: the letter is at z */
-    /* '['  */ "..... .###. .#... .#... .#... .#... .###.",
-    /* '\\' */ "..... ..... #.... .#... ..#.. ...#. ....#",
-    /* ']'  */ "..... .###. ...#. ...#. ...#. ...#. .###.",
-    /* '^'  */ "..... ..#.. .#.#. #...#",
-    /* '_'  */ "..... ..... ..... ..... ..... ..... #####",
-    /* '`'  */ "..... .#... ..#..",
-    /* 'a'  */ "..... .###. #...# ##### #...# #...# #...#",
-    /* 'b'  */ "..... ####. #...# ####. #...# #...# ####.",
-    /* 'c'  */ "..... .###. #...# #.... #.... #...# .###.",
-    /* 'd'  */ "..... ###.. #..#. #...# #...# #..#. ###..",
-    /* 'e'  */ "..... ##### #.... ####. #.... #.... #####",
-    /* 'f'  */ "..... ##### #.... ####. #.... #.... #....",
-    /* 'g'  */ "..... .#### #.... #.### #...# #...# .###.",
-    /* 'h'  */ "..... #...# #...# ##### #...# #...# #...#",
-    /* 'i'  */ "..... .###. ..#.. ..#.. ..#.. ..#.. .###.",
-    /* 'j'  */ "..... .#### ...#. ...#. ...#. #..#. .##..",
-    /* 'k'  */ "..... #...# #..#. ###.. #..#. #...# #...#",
-    /* 'l'  */ "..... #.... #.... #.... #.... #.... #####",
-    /* 'm'  */ "..... #...# ##.## #.#.# #...# #...# #...#",
-    /* 'n'  */ "..... #...# ##..# #.#.# #..## #...# #...#",
-    /* 'o'  */ "..... .###. #...# #...# #...# #...# .###.",
-    /* 'p'  */ "..... ####. #...# ####. #.... #.... #....",
-    /* 'q'  */ "..... .###. #...# #...# #.#.# #..#. .##.#",
-    /* 'r'  */ "..... ####. #...# ####. #...# #...# #...#",
-    /* 's'  */ "..... .#### #.... .###. ....# ....# ####.",
-    /* 't'  */ "..... ##### ..#.. ..#.. ..#.. ..#.. ..#..",
-    /* 'u'  */ "..... #...# #...# #...# #...# #...# .###.",
-    /* 'v'  */ "..... #...# #...# #...# #...# .#.#. ..#..",
-    /* 'w'  */ "..... #...# #...# #.#.# #.#.# #.#.# .#.#.",
-    /* 'x'  */ "..... #...# .#.#. ..#.. .#.#. #...# #...#",
-    /* 'y'  */ "..... #...# .#.#. ..#.. ..#.. ..#.. ..#..",
-    /* 'z'  */ "..... ##### ...#. ..#.. .#... #.... #####",
-    /* '{'  */ "..... ..##. ..#.. .#... .#... ..#.. ..##.",
-    /* '|'  */ "..... ..#.. ..#.. ..#.. ..#.. ..#.. ..#..",
-    /* '}'  */ "..... .##.. ..#.. ...#. ...#. ..#.. .##..",
-    /* '~'  */ "..... ..... ..... .#.#. #.#..",
-    /* 127  */ "##### ##### ##### ##### ##### ##### ##### #####",
-};
+extern const unsigned char font_png_system[], font_png_tiny[], font_png_small[], font_png_large[], font_png_huge[];
+extern const size_t font_png_system_len, font_png_tiny_len, font_png_small_len, font_png_large_len, font_png_huge_len;
 
-Font sys_font;
+Font sys_font, code_font_tiny, code_font_small, code_font_large, code_font_huge;
 
 int ui_fold_case(int ch) {
     if (UI_CASE == 'a' && ch >= 'A' && ch <= 'Z') return ch + 32;
@@ -125,21 +33,47 @@ int ui_fold_case(int ch) {
     return ch;
 }
 
-void font_init(void) {
-    memset(&sys_font, 0, sizeof sys_font);
-    sys_font.w = FONT_W;
-    sys_font.h = FONT_H;
-    for (int c = 0; c < NGLYPHS; c++) {
-        const char *p = glyphs[c];
-        int row = 1, col = 0;            /* the cell's row 0 is the space above */
-        for (; *p && row < FONT_H; p++) {
-            if (*p == ' ') { row++; col = 0; continue; }
-            if (*p == '#') sys_font.g[c][row] |= 1u << col;
-            col++;
-        }
+/* One font from its picture; a built-in one that won't decode is a broken
+ * build, so this says which and stops rather than drawing nothing. */
+static void font_from_png(Font *f, const unsigned char *png, size_t n, const char *name) {
+    enum { COLS = 16, ROWS = (FONT_SHOWN + COLS - 1) / COLS };
+    char err[160];
+    int w, h;
+    uint8_t *rgba = png_decode_rgba(png, n, name, &w, &h, err, sizeof err);
+    if (!rgba) { fprintf(stderr, "font %s: %s\n", name, err); exit(1); }
+    int cw = w / COLS, ch = h / ROWS;
+    if (w % COLS || h % ROWS || cw < FONT_MIN || cw > FONT_MAX || ch < FONT_MIN || ch > FONT_MAX) {
+        fprintf(stderr, "font %s: %d x %d isn't 16 x 5 cells of 4 x 4 to 20 x 20\n", name, w, h);
+        exit(1);
     }
+    memset(f, 0, sizeof *f);
+    f->w = (uint8_t)cw;
+    f->h = (uint8_t)ch;
+    for (int i = 0; i < FONT_SHOWN; i++) {
+        int gx = i % COLS * cw, gy = i / COLS * ch;
+        for (int y = 0; y < ch; y++)
+            for (int x = 0; x < cw; x++) {
+                const uint8_t *p = rgba + ((size_t)(gy + y) * (size_t)w + (size_t)(gx + x)) * 4;
+                bool exact;
+                int shade = png_shade(p, &exact);
+                if (shade != CLEAR && shade >= 128) f->g[font_shown(i)][y] |= 1u << x;
+            }
+    }
+    free(rgba);
     for (int c = 'a'; c <= 'z'; c++)                /* one case of letters: both slots draw it */
-        memcpy(sys_font.g[c - 32 - FONT_FIRST], sys_font.g[c - FONT_FIRST], sizeof sys_font.g[0]);
+        memcpy(f->g[c - 32 - FONT_FIRST], f->g[c - FONT_FIRST], sizeof f->g[0]);
+}
+
+void font_init(void) {
+    font_from_png(&sys_font, font_png_system, font_png_system_len, "system");
+    if (sys_font.w != FONT_W || sys_font.h != FONT_H) {
+        fprintf(stderr, "font system: its cells must be %d x %d\n", FONT_W, FONT_H);
+        exit(1);
+    }
+    font_from_png(&code_font_tiny, font_png_tiny, font_png_tiny_len, "tiny");
+    font_from_png(&code_font_small, font_png_small, font_png_small_len, "small");
+    font_from_png(&code_font_large, font_png_large, font_png_large_len, "large");
+    font_from_png(&code_font_huge, font_png_huge, font_png_huge_len, "huge");
 }
 
 int font_shown(int i) {

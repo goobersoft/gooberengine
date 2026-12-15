@@ -6,6 +6,12 @@
 
 superstrict
 
+mouse_hide()
+
+
+local x:int<> = new int<>
+
+
 ' ---- events ----
 
 local _running :int   = true
@@ -16,19 +22,12 @@ local _s1      :fixed = 15.7
 local _s2      :fixed = 6.1
 local _s3      :fixed = 27.3
 
-local _sweat_a :byte  [20]
+local _sweat_a :byte  [] = new byte[20]
 local _sweat_x :fixed [20]
 local _sweat_y :fixed [20]
 local _sweat_dx:fixed [20]
 local _sweat_dy:fixed [20]
 
-print("test")
-
-local ls:int<> = new int<>
-add_first(ls,10)
-add_last(ls,20)
-ls<1> = 30
-error(ls<1>)
 
 function sweat()
   for local i:int=0 to 19
@@ -88,7 +87,7 @@ function draw()
   pal(-1)
 
 
-  shade(24)
+  shade(rand(1,5))
 
   blend(blend_sub)
   spray(0,0,400,240,200)

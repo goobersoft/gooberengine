@@ -87,6 +87,15 @@ void platform_set_fullscreen(bool on) {
 }
 bool platform_fullscreen(void) { return fullscreen; }
 
+void platform_toggle_fullscreen(void) {
+    platform_set_fullscreen(!fullscreen);
+    if (!opt.player) {          /* the engine remembers it; an exported game doesn't keep settings */
+        char err[256];
+        settings.fullscreen = fullscreen;
+        settings_save(err, sizeof err);
+    }
+}
+
 /* mouse_hide(): what the cart asked for. The pointer is hidden only while a
  * cart runs, so the shell, the editors and "press any key" always show it. */
 static bool mouse_hide_wanted, mouse_hidden;
@@ -585,14 +594,7 @@ static void pump(void) {
                 if (sc >= 0 && sc < 512 && !e.key.repeat) in.key[sc] = 1;
                 if (sc != SDL_SCANCODE_ESCAPE || !e.key.repeat) pressed(sc, mod, e.key.repeat);   /* repeats count: editors want them */
                 bool alt = e.key.keysym.mod & KMOD_ALT;
-                if (sc == SDL_SCANCODE_F11 || (alt && sc == SDL_SCANCODE_RETURN)) {
-                    platform_set_fullscreen(!fullscreen);
-                    if (!opt.player) {          /* the engine remembers it; an exported game doesn't keep settings */
-                        char err[256];
-                        settings.fullscreen = fullscreen;
-                        settings_save(err, sizeof err);
-                    }
-                }
+                if (sc == SDL_SCANCODE_F11 || (alt && sc == SDL_SCANCODE_RETURN)) platform_toggle_fullscreen();
                 if (sc == SDL_SCANCODE_F1 && !e.key.repeat && in_cart && !opt.player) perf_shown = !perf_shown;
                 if (sc == SDL_SCANCODE_F9 && !e.key.repeat) {    /* a GIF: F9 again stops it */
                     if (gif_recording()) gif_finish();

@@ -81,6 +81,18 @@ src/icon.c: media/icon-64.png
 	  echo 'const unsigned char icon_png[] = {'; xxd -i < $<; echo '};'; \
 	  echo 'const size_t icon_png_len = sizeof icon_png;'; } > $@
 
+# the built-in fonts (media/fonts/*.png) as C bytes, the same way: font_init
+# (font.c) decodes them at startup. Edit a PNG and `make` builds it in. Each is
+# the 70 glyphs in EXPORT FONT's layout: 16 to a row, lit pixels white.
+FONT_PNGS := system tiny small large huge
+src/font_pngs.c: $(FONT_PNGS:%=media/fonts/%.png)
+	{ echo '/* made from the PNGs in media/fonts by make: edit those, not this */'; \
+	  echo '#include <stddef.h>'; \
+	  for f in $(FONT_PNGS); do \
+	    echo "const unsigned char font_png_$$f[] = {"; xxd -i < media/fonts/$$f.png; echo '};'; \
+	    echo "const size_t font_png_$${f}_len = sizeof font_png_$$f;"; \
+	  done; } > $@
+
 media/icon.ico: media/icon-64.png tools/png2ico.py
 	python3 tools/png2ico.py $< $@
 

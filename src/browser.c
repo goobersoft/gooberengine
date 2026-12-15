@@ -1,6 +1,7 @@
 /* BROWSE: the carts in the carts folder as a list, one row each. Up/Down,
  * PgUp/PgDn, Home/End or the mouse choose, Enter (or a second click) runs,
- * L just loads, D deletes (after Y), Esc goes back. */
+ * L just loads, D deletes (after Y), Esc goes back to the shell (or the
+ * editor whose top-bar icon opened it). */
 #include "engine.h"
 #include <SDL2/SDL_scancode.h>
 #include <dirent.h>
@@ -26,6 +27,7 @@ static int ncarts, sel, top;    /* top: the first cart on screen */
 static bool confirm;            /* Enter pressed once with unsaved work */
 static bool del_ask;            /* D pressed: Y deletes the cart, anything else keeps it */
 static char msg[128];           /* why D couldn't, in the bottom bar until the next key */
+static int back = MODE_SHELL;   /* where Esc goes: the shell, or the editor whose top bar opened it */
 
 static int cmp_entry(const void *a, const void *b) { return strcasecmp(((const Entry *)a)->name, ((const Entry *)b)->name); }
 
@@ -49,6 +51,7 @@ static void read_title(const char *dir, char *out, size_t n) {
 }
 
 void browse_open(void) {
+    if (ui_mode != MODE_BROWSE) back = ui_mode;
     free(carts);
     carts = calloc(MAX_CARTS, sizeof *carts);
     ncarts = 0;
@@ -172,7 +175,7 @@ void browse_frame(void) {
             continue;
         }
         switch (ev->sc) {
-            case SDL_SCANCODE_ESCAPE: if (confirm) confirm = false; else ui_mode = MODE_SHELL; break;
+            case SDL_SCANCODE_ESCAPE: if (confirm) confirm = false; else ui_mode = back; break;
             case SDL_SCANCODE_UP: sel--; break;
             case SDL_SCANCODE_DOWN: sel++; break;
             case SDL_SCANCODE_PAGEUP: sel -= NROWS; break;

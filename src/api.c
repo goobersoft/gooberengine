@@ -108,7 +108,8 @@ static Value a_text(VM *vm, int argc, Value *args) {
     return v_int(x);
 }
 /* print: text at a cursor that starts top-left and moves a line down each time.
- * It still writes the line to stdout too, as GooberBASIC's own print does. */
+ * It still writes the line to stdout too, as GooberBASIC's own print does, and
+ * to the console, in white: the cart's colors are shades of its palette, not the console's. */
 static int print_x, print_y;
 void print_home(void) { print_x = print_y = 0; }
 static Value a_print(VM *vm, int argc, Value *args) {
@@ -125,6 +126,7 @@ static Value a_print(VM *vm, int argc, Value *args) {
     if (argc > 0) fwrite(s, 1, (size_t)str_len(args[0].as.s), stdout);
     fputc('\n', stdout);
     fflush(stdout);
+    if (!opt.player) shell_log(s, COL_WHITE);     /* an exported game has no console */
     RET_VOID;
 }
 static Value a_text_width(VM *vm, int argc, Value *args) {

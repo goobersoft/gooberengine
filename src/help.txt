@@ -96,7 +96,7 @@ See also: {shell}, {:save|SAVE}, {:export|EXPORT}.
 
 ; ---------------------------------------------------------------- the shell
 @ shell :help :? :docs :manual :dir :ls :folder :cls :clear :info :quit :exit :edit :tiles :map :sound :sfx :music :font :palette :pal :settings | The shell
-The shell is where GooberEngine starts. Type a command and press Enter; Up and Down bring back earlier ones. F1 opens the {index} of every page; with a command typed, the index shows the names that hold it, the command first.
+The shell is where GooberEngine starts. Type a command and press Enter; Up and Down bring back earlier ones. Tab completes the word before the cursor: a command, or what the command takes (a cart, a folder of carts, a zipped cart, a theme, an EXPORT target). When several names fit, Tab fills in as much as they share, and a second Tab lists them. F1 opens the {index} of every page; with a command typed, the index shows the names that hold it, the command first.
 
 - `DIR` (or `LS`): list the carts here, the folders of carts, and the zipped carts not unpacked yet.
 - {:cd|CD folder}: go into a folder of carts.
@@ -104,7 +104,8 @@ The shell is where GooberEngine starts. Type a command and press Enter; Up and D
 - {:load|LOAD name}: load a cart.
 - {:run|RUN [name]}: save, then run the loaded cart (or load one and run it).
 - {:new|NEW [name]}: make a new cart.
-- {:save|SAVE [name]}: save everything being edited.
+- {:save|SAVE [name]}: save everything being edited, or save it as a new cart.
+- {:rename|RENAME name}: rename the loaded cart.
 - `EDIT`, `TILES`, `MAP`, `SOUND`, `MUSIC`, `FONT`, `PALETTE` (or `PAL`): open an editor (or pick a file in the {file-tree|file tree}, or click its icon at the top of an editor).
 - {:browse|BROWSE}: pick a cart from a list.
 - {:export|EXPORT}: zip the cart, or make a standalone game.
@@ -158,6 +159,12 @@ Saves everything being edited: code, tiles, maps, sounds, music and fonts.
 
 On an untitled cart, `SAVE mygame` makes the folder `carts/mygame`, and `SAVE` alone makes `carts/untitled`. If that name is taken it asks before overwriting. A cart that has a name already is saved with plain `SAVE` (or Ctrl+S in an editor).
 
+`SAVE othername` on a cart that has a name saves it as a new cart, `carts/othername` (in the folder you're in), and goes on with that one: the edits are saved into the new cart, and the old one stays as it was last saved. If the name is taken it asks before overwriting. A title that was the old name becomes the new one. To give the cart a new name without keeping the old one, use {:rename|RENAME}.
+
+@ :rename :ren | RENAME
+    RENAME name
+Renames the loaded cart's folder, where it is, and its {save_data|save data} goes with it. With unsaved changes it asks "save changes?" first: Y saves and then renames, N renames and leaves the changes unsaved (still in the editors), and anything else keeps the old name. A title that was the old name becomes the new one. The name has to be free: RENAME won't overwrite a cart. On the untitled cart, RENAME name is {:save|SAVE name}. `REN` works too.
+
 @ :export :download | EXPORT
     EXPORT [file]
     EXPORT target [folder]
@@ -188,7 +195,7 @@ Deletes a folder in the folder you're in (see {:cd|CD}), and everything in it: a
 
 @ :browse :carts | BROWSE
     BROWSE
-Shows the carts here as a list. Up/Down, PgUp/PgDn, Home/End or the mouse pick one (the wheel scrolls). Enter, or a second click, runs it, and L loads it. D deletes it, folder and all, once Y answers the question in the bottom bar (any other key keeps it), as {:rm|RM} does. Esc goes back.
+Shows the carts here as a list (the icon right of the shell's, at the top of an editor, opens it too). Up/Down, PgUp/PgDn, Home/End or the mouse pick one (the wheel scrolls). Enter, or a second click, runs it, and L loads it. D deletes it, folder and all, once Y answers the question in the bottom bar (any other key keeps it), as {:rm|RM} does. Esc goes back, to the editor if one opened it.
 
 @ :bbs bbs | BBS
     BBS [address[:port]]
@@ -788,7 +795,7 @@ An object kept in several places (a list, a target, another object's field) stay
       if e.dead then remove(enemies, e) endif
     next
 
-@ list add_last add_first insert first last item set_item remove_first remove_last remove contains count is_empty clear | Lists
+@ list add_last add_first insert push pop queue first last elem remove_first remove_last remove contains count is_empty clear | Lists
 A list holds values of one type, written inside `list<...>`: `list<int>`, `list<string>`, `list<t_enemy>`, `list<int(int)>`. `int<>` is short for `list<int>`. Make one with {new}, or fill one straight away with a {literals|list literal}.
     local q:list<int> = new list<int>
     local p:int<> = <10, 20, 30>   ' already holds 3
@@ -802,14 +809,17 @@ Items count from 1.
 - `add_last(list, value)`, `add_first(list, value)`: add an item at the end / the start
 - `insert(list, n, value)`: make it item n; below 1 goes first, past the end goes last
 - `first(list)`, `last(list)`: the first / last item
-- `item(list, n)`: item n; `set_item(list, n, value)`: replace item n. `q<n>` is short for both: `print(q<2>)`, `q<2> = 7`, `q<2> :+ 1`, `enemies<1>.hp`
+- `push(list, value)`: add an item at the start; `push(list, value, n)`: make it item n (`-1` adds it last)
+- `pop(list)`: take the first item out and return it; `pop(list, n)`: take item n out (`-1` is the last)
+- `queue(list, value)`: the same as `add_last`, so `queue` and `pop` make a queue, `push` and `pop` a stack
+- `elem(list, n)`: item n; `elem(list, n, value)`: replace item n. `q<n>` is short for both: `print(q<2>)`, `q<2> = 7`, `q<2> :+ 1`, `enemies<1>.hp`
 - `remove_first(list)`, `remove_last(list)`: take the first / last item out and return it
 - `remove(list, value)`: take out the first item that matches; its position, or 0
 - `contains(list, value)`: the position of the first match, or 0
 - `count(list)`: how many items; `count(list, value)`: how many match
 - `is_empty(list)`: 1 if there are none
 - `clear(list)`: remove them all
-`first`, `last`, `item`, `remove_first` and `remove_last` give the list's own type (`first(enemies).hp`) and stop with an error on an empty list; `item` and `set_item` also stop on a position outside 1 to `count(list)`. A loop over `item(q, i)`, forwards or backwards, takes one step per item: the list remembers where it last looked. A variable named `count`, `first` or `item` still works. `q<n>` only means an item after a list (other values still compare with `<`); to compare inside the position use parentheses, `q<(a > b)>`, and inside a list literal put the item in parentheses: `<(q<1>), 2>`. Numbers and strings are compared by value, objects by identity. Putting the wrong type in is a compile error (an int into a fixed list is converted). Lists can't hold null or other lists. See {eachin}.
+`first`, `last`, `elem`, `pop`, `remove_first` and `remove_last` give the list's own type (`first(enemies).hp`) and stop with an error on an empty list. In `elem`, `push` and `pop` a negative position counts back from the end (`elem(q, -1)` is the last item); any other position outside the list (0 included) stops with an error. A loop over `elem(q, i)`, forwards or backwards, takes one step per item: the list remembers where it last looked. A variable named `count`, `first` or `elem` still works. `q<n>` only means an item after a list (other values still compare with `<`); to compare inside the position use parentheses, `q<(a > b)>`, and inside a list literal put the item in parentheses: `<(q<1>), 2>`. Numbers and strings are compared by value, objects by identity. Putting the wrong type in is a compile error (an int into a fixed list is converted). Lists can't hold null or other lists. See {eachin}.
 
 @ arrays [ ] | Arrays
     local scores:int[10]        ' scores[0] to scores[9]

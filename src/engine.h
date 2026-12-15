@@ -294,7 +294,8 @@ void font_init(void);
 /* GooberEngine keeps case out of text. Every font holds its capitals at a-z
  * and its lowercase at A-Z, and draw_char shows one case: UI_CASE 'a' draws
  * every letter from the a-z slots (capitals), 'A' from the A-Z slots
- * (lowercase). Carts' text, the console's and the code fonts' alike. */
+ * (lowercase). Carts' text, the console's and the code fonts' alike. The
+ * built-in fonts (media/fonts) have only the a-z letters, copied to A-Z. */
 #define UI_CASE 'a'
 int ui_fold_case(int ch);                /* a letter -> the slot it's drawn from */
 void font_swap_case(Font *f);            /* A-Z <-> a-z: an ASCII-ordered font (old .g64) into that layout */
@@ -361,6 +362,7 @@ const char *gif_path(void);
 void platform_title(const char *title);
 void platform_set_fullscreen(bool on);
 bool platform_fullscreen(void);
+void platform_toggle_fullscreen(void);   /* F11: and the engine remembers it */
 void platform_mouse_hide(bool hide);  /* mouse_hide(): hide the pointer while the cart runs */
 void platform_mouse_move(int x, int y);   /* mouse_move(): the pointer to screen pixel (x, y) */
 void platform_set_scale(int scale);   /* the window's size: scale x the screen (not in fullscreen) */
@@ -377,9 +379,9 @@ const char *carts_root(void);
 void carts_root_set(const char *dir);     /* the player unpacks its cart into a folder of its own */
 bool carts_cd(const char *arg, char *err, size_t errn);   /* CD: move between folders inside the carts folder */
 const char *carts_subdir(void);           /* where CD is, below the carts folder: "" at the top */
-int cart_check(const char *nameOrPath);   /* compile only; prints errors; returns exit code */
 bool carts_can_remove(const char *name, char *err, size_t errn);   /* RM's checks, before it asks */
 bool carts_remove(const char *name, char *err, size_t errn);       /* RM: a folder here and all in it, or a zipped cart */
+int cart_check(const char *nameOrPath);   /* compile only; prints errors; returns exit code */
 bool cart_valid_name(const char *s);      /* letters, digits, - and _ */
 bool cart_header_set(const char *key, const char *value, char *err, int errlen);   /* "title", "author" or "version": header.txt's line, written now */
 void cart_header_fx(int *fx);             /* header.txt's fx_ lines: NPFX values, -1 for one it doesn't set */
@@ -406,6 +408,8 @@ extern char cart_err_msg[256];
 bool cart_create(const char *name, char *err, int errlen);   /* NEW: a folder with a starter main.gb */
 bool cart_new_untitled(char *err, int errlen);             /* a starter cart in a scratch folder */
 bool cart_save_as(const char *name, bool overwrite, char *err, int errlen); /* SAVE name: the untitled cart joins the carts folder */
+bool cart_copy_to(const char *name, bool overwrite, char *err, int errlen); /* SAVE name on a named cart: copy it there and switch to the copy */
+bool cart_rename(const char *name, char *err, int errlen);  /* RENAME name: its folder (and save data) get the new name */
 bool cart_exists(const char *name);                         /* a cart folder with this name is in the carts folder */
 void cart_discard_scratch(void);                            /* remove the untitled cart's scratch folder */
 const char *cart_scratch_dir(void);                         /* "" when there is none */
@@ -522,6 +526,7 @@ enum { MODE_SHELL, MODE_EDITOR, MODE_TILES, MODE_MAP, MODE_SOUND, MODE_MUSIC, MO
 extern int ui_mode;
 void shell_init(void);
 void shell_print(const char *s, int color);
+void shell_log(const char *s, int color);     /* to the console's lines only: no stdout */
 void shell_exec(const char *line);
 void shell_exec_discarding(const char *line);  /* shell_exec, answering Y to "discard them?" */
 void shell_import_png(const char *file, const char *name);   /* IMPORT file.png [name], or a dropped PNG */
@@ -531,10 +536,13 @@ extern bool shell_quit;
 bool ui_global_key(const KeyEvent *ev);   /* F1 help, F8 tree, F10 settings: true if used */
 void ui_tree_button(void);                /* the file tree's toggle, at the view's top left */
 int ui_draw_tabs(void);                   /* the editors' top bar; returns the x after the tabs */
-#define UI_NICONS 22                      /* the top bar's icons, from media/mono-1.png: shell code tiles map sound music font palette, save, save all, run, then: */
+#define UI_NICONS 25                      /* the top bar's icons, from media/mono-1.png: shell code tiles map sound music font palette, save, save all, run, then: */
 #define UI_ICON_MORE 11                   /* cut-off bar text's mark (ui_bar_text) */
 #define UI_ICON_TREE 12                   /* the file tree's button (ui_tree_button) */
-#define UI_ICON_TILE_TOOLS 13             /* the tile editor's 6 tools then 3 actions; '.' there is the button, no '+' */
+#define UI_ICON_FULLSCREEN 13             /* the top bar's fullscreen toggle (F11) */
+#define UI_ICON_QUIT 14                   /* the top bar's quit button (EXIT) */
+#define UI_ICON_BROWSE 15                 /* the top bar's cart browser button (BROWSE), right of the shell's */
+#define UI_ICON_TILE_TOOLS 16             /* the tile editor's 6 tools then 3 actions; '.' there is the button, no '+' */
 extern const char *const ui_icons[UI_NICONS][10];   /* code_fonts.c; '.' clear '+' button '#' picture 'o' shadow */
 #define STATUS_CLOSE_W (FONT_W + 4)       /* the status message's close button, at the bar's right end */
 bool ui_status_close(int y);              /* draws it on the bar at y; true if clicked */
@@ -668,10 +676,10 @@ enum { INDENT_SMART, INDENT_AUTO, INDENT_NONE, NINDENTS };
 extern const char *const indent_names[NINDENTS];
 enum { RIGHT_EYEDROP, RIGHT_COLOR_B, NRIGHTS };
 extern const char *const tile_right_names[NRIGHTS];   /* as settings.txt writes them */
-/* the code editor's fonts, smallest first ("normal" is sys_font; the others are code_fonts.c's) */
+/* the code editor's fonts, smallest first ("normal" is sys_font; all from media/fonts, font.c) */
 enum { CODE_FONT_TINY, CODE_FONT_SMALL, CODE_FONT_NORMAL, CODE_FONT_LARGE, CODE_FONT_HUGE, NCODEFONTS };
 extern const char *const code_font_names[NCODEFONTS];   /* "tiny", "small", "normal", "large", "huge" */
-extern const Font code_font_tiny, code_font_small, code_font_large, code_font_huge;
+extern Font code_font_tiny, code_font_small, code_font_large, code_font_huge;   /* font.c, from media/fonts */
 const Font *code_font(void);                            /* settings.code_font's */
 /* the shell's and editors' font: normal is sys_font, bold code_font_large (both 6 x 10, so
  * nothing moves). It's what text is drawn in when ds.font is NULL; a game draws in its own

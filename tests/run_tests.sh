@@ -33,11 +33,15 @@ expect "map_plot keeps or sets the palette" tests/carts/map_pal "plotted 5/2 4 1
 expect "pal(-1) map keeps the pixels' own" tests/carts/map_pal "keep 9"
 expect "sprite_ex scales and flips" tests/carts/sprite_ex "sprite_ex 1111"
 expect "bright darkens and lightens tiles" tests/carts/bright "bright 0,85,170,255,100 0,43,85,128,100 128,170,213,255,100 0,0,0,0,100 255,255,255,255,100 0,43,85,128,100 0,85,170,255,100"
-expect "esc stops a loop with no flip" "--type '{esc}' tests/carts/spin" "spin stopped"
+stops() {  # stops <name> <args>: the spin cart ran and never got past its loop (the run itself returning is the stop)
+    out=$(eval "$GE --headless --frames 30 $2" 2>&1)
+    printf '%s' "$out" | grep -q '^spinning$' && ! printf '%s' "$out" | grep -q '^never$' && ok || bad "$1" "$out"
+}
+stops "esc stops a loop with no flip" "--type '{esc}' tests/carts/spin"
 expect "esc leaves the shell running" "--type '{esc}help{enter}' tests/carts/spin" "RUN [name]"   # --frames quits instead
-expect "--frames ends a loop with no flip" tests/carts/spin "spin stopped"
+stops "--frames ends a loop with no flip" tests/carts/spin
 out=$($GE --headless --frames 30 --type '{ctrl+r}{ctrl+r}{esc}' tests/carts/spin 2>&1)
-[ "$(printf '%s\n' "$out" | grep -c '^spinning$')" = 3 ] && printf '%s' "$out" | grep -q "spin stopped" && ok || bad "ctrl+r restarts a cart" "$out"
+[ "$(printf '%s\n' "$out" | grep -c '^spinning$')" = 3 ] && ok || bad "ctrl+r restarts a cart" "$out"
 MOUSE="--type '{mouse:10,10}{mouse:15,7}{click:15,7}{rclick:15,7}{mclick:15,7}{wheel:-2}{wheel:3}' tests/carts/mouse"
 expect "mouse_dx/dy"    "$MOUSE" "m 000 w 0 d 5,-3"
 expect "mouse_btn left"   "$MOUSE" "m 100 "
@@ -72,10 +76,6 @@ expect "cd top"         "--exec \"cd ..\"" "already at the top"
 expect "cd into a cart" "--exec \"cd examples/depth\"" "'depth' is a cart"
 expect "cd nowhere"     "--exec \"cd nope\"" "no folder 'nope'"
 
-# ---- THEME: the editors' colors, kept in settings.txt ----
-expect "theme list"     "--exec theme" "theme: blue  (blue green orange grey)"
-expect "theme set"      "--exec \"theme green\"" "theme: green"
-grep -qxF 'theme = green' "$GOOBERENGINE_SETTINGS" && ok || bad "theme kept in settings.txt" "$(cat "$GOOBERENGINE_SETTINGS" 2>&1)"
 # ---- RM and the browser's D: deleting a folder here, after Y; in a carts folder of its own ----
 rmc=$PWD/build/rmtest
 rm_reset() { rm -rf "$rmc" && mkdir -p "$rmc/grp/sub" && cp -r tests/carts/spin "$rmc/a" && cp -r tests/carts/spin "$rmc/b" && touch "$rmc/grp/sub/f" "$rmc/notes.txt"; }
@@ -97,6 +97,44 @@ rexpect "browse D Y"      "--exec browse --type 'dy'" "deleted a"
 [ ! -e "$rmc/a" ] && [ -d "$rmc/b" ] && ok || bad "browse D Y: deleted the wrong thing"
 rm -rf "$rmc"
 
+# ---- SAVE other on a named cart (save as), and RENAME ----
+rn_reset() { rm -rf "$rmc" && mkdir -p "$rmc" && cp -r tests/carts/spin "$rmc/a" && cp -r tests/carts/spin "$rmc/b"; }
+rn_reset
+rexpect "save as"           "--exec \"load a\" --exec \"save c\" --exec info" "saved as rmtest/c"
+[ -f "$rmc/c/main.gb" ] && [ -f "$rmc/a/main.gb" ] && ok || bad "save as: a and c are not both there"
+grep -qx 'title = c' "$rmc/c/header.txt" && ok || bad "save as: the title didn't follow the name" "$(cat "$rmc/c/header.txt" 2>&1)"
+rexpect "save as taken"     "--exec \"load a\" --exec \"save b\"" "overwrite it? (Y/N)"
+rexpect "save as same name" "--exec \"load a\" --exec \"save a\"" "nothing to save"
+rexpect "save as bad name"  "--exec \"load a\" --exec \"save x/y\"" "letters, digits"
+out=$(GOOBERENGINE_CARTS=$rmc $GE --headless --frames 400 --exec "load a" --exec edit --type '{ctrl+end}{enter}print(42){esc}save d{enter}' 2>&1)
+grep -qxF 'print(42)' "$rmc/d/main.gb" && ! grep -qxF 'print(42)' "$rmc/a/main.gb" && ok || bad "save as: the edits went to the wrong cart" "$out"
+rn_reset
+rexpect "rename"            "--exec \"load a\" --exec \"rename z\" --exec info" "renamed a to z"
+[ -f "$rmc/z/main.gb" ] && [ ! -e "$rmc/a" ] && ok || bad "rename: a wasn't moved to z"
+rexpect "rename taken"      "--exec \"load z\" --exec \"rename b\"" "'b' already exists"
+rexpect "rename same"       "--exec \"load z\" --exec \"rename z\"" "already named z"
+rexpect "rename usage"      "--exec rename" "usage: RENAME name"
+out=$(GOOBERENGINE_CARTS=$rmc $GE --headless --frames 400 --exec "load b" --exec edit --type '{ctrl+end}{enter}print(7){esc}rename e{enter}y{enter}' 2>&1)
+printf '%s' "$out" | grep -qF 'save changes? (Y/N)' && grep -qxF 'print(7)' "$rmc/e/main.gb" && [ ! -e "$rmc/b" ] && ok || bad "rename y: saved and renamed" "$out"
+out=$(GOOBERENGINE_CARTS=$rmc $GE --headless --frames 400 --exec "load e" --exec edit --type '{ctrl+end}{enter}print(8){esc}rename f{enter}cls{enter}' 2>&1)
+[ -d "$rmc/e" ] && [ ! -e "$rmc/f" ] && ok || bad "rename then another command: renamed anyway" "$out"
+rexpect "rename untitled"   "--exec \"rename g\"" "saved as rmtest/g"
+rm -rf "$rmc"
+
+# ---- Tab in the console: completes commands, and the names a command takes ----
+rm -rf "$rmc" && mkdir -p "$rmc/grp" && for c in apple apricot grp/inner; do cp -r tests/carts/spin "$rmc/$c"; done
+rexpect "tab: a command"       "--type 'rena{tab}{enter}'" "usage: RENAME name"
+rexpect "tab: one cart"        "--type 'load apr{tab}{enter}'" "loaded apricot"
+rexpect "tab: lists them"      "--type 'load ap{tab}'" "apple  apricot"
+rexpect "tab: into a folder"   "--type 'load g{tab}i{tab}{enter}'" "loaded inner"
+rexpect "tab: cd"              "--type 'cd {tab}{enter}'" "in grp/"
+rexpect "tab: mid-line"        "--type 'lo apricot{left}{left}{left}{left}{left}{left}{left}{left}{tab}{enter}'" "loaded apricot"
+rm -rf "$rmc"
+
+# ---- THEME: the editors' colors, kept in settings.txt ----
+expect "theme list"     "--exec theme" "theme: blue  (blue green orange grey)"
+expect "theme set"      "--exec \"theme green\"" "theme: green"
+grep -qxF 'theme = green' "$GOOBERENGINE_SETTINGS" && ok || bad "theme kept in settings.txt" "$(cat "$GOOBERENGINE_SETTINGS" 2>&1)"
 expect "theme remembered" "--exec theme" "theme: green  ("
 expect "theme white = grey" "--exec \"theme white\"" "theme: grey"
 expect "theme unknown"  "--exec \"theme pink\"" "no theme 'pink'"
@@ -165,11 +203,13 @@ said() { printf '%s' "$out" | grep -qF -- "$2" && ok || bad "$1: wanted '$2'" "$
 # (tiles{enter} ...). In an editor, a click on its icon at y 5 (the icons are 10 px apart, from
 # x 10): code 15, tiles 25, map 35, sound 45, music 55, font 65. While the file tree (F8) is
 # shown they start at its edge, x 72: code 77, tiles 87, map 97, sound 107, music 117, font 127.
-# The shell's icon is at the right, before save: x 364.
-edit "shell icon" '{click:364,5}edit{enter}{ctrl+end}{enter}zz{ctrl+s}'; has "shell icon: back in the editor" 'zz'; hasnt "shell icon: typed in the shell" 'edit'
-# shell, save, save all and run sit at the right end of the bar: x 364, 374, 384, 394 (the screen is 400 wide)
-edit "save icon" '{ctrl+end}{enter}s1{click:374,5}{esc}';  has "save icon: saves the code" 's1'
-edit "save all icon" '{ctrl+end}{enter}s2{click:384,5}{esc}'; has "save all icon: saves the code" 's2'; said "save all icon: says so" '[top] saved all'
+# The shell's icon is at the right, before the cart browser's and save: x 334.
+edit "shell icon" '{click:334,5}edit{enter}{ctrl+end}{enter}zz{ctrl+s}'; has "shell icon: back in the editor" 'zz'; hasnt "shell icon: typed in the shell" 'edit'
+# shell, browse, save, save all, run, fullscreen and quit sit at the right end of the bar: x 334, 344, 354, 364, 374, 384, 394 (the screen is 400 wide)
+edit "browse icon" '{click:344,5}{esc}{ctrl+end}{enter}bb{ctrl+s}'; has "browse icon: Esc comes back to the editor" 'bb'
+edit "browse icon picks" '{click:344,5}{enter}'; said "browse icon: Enter runs the cart" '> run t'
+edit "save icon" '{ctrl+end}{enter}s1{click:354,5}{esc}';  has "save icon: saves the code" 's1'
+edit "save all icon" '{ctrl+end}{enter}s2{click:364,5}{esc}'; has "save all icon: saves the code" 's2'; said "save all icon: says so" '[top] saved all'
 edit "ctrl+shift+s" '{ctrl+end}{enter}s3{ctrl+shift+s}{esc}'; has "ctrl+shift+s: saves the code" 's3'
 edit "save all, nothing to save" '{ctrl+s}{ctrl+shift+s}'; said "save all, nothing to save" '[top] nothing to save'
 
@@ -252,7 +292,7 @@ edit "help: back from the first place leaves" '{ctrl+end}{enter}cls{f1}{click:10
 edit "help: follow a link"    '{ctrl+end}{enter}cls{f1}{tab}{enter}'; said "help: follow a link" '[help] clip'
 edit "help: back"             '{ctrl+end}{enter}cls{f1}{tab}{enter}{alt+left}{alt+left}y{ctrl+s}'; has "help: back" 'clsy'
 edit "help: search"           '{ctrl+end}{enter}{f1}circle_f{enter}'; said "help: search" '[help] circle, circle_fill'
-out=$($GE --headless --frames 30 --type '{f1}' 2>&1);     said "help: F1 in the shell is the index" '[help] Index: 407 names'
+out=$($GE --headless --frames 30 --type '{f1}' 2>&1);     said "help: F1 in the shell is the index" '[help] Index: 409 names'
 out=$($GE --headless --frames 30 --type 'load{f1}' 2>&1); said "help: F1 in the shell narrows to the command" 'first LOAD (shell)'
 out=$($GE --headless --frames 30 --type 'load{f1}{enter}' 2>&1); said "help: F1 in the shell, Enter" '[help] LOAD'
 out=$($GE --headless --frames 30 --type '{f1}{esc}cls{enter}help{enter}' 2>&1); said "help: Esc from the index, back to the prompt" 'RUN [name]'
@@ -745,7 +785,7 @@ glyph "font smaller cuts the glyphs" 97 00sw
 edit "font size undo" '{click:127,5}{f8}{ctrl+right}{ctrl+z}{ctrl+s}'
 [ "$(head -1 "$FT")" = 59 ] && ok || bad "font size undo" "$(head -1 "$FT")"
 edit "font unsaved"   '{click:127,5}{f8}a{del}{esc}new t2{enter}';                said "font unsaved" 'unsaved changes in the font'
-edit "font run"       '{click:127,5}{f8}a{del}{ctrl+r}';                          said "font run" 't stopped'
+edit "font run"       '{click:127,5}{f8}a{del}{ctrl+r}{esc}help{enter}';       said "font run" 'RUN [name]'   # the run lands in the console
 
 # ---- polish: pal, save data, BROWSE, EXPORT / IMPORT ----
 out=$($GE --headless --frames 5 --shot build/pal.png tests/carts/pal 2>&1); said "pal" 'pal 0 1 0 13 0 1111 1 1 0 13'
@@ -777,7 +817,7 @@ out=$(GOOBERENGINE_CARTS=$TC $GE --headless --frames 30 --type "${WAIT}{f8}" hel
 [ ! -e "$TC/hello/label.txt" ] && ok || bad "F8 makes no label (there are no labels)"
 cp -r carts/examples/seedling "$TC/"
 out=$(GOOBERENGINE_CARTS=$TC $GE --headless --frames 40 --exec browse --type '{down}{enter}{esc}' 2>&1)
-said "browse runs" 'Seedling stopped'
+said "browse runs" '> run seedling'
 
 # export, then import under another name: every file comes back the same
 out=$(GOOBERENGINE_CARTS=$TC $GE --headless --frames 5 --exec "load seedling" --exec export 2>&1)

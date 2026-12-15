@@ -1079,6 +1079,83 @@ bool cart_save_as(const char *name, bool overwrite, char *err, int errlen) {
     return true;
 }
 
+/* the cart is now called `name` (its folder already is): a title that was the
+ * old name follows it, as NEW gives a cart its name for a title */
+static void follow_name(const char *name) {
+    char old[sizeof cart.name], err[256];
+    snprintf(old, sizeof old, "%s", cart.name);
+    snprintf(cart.name, sizeof cart.name, "%s", name);
+    if (!strcmp(cart.title, old) && !cart_header_set("title", name, err, sizeof err))
+        snprintf(cart.title, sizeof cart.title, "%s", name);   /* header not rewritten: at least what's shown */
+}
+
+/* is `dir` the loaded cart's folder, or a folder holding it? */
+static bool holds_cart(const char *dir) {
+    char real[PATH_MAX];
+    if (!realpath(dir, real)) return false;
+    size_t n = strlen(real);
+    return !strncmp(cart.dir, real, n) && (cart.dir[n] == 0 || cart.dir[n] == '/' || cart.dir[n] == '\\');
+}
+
+/* SAVE name on a named cart: a copy of its folder (as it is on disk) in the
+ * carts folder, and the copy becomes the loaded cart. The caller then saves the
+ * edits into it, so the old cart keeps what it had when it was last saved. */
+bool cart_copy_to(const char *name, bool overwrite, char *err, int errlen) {
+    if (cart.untitled) return cart_save_as(name, overwrite, err, errlen);
+    if (!cart_valid_name(name)) {
+        snprintf(err, (size_t)errlen, "a cart name uses letters, digits, - and _ only");
+        return false;
+    }
+    char dir[PATH_MAX + 80];
+    snprintf(dir, sizeof dir, "%s/%s", carts_root(), name);
+    if (holds_cart(dir)) { snprintf(err, (size_t)errlen, "'%s' %s the loaded cart", name, cart.name[0] && !strcmp(name, cart.name) ? "is" : "holds"); return false; }
+    if (is_dir(dir) || is_file(dir)) {
+        if (!overwrite || !is_dir(dir)) { snprintf(err, (size_t)errlen, "'%s' already exists: pick another name", name); return false; }
+        remove_tree(dir, 2);                    /* the old cart goes, so none of its files linger in the copy */
+        if (is_dir(dir)) { snprintf(err, (size_t)errlen, "could not remove the old %s", dir); return false; }
+    }
+    if (mkdir(dir, 0755) != 0 || !copy_cart(cart.dir, dir)) {
+        remove_tree(dir, 2);
+        snprintf(err, (size_t)errlen, "could not write %s", dir);
+        return false;
+    }
+    char *real = realpath(dir, NULL);
+    snprintf(cart.dir, sizeof cart.dir, "%s", real ? real : dir);
+    free(real);
+    follow_name(name);
+    return true;
+}
+
+/* RENAME name: the cart's folder gets the new name, in the folder it is in,
+ * and its save data (save.c's <saves>/<name>.txt) goes with it */
+bool cart_rename(const char *name, char *err, int errlen) {
+    if (cart.untitled) { snprintf(err, (size_t)errlen, "the untitled cart has no folder: SAVE name"); return false; }
+    if (!cart_valid_name(name)) {
+        snprintf(err, (size_t)errlen, "a cart name uses letters, digits, - and _ only");
+        return false;
+    }
+    if (!strcmp(name, cart.name)) { snprintf(err, (size_t)errlen, "the cart is already named %s", name); return false; }
+    char dir[PATH_MAX + 80], parent[sizeof cart.dir];
+    snprintf(parent, sizeof parent, "%s", cart.dir);
+    char *slash = strrchr(parent, '/');
+#ifdef _WIN32
+    char *bs = strrchr(parent, '\\');
+    if (bs > slash) slash = bs;
+#endif
+    if (!slash) { snprintf(err, (size_t)errlen, "could not tell which folder %s is in", cart.dir); return false; }
+    *slash = 0;
+    snprintf(dir, sizeof dir, "%s/%s", parent[0] ? parent : "/", name);
+    if (is_dir(dir) || is_file(dir)) { snprintf(err, (size_t)errlen, "'%s' already exists: pick another name", name); return false; }
+    if (rename(cart.dir, dir) != 0) { snprintf(err, (size_t)errlen, "could not rename %s", cart.dir); return false; }
+    char from[PATH_MAX + 140], to[PATH_MAX + 140];
+    snprintf(from, sizeof from, "%s/%s.txt", save_dir(), cart.name);
+    snprintf(to, sizeof to, "%s/%s.txt", save_dir(), name);
+    if (is_file(from) && !is_file(to)) rename(from, to);
+    snprintf(cart.dir, sizeof cart.dir, "%s", dir);
+    follow_name(name);
+    return true;
+}
+
 static jmp_buf compile_jmp;
 
 static bool compile_cart(Program *prog) {

@@ -532,7 +532,7 @@ int help_check(void) {
         "int", "float", "double", "byte", "short", "long", "string", "uint8", "sint8", "uint16", "sint16",
         "uint32", "sint32", "uint64", "sint64", "len", "str", "abs", "sgn", "min", "max",
         "add_last", "add_first", "insert", "first", "last", "remove_first", "remove_last", "remove", "contains",
-        "count", "is_empty", "clear",
+        "count", "is_empty", "clear", "push", "pop", "queue", "elem",
         "comments", "numbers", "operators", "basics", "types", "type", "arrays",
         "contents", "shell", "code-editor", "tile-editor", "map-editor", "sound-editor", "music-editor",
         "font-editor", "settings", ":browse", NULL};
