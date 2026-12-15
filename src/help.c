@@ -528,7 +528,7 @@ int help_check(void) {
     int bad = 0;
     for (int t = T_IF; t <= T_ENDDATA; t++)
         if (find_page(tok_name((TokType)t)) < 0) { printf("help: no page for keyword '%s'\n", tok_name((TokType)t)); bad++; }
-    static const char *const more[] = {"endwhile", "rem", "endrem", "true", "false", "pi", "list",
+    static const char *const more[] = {"endwhile", "alloc", "rem", "endrem", "true", "false", "pi", "list",
         "int", "float", "double", "byte", "short", "long", "string", "uint8", "sint8", "uint16", "sint16",
         "uint32", "sint32", "uint64", "sint64", "len", "str", "abs", "sgn", "min", "max",
         "add_last", "add_first", "insert", "first", "last", "remove_first", "remove_last", "remove", "contains",
